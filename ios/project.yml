@@ -1,0 +1,50 @@
+name: YakiQuiz
+options:
+  bundleIdPrefix: com.yakiquiz
+  deploymentTarget:
+    iOS: "14.0"
+  xcodeVersion: "15.0"
+
+targets:
+  YakiQuiz:
+    type: application
+    platform: iOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: Sources
+        excludes:
+          - Info.plist
+      - path: Resources/assets
+        type: folder
+      - path: Resources/tts
+        type: folder
+      - path: Resources/Assets.xcassets
+      - path: Resources/LaunchScreen.storyboard
+    dependencies:
+      - framework: Frameworks/voicevox_core.xcframework
+        embed: true
+        codeSign: false
+      - framework: Frameworks/voicevox_onnxruntime.xcframework
+        embed: true
+        codeSign: false
+      - sdk: WebKit.framework
+      - sdk: AVFoundation.framework
+      - sdk: UIKit.framework
+    settings:
+      base:
+        INFOPLIST_FILE: Sources/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        PRODUCT_BUNDLE_IDENTIFIER: com.yakiquiz.app
+        PRODUCT_NAME: YakiQuiz
+        MARKETING_VERSION: "2.9"
+        CURRENT_PROJECT_VERSION: "16"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+        ENABLE_BITCODE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/Frameworks"

@@ -1,0 +1,32 @@
+# Build artifacts & packages
+build/
+build-art/
+dist/
+Payload/
+*.apk
+*.apk.idsig
+*.ipa
+*.dSYM/
+*.xcodeproj/
+
+# Signing keys & secrets
+keystore/
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+
+# Large third-party TTS runtime binaries & voice models (downloaded at build time)
+android/app/jniLibs/
+android/app/libs/
+android/app/assets/tts/
+ios/Frameworks/
+ios/Resources/tts/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+.codex-tasks/
+.dsh-tasks/

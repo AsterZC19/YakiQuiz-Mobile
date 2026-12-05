@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Pure black frame interior + crisp architectural white border inside Adaptive Icon safe zone -->
+    <path
+        android:fillColor="#000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.15"
+        android:pathData="M24,24 L84,24 L84,84 L24,84 Z" />
+
+    <!-- Top-right Hypergryph electric volt yellow pip (#F3FF00) -->
+    <path
+        android:fillColor="#F3FF00"
+        android:pathData="M71.5,29.2 L78.7,29.2 L78.7,36.4 L71.5,36.4 Z" />
+
+    <!-- Geometric Gothic Hiragana や (pure cubic Bezier vector paths) -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.45"
+        android:strokeLineCap="butt"
+        android:pathData="M52.3,41.3 L53.4,48.0" />
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.45"
+        android:strokeLineCap="butt"
+        android:pathData="M40.5,52.3 C47.1,50.0 53.1,48.0 57.5,47.8 C63.2,47.7 65.8,50.5 65.5,54.6 C65.2,58.8 61.8,60.9 56.6,60.9 L54.3,60.9" />
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.45"
+        android:strokeLineCap="butt"
+        android:pathData="M45.1,43.6 L52.3,67.3" />
+</vector>

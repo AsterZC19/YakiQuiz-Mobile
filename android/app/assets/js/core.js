@@ -1,0 +1,1105 @@
+/* YakiQuiz Android — core runtime: state, storage, router, UI helpers, TTS */
+(function (global) {
+  'use strict';
+
+  var STORAGE_KEY = 'yakiquiz.state.v1';
+
+  var DEFAULTS = {
+    settings: {
+      theme: 'system',
+      level: 'N5',
+      minQ: 2,
+      maxQ: 5,
+      reviewCount: 10,
+      randomCount: 10,
+      autoSpeak: true,
+      rate: 0.92,
+      kanaType: 'hira',
+      kanaGroup: 'seion'
+    },
+    stats: { days: {}, streak: 0, last: '', answered: 0, correct: 0 },
+    kana: { mastered: {}, wrong: {}, written: {} },
+    words: { known: {}, saved: [] },
+    wrong: [],
+    history: [],
+    lessons: {},
+    lastSession: null
+  };
+
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+  function merge(base, extra) {
+    var out = clone(base);
+    if (!extra || typeof extra !== 'object') return out;
+    Object.keys(extra).forEach(function (k) {
+      var v = extra[k];
+      if (v && typeof v === 'object' && !Array.isArray(v) && out[k] && typeof out[k] === 'object' && !Array.isArray(out[k])) {
+        out[k] = merge(out[k], v);
+      } else if (v !== undefined) {
+        out[k] = v;
+      }
+    });
+    return out;
+  }
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return clone(DEFAULTS);
+      return merge(DEFAULTS, JSON.parse(raw));
+    } catch (e) {
+      return clone(DEFAULTS);
+    }
+  }
+
+  var state = load();
+  var saveTimer = null;
+
+  function save(immediate) {
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    var write = function () {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* quota */ }
+    };
+    if (immediate) write(); else saveTimer = setTimeout(write, 120);
+  }
+
+  // 原地重置，保持 state 引用不变（各模块都持有同一个对象引用）
+  function reset() {
+    var fresh = clone(DEFAULTS);
+    Object.keys(state).forEach(function (k) { delete state[k]; });
+    Object.keys(fresh).forEach(function (k) { state[k] = fresh[k]; });
+    try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+    setTheme('system');
+  }
+
+  // ---------- utilities ----------
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  function todayKey(d) {
+    d = d || new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+
+  function yesterdayKey() {
+    var d = new Date();
+    d.setDate(d.getDate() - 1);
+    return todayKey(d);
+  }
+
+  var WEEK = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+
+  function dateLabel(d) {
+    d = d || new Date();
+    return (d.getMonth() + 1) + '月' + d.getDate() + '日 · ' + WEEK[d.getDay()];
+  }
+
+  function timeLabel(ts) {
+    var d = new Date(ts);
+    return (d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function shuffle(arr) {
+    var a = arr.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  function sample(arr, n) { return shuffle(arr).slice(0, n); }
+
+  function uniq(arr) {
+    var seen = {}, out = [];
+    arr.forEach(function (x) { if (!seen[x]) { seen[x] = 1; out.push(x); } });
+    return out;
+  }
+
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+
+  // ---------- toast ----------
+  var toastEl = null, toastTimer = null;
+  function toast(msg, ms) {
+    toastEl = toastEl || $('#toast');
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, ms || 1800);
+  }
+
+  // ---------- sheet ----------
+  var sheetOpen = false;
+  function sheet(html, opts) {
+    opts = opts || {};
+    var mask = $('#sheet-mask'), box = $('#sheet');
+    if (!mask || !box) return;
+    box.innerHTML = '<div class="sheet-grip"></div>' + html;
+    box.classList.toggle('tall', !!opts.tall);
+    mask.classList.add('open');
+    sheetOpen = true;
+    mask.onclick = function (e) { if (e.target === mask) closeSheet(); };
+    var first = box.querySelector('[data-autofocus]');
+    if (first && first.focus) { try { first.focus(); } catch (err) {} }
+    if (opts.after) opts.after(box);
+  }
+
+  function closeSheet() {
+    var mask = $('#sheet-mask');
+    if (mask) mask.classList.remove('open');
+    sheetOpen = false;
+  }
+
+  // ---------- confirm ----------
+  function confirmBox(title, message, okText) {
+    return new Promise(function (resolve) {
+      var mask = $('#modal-mask'), box = $('#modal');
+      if (!mask || !box) { resolve(window.confirm(message || title)); return; }
+      box.innerHTML =
+        '<div class="modal-title">' + esc(title) + '</div>' +
+        (message ? '<div class="modal-body">' + esc(message) + '</div>' : '') +
+        '<div class="modal-actions">' +
+        '<button class="btn ghost" data-modal="0">取消</button>' +
+        '<button class="btn primary" data-modal="1">' + esc(okText || '确定') + '</button>' +
+        '</div>';
+      mask.classList.add('open');
+      function done(v) {
+        mask.classList.remove('open');
+        box.innerHTML = '';
+        resolve(v);
+      }
+      box.querySelectorAll('[data-modal]').forEach(function (b) {
+        b.onclick = function () { done(b.getAttribute('data-modal') === '1'); };
+      });
+      mask.onclick = function (e) { if (e.target === mask) done(false); };
+    });
+  }
+
+  // ---------- theme ----------
+  var bridge = global.Android || null;
+  var themeKey = 'yakiquiz.theme';
+  var mediaTheme = global.matchMedia ? global.matchMedia('(prefers-color-scheme: dark)') : { matches: false };
+  var systemDark = !!mediaTheme.matches;
+
+  function themeMode(mode) {
+    return ['light', 'dark', 'system'].indexOf(mode) < 0 ? 'system' : mode;
+  }
+
+  try {
+    state.settings.theme = themeMode(localStorage.getItem(themeKey) || state.settings.theme);
+    if (bridge && bridge.isSystemDark) systemDark = !!bridge.isSystemDark();
+  } catch (e) {}
+
+  function isDark() {
+    return state.settings.theme === 'dark' || (state.settings.theme === 'system' && systemDark);
+  }
+
+  function applyTheme() {
+    var dark = isDark();
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    var themeMeta = $('meta[name="theme-color"]');
+    if (themeMeta) themeMeta.content = dark ? '#111113' : '#F4F4F2';
+    if (bridge) {
+      try {
+        if (bridge.setThemeMode) bridge.setThemeMode(state.settings.theme);
+        if (bridge.setTheme) bridge.setTheme(dark);
+      } catch (e) {}
+    }
+    var quick = $('.theme-quick-btn');
+    if (quick) {
+      quick.textContent = dark ? '浅色' : '深色';
+      quick.setAttribute('aria-label', dark ? '切换到浅色' : '切换到深色');
+    }
+    $$('.theme-seg button').forEach(function (button) {
+      var selected = button.getAttribute('data-v') === state.settings.theme;
+      button.classList.toggle('on', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
+    if (global.YQ_WRITE && global.YQ_WRITE.redraw) global.YQ_WRITE.redraw();
+  }
+
+  function setTheme(mode) {
+    state.settings.theme = themeMode(mode);
+    try { localStorage.setItem(themeKey, state.settings.theme); } catch (e) {}
+    save(true);
+    applyTheme();
+  }
+
+  function toggleDarkQuick() { setTheme(isDark() ? 'light' : 'dark'); }
+
+  function onSystemThemeChanged(dark) {
+    systemDark = !!dark;
+    if (state.settings.theme === 'system') applyTheme();
+  }
+
+  function themeColors() {
+    var style = global.getComputedStyle(document.documentElement);
+    return {
+      padGridOuter: style.getPropertyValue('--pad-grid-outer').trim(),
+      padGridInner: style.getPropertyValue('--pad-grid-inner').trim(),
+      padRef: style.getPropertyValue('--pad-ref').trim(),
+      padStroke: style.getPropertyValue('--pad-stroke').trim()
+    };
+  }
+
+  if (!bridge) {
+    var updateMediaTheme = function (event) { onSystemThemeChanged(event.matches); };
+    if (mediaTheme.addEventListener) mediaTheme.addEventListener('change', updateMediaTheme);
+    else mediaTheme.addListener(updateMediaTheme);
+  }
+
+  // ---------- Japanese speech ----------
+  var kana = /[ぁ-ゖァ-ヺｦ-ﾟ]/;
+  var han = /[一-龯㐀-䶿々〆〇]/;
+
+  // Characters that exist only in simplified Chinese (or Chinese-only
+  // particles). Japanese shinjitai such as 来 / 点 / 国 / 当 / 前 / 高 / 会 /
+  // 社 / 体 / 机 / 将 / 与 / 没 / 写 are deliberately NOT listed here: they are
+  // ordinary Japanese kanji and must never split a Japanese run.
+  var CN_CHARS = '这为给让从说请们吗题词课语读汉后个还选项应现惯务动确规线释讲转听边够过对进开关实发类两办见觉帮谢难结时长爱欢义该种东电脑认经总简单么很她它您你谁哪呢吧啊呀哦嗯头岁儿车马鸟鱼龙龟鸡鸭鹅钱银铁钢钟饭饮买卖贵样问错误虽书图馆药乐气变广艺步产业举习绘录议论谈闻试权约备兴历运扫质职咖啡则别并带员团围园场厂师张强术态势观战证资济价值费邮话视译练验预';
+  var CN_PHRASES = ['不是','就是','但是','而是','也是','只是','还是','可是','于是','所以','如果','可以','以及','相当于','本句','礼貌体','句子','日文','中文','例如','比如','句意','接在','今天','明天','昨天','前天','想要','知道','没有','一起','时候'];
+  var chineseBoundary = new RegExp('[' + CN_CHARS + ']|' + CN_PHRASES.join('|'), 'g');
+  var chineseAny = new RegExp('[' + CN_CHARS + ']|' + CN_PHRASES.join('|'));
+  var quotePattern = /「[^」]*」|『[^』]*』|（[^）]*）|\([^)]*\)/g;
+  var japaneseRun = /[ぁ-ゖァ-ヺｦ-ﾟ一-龯㐀-䶿々〆〇ー―〜～0-9０-９]+(?:[ \u3000・、。！？?!0-9０-９]+[ぁ-ゖァ-ヺｦ-ﾟ一-龯㐀-䶿々〆〇ー―〜～0-9０-９]+)*[。！？」』!?]?/g;
+
+  // Pure-kanji Japanese words that are safe to read outside an isJa context.
+  // This list is intentionally small: Chinese prose also contains many common
+  // Han words, and reading all of them would leak Chinese into TTS.
+  var JP_KANJI_SAFE = Object.create(null);
+  ('中国 日本 会社員 日本語 日本人 外国 外国人 学生 学校 会社 社会 会話 電話 電車 駅 病院 銀行 郵便局 公園 ' +
+   '映画館 美術館 図書館 交番 信号 交差点 横断歩道 駐車場 空港 新幹線 地下鉄 旅行 買い物 料理 掃除 ' +
+   '洗濯 宿題 試験 質問 説明 約束 準備 用意 用事 予定 経験 興味 趣味 特技 習慣 文化 歴史 地理 科学 ' +
+   '数学 音楽 映画 絵画 写真 運動 散歩 一人 二人 大人 子供 家族 両親 兄弟 姉妹 祖父 祖母 友達 名前 ' +
+   '年齢 住所 誕生日 天気 元気 病気 薬 歯医者 眼科 外科 内科 漢字 平仮名 片仮名 文法 単語 発音 授業 ' +
+   '教室 体育館 自転車 今日 明日 昨日 毎日 今朝 今年 来年 去年 時間 先生 本当 大丈夫').split(' ').forEach(function (word) {
+    if (word) JP_KANJI_SAFE[word] = 1;
+  });
+
+  var vocabCache = null;
+  var vocabCacheCount = -1;
+  function vocabMap() {
+    var list = global.YQ_VOCAB || [];
+    if (vocabCache && vocabCacheCount === list.length) return vocabCache;
+    var map = Object.create(null);
+    for (var i = 0; i < list.length; i++) {
+      var item = list[i];
+      if (item && item.w) map[item.w] = item.r || true;
+    }
+    vocabCache = map;
+    vocabCacheCount = list.length;
+    return map;
+  }
+
+  function isKnownJapaneseWord(word) {
+    var value = String(word || '').trim();
+    if (!value) return false;
+    if (JP_KANJI_SAFE[value]) return true;
+    return !!vocabMap()[value];
+  }
+
+  function allMatches(text, regex) {
+    var flags = regex.flags.indexOf('g') >= 0 ? regex.flags : regex.flags + 'g';
+    var re = new RegExp(regex.source, flags);
+    var out = [], m;
+    while ((m = re.exec(text)) !== null) {
+      out.push(m);
+      if (m[0].length === 0) re.lastIndex++;
+    }
+    return out;
+  }
+
+  function hasJapanese(text, opts) {
+    var value = String(text == null ? '' : text);
+    if (!value.trim()) return false;
+    if (opts && opts.reading && kana.test(String(opts.reading))) return true;
+    if (kana.test(value)) return true;
+    if (opts && opts.isJa) return han.test(value);
+    return !!JP_KANJI_SAFE[value.trim()];
+  }
+
+  // A quote that contains no kana is Japanese only when it looks like a
+  // Japanese lexeme (or a short kanji compound), not Chinese prose.
+  function isJapaneseQuoteText(text) {
+    var value = String(text || '');
+    if (kana.test(value)) return true;
+    var compact = value.replace(/[\s\u3000・、。，．！？?!「」『』（）()【】〔〕〈〉《》…—―〜～\[\]]/g, '');
+    if (!compact || !han.test(compact)) return false;
+    if (chineseAny.test(compact)) return false;
+    if (isKnownJapaneseWord(compact)) return true;
+    if (compact.length === 1) return false;
+    return compact.length <= 12 && /^[一-龯㐀-䶿々〆〇0-9０-９]+$/.test(compact);
+  }
+
+  // Chinese prose can touch a Japanese run without punctuation (是学生です).
+  // Trim only the few copulas/particles that cannot start a Japanese word,
+  // with exceptions for real Japanese words such as 是非 / 了解 / 在宅.
+  function trimChineseLead(value) {
+    var previous;
+    do {
+      previous = value;
+      value = value.replace(/^(?:是(?!非|正)|的(?!確)|了(?!解|承|知|見)|在(?!宅|庫|院|学|住|日|留|籍|任|職|来|る|り)|于|也)/, '');
+    } while (value !== previous);
+    return value;
+  }
+
+  function scanRuns(text, base, quoted, opts) {
+    var runs = [];
+    var isJaContext = !!(opts && opts.isJa);
+    var offset = 0;
+    allMatches(text, chineseBoundary).concat([{ index: text.length, 0: '' }]).forEach(function (separator) {
+      var fragment = text.slice(offset, separator.index);
+      allMatches(fragment, japaneseRun).forEach(function (match) {
+        var raw = match[0].replace(/[」』]$/, '');
+        var value = quoted ? raw : trimChineseLead(raw);
+        if (!value) return;
+        var leading = raw.length - value.length;
+        // A lone particle between two quotes (「学生」と「会社員」) is not
+        // worth a separate utterance and makes the queue sound choppy.
+        if (!quoted && value.length <= 3 && /^[はがをにでともやのへからまでより]+$/.test(value)) return;
+        if (!kana.test(value) && !isJaContext && !JP_KANJI_SAFE[value]) return;
+        if (!hasJapanese(value, isJaContext ? { isJa: true } : null)) return;
+        var start = base + offset + match.index + leading;
+        runs.push({ start: start, end: start + value.length, text: value });
+      });
+      offset = separator.index + separator[0].length;
+    });
+    return runs;
+  }
+
+  function japaneseParts(text, opts) {
+    var parts = [];
+    var offset = 0;
+    allMatches(text, quotePattern).forEach(function (quote) {
+      var start = quote.index;
+      parts = parts.concat(scanRuns(text.slice(offset, start), offset, false, opts));
+      var inner = quote[0].slice(1, -1);
+      var end = start + quote[0].length;
+      if (kana.test(inner)) {
+        var spoken = scanRuns(inner, 0, true, null).map(function (part) { return part.text; });
+        if (spoken.length) parts.push({ start: start, end: end, text: spoken.join('／'), runs: spoken });
+      } else if (han.test(inner) && isJapaneseQuoteText(inner)) {
+        var clean = inner.replace(/^\s+|\s+$/g, '');
+        if (clean) parts.push({ start: start, end: end, text: clean, runs: [clean] });
+      }
+      offset = end;
+    });
+    return parts.concat(scanRuns(text.slice(offset), offset, false, opts));
+  }
+
+  function extractJapaneseRuns(rawText, opts) {
+    var result = [];
+    japaneseParts(String(rawText || ''), opts).forEach(function (part) {
+      (part.runs || [part.text]).forEach(function (run) {
+        var value = String(run == null ? '' : run).trim();
+        if (value && value !== result[result.length - 1]) result.push(value);
+      });
+    });
+    return result;
+  }
+
+  function formatInlineQuotes(rawText, opts) {
+    var text = String(rawText || '');
+    var html = '';
+    var offset = 0;
+    japaneseParts(text, opts).forEach(function (part) {
+      html += esc(text.slice(offset, part.start)) +
+        '<span class="jp-quote" role="button" tabindex="0" data-act="speakQuote" data-text="' +
+        esc(part.text) + '">' + esc(text.slice(part.start, part.end)) + '</span>';
+      offset = part.end;
+    });
+    return html + esc(text.slice(offset));
+  }
+
+  var stemBreak = /\n|[A-Za-z](?=[「『])|[「」『』【】〔〕〈〉《》]|（\s*）|\(\s*\)|\[\s*[_＿]+\s*\]|[_＿]{2,}|\[\s*★\s*\]|★|[。、，．！？?!…]/g;
+  function formatStemSegments(rawStem) {
+    var text = String(rawStem || '').replace(/\r\n?/g, '\n');
+    var html = '';
+    var offset = 0;
+    function segment(end) {
+      var value = text.slice(offset, end);
+      if (!value) return '';
+      if (!canSpeak(value, { isJa: true })) return esc(value);
+      return '<span class="tap-seg" role="button" tabindex="0" data-act="speakSeg" data-ja="1" data-text="' +
+        esc(value.trim()) + '">' + esc(value) + '</span>';
+    }
+    allMatches(text, stemBreak).forEach(function (separator) {
+      var start = separator.index;
+      var mark = separator[0];
+      if ('。、，．！？?!…'.indexOf(mark) >= 0) html += segment(start + mark.length);
+      else {
+        html += segment(start);
+        if (mark === '\n') html += '<br>';
+        else if (mark.indexOf('★') >= 0) html += '<span class="star-slot">★</span>';
+        else if (/^[（(\[_＿]/.test(mark)) html += '<span class="blank">（　）</span>';
+        else html += esc(mark);
+      }
+      offset = start + mark.length;
+    });
+    return html + segment(text.length);
+  }
+
+  function canSpeak(text, opts) {
+    return hasJapanese(text, opts);
+  }
+
+  var speechToken = 0;
+  var activeElement = null;
+  var pending = null;
+  var nextUtterance = 0;
+
+  function onNativeTtsDone(id, ok) {
+    if (!pending || pending.id !== id) return;
+    var utterance = pending;
+    pending = null;
+    clearTimeout(utterance.timer);
+    utterance.resolve(!!ok);
+  }
+
+  function clearSpeaking() {
+    if (activeElement) activeElement.classList.remove('speaking');
+    activeElement = null;
+  }
+
+  function stopSpeak() {
+    speechToken++;
+    clearSpeaking();
+    if (pending) onNativeTtsDone(pending.id, false);
+    try {
+      if (bridge && bridge.stopSpeak) bridge.stopSpeak();
+      else if (!bridge && global.speechSynthesis) global.speechSynthesis.cancel();
+    } catch (e) {}
+  }
+
+  function startUtterance(text, opts) {
+    return new Promise(function (resolve) {
+      var id = 'ja-' + (++nextUtterance);
+      var rate = opts.rate || state.settings.rate || 0.92;
+      pending = {
+        id: id, resolve: resolve,
+        timer: setTimeout(function () { stopSpeak(); }, Math.max(20000, text.length * 1000))
+      };
+      try {
+        if (bridge && bridge.speakJa) bridge.speakJa(text, rate, !!opts.isKana, id);
+        else if (!bridge && global.speechSynthesis) {
+          var voices = global.speechSynthesis.getVoices();
+          var voice = voices.find(function (v) { return /^ja(?:-|_|\b)/i.test(v.lang); });
+          if (!voice) return onNativeTtsDone(id, false);
+          var utterance = new SpeechSynthesisUtterance(text);
+          utterance.voice = voice;
+          utterance.lang = 'ja-JP';
+          utterance.rate = rate;
+          utterance.onend = function () { onNativeTtsDone(id, true); };
+          utterance.onerror = function () { onNativeTtsDone(id, false); };
+          global.speechSynthesis.speak(utterance);
+        } else onNativeTtsDone(id, false);
+      } catch (e) { onNativeTtsDone(id, false); }
+    });
+  }
+
+  function ttsCapsInfo() {
+    if (!bridge || !bridge.ttsCaps) return null;
+    try { return JSON.parse(bridge.ttsCaps()); } catch (e) { return null; }
+  }
+
+  var ttsLoadingNotified = false;
+  function notifyTtsLoading(opts) {
+    if (!opts || !opts.user || !opts.el) return;
+    if (!bridge) {
+      var voices = global.speechSynthesis && global.speechSynthesis.getVoices
+        ? global.speechSynthesis.getVoices() : [];
+      if (!voices || !voices.length) {
+        if (!ttsLoadingNotified) { ttsLoadingNotified = true; toast('语音引擎准备中…', 1600); }
+      } else {
+        ttsLoadingNotified = false;
+      }
+      return;
+    }
+    var caps = ttsCapsInfo();
+    var ready = false;
+    if (caps) ready = !!(caps.local || caps.sysJa);
+    else {
+      try { ready = !!(bridge.ttsAvailable && bridge.ttsAvailable()); } catch (e) { ready = false; }
+    }
+    if (ready) { ttsLoadingNotified = false; return; }
+    if (!ttsLoadingNotified) { ttsLoadingNotified = true; toast('语音引擎准备中…', 1600); }
+  }
+
+  async function speakQueue(runs, opts) {
+    opts = opts || {};
+    var spoken = (runs || []).map(function (run) {
+      return String(run == null ? '' : run).trim();
+    }).filter(function (run) { return run.length > 0; });
+    if (!spoken.length) return;
+    notifyTtsLoading(opts);
+    var toggled = opts.el && opts.el === activeElement;
+    stopSpeak();
+    if (toggled) return;
+    var token = speechToken;
+    activeElement = opts.el || null;
+    if (activeElement && activeElement.classList) activeElement.classList.add('speaking');
+    for (var i = 0; i < spoken.length && token === speechToken; i++) {
+      var piece = spoken[i];
+      if (!piece || !canSpeak(piece, opts)) continue;
+      var ok = await startUtterance(piece, opts);
+      if (!ok) {
+        // An empty / non-Japanese fragment must never stop valid runs.
+        if (!piece.trim() || !canSpeak(piece, opts)) continue;
+        break;
+      }
+    }
+    if (token === speechToken) clearSpeaking();
+  }
+
+  function speak(text, opts) {
+    opts = opts || {};
+    var value = opts.reading || text;
+    var runs;
+    if (opts.isJa || opts.isKana || opts.reading) {
+      runs = [value];
+    } else {
+      runs = extractJapaneseRuns(value, opts);
+      if (!runs.length && canSpeak(value, opts)) runs = [value];
+    }
+    return speakQueue(runs, opts);
+  }
+
+  function speakJapaneseIn(text, opts) { return speakQueue(extractJapaneseRuns(text, opts), opts); }
+
+  var SPEAKER_SVG_INNER =
+    '<path class="spk-body" d="M54,1h4v3h-4zM51,4h7v3h-7zM48,7h10v3h-10zM45,10h13v3h-13zM42,13h16v3h-16zM41,16h17v1h-17zM38,17h20v3h-20zM35,20h23v3h-23zM32,23h26v3h-26zM29,26h29v3h-29zM26,29h32v3h-32zM25,32h33v1h-33zM0,33h58v44h-58zM25,77h33v1h-33zM26,78h32v3h-32zM29,81h29v3h-29zM32,84h26v3h-26zM35,87h23v3h-23zM38,90h20v3h-20zM41,93h17v1h-17zM42,94h16v3h-16zM45,97h13v3h-13zM48,100h10v3h-10zM51,103h7v3h-7zM54,106h4v3h-4z"/>' +
+    '<path class="spk-w spk-w1" d="M64,26h3v3h-3zM67,29h3v10h-3zM70,39h3v26h-3zM67,65h3v9h-3zM64,74h3v3h-3z"/>' +
+    '<path class="spk-w spk-w2" d="M81,20h3v3h-3zM84,23h3v13h-3zM87,36h3v29h-3zM84,65h3v12h-3zM81,77h3v4h-3z"/>' +
+    '<path class="spk-w spk-w3" d="M96,10h4v3h-4zM100,13h3v10h-3zM103,23h3v10h-3zM106,33h3v32h-3zM103,65h3v9h-3zM100,74h3v10h-3zM96,84h4v3h-4z"/>' +
+    '<path class="spk-w spk-w4" d="M112,7h3v3h-3zM115,10h4v6h-4zM116,16h3v1h-3zM119,17h3v6h-3zM122,23h3v13h-3zM125,36h3v25h-3zM122,61h3v13h-3zM119,74h3v7h-3zM115,81h4v6h-4zM112,87h3v3h-3z"/>';
+
+  function speakerIcon(extraClass) {
+    var cls = 'px-spk' + (extraClass ? ' ' + extraClass : '');
+    return '<svg class="' + cls + '" viewBox="0 0 128 110" aria-hidden="true" focusable="false" shape-rendering="crispEdges">' +
+      SPEAKER_SVG_INNER + '</svg>';
+  }
+
+  function speechButton(cls, label, text, opts) {
+    opts = opts || {};
+    var actionName = opts.mixed ? 'speakJaIn' : 'speak';
+    if (opts.mixed ? !extractJapaneseRuns(text).length : !canSpeak(opts.reading || text, opts)) return '';
+    return '<button type="button" class="' + cls + '" data-act="' + actionName + '" data-text="' +
+      esc(text) + '"' + (opts.isJa ? ' data-ja="1"' : '') + (opts.isKana ? ' data-kana="1"' : '') +
+      (opts.reading ? ' data-reading="' + esc(opts.reading) + '"' : '') +
+      ' aria-label="' + esc(label) + '">' + speakerIcon() + (opts.showLabel ? ' ' + esc(label) : '') + '</button>';
+  }
+
+  function haptic(ms) {
+    if (bridge && bridge.vibrate) { try { bridge.vibrate(ms || 12); } catch (e) {} }
+  }
+
+  // ---------- router + spatial directional transitions ("从哪来回哪去") ----------
+  var routes = {};
+  var current = { name: '/home', params: {} };
+  var prevRouteName = null;
+  var navOrigin = null; // 'drawer' | 'back' | null
+  var navStack = [];
+  var internalNav = false;
+
+  function pushNavPath(path) {
+    if (!navStack.length) { navStack.push(path); return; }
+    if (navStack[navStack.length - 1] !== path) {
+      navStack.push(path);
+      if (navStack.length > 40) navStack.shift();
+    }
+  }
+  function setReturn() { /* superseded by unified navStack */ }
+  function getReturn(routePattern, fallback) {
+    return prevPath() || fallback || '/home';
+  }
+  function prevPath() {
+    return navStack.length > 1 ? navStack[navStack.length - 2] : null;
+  }
+  function canBack() {
+    return navStack.length > 1;
+  }
+  function routeLabelForPath(path) {
+    if (!path) return '';
+    var hit = matchRoute(path);
+    if (!hit) return '';
+    return CRUMB_MAP[hit.name] || '';
+  }
+  function prevLabel(fallbackLabel) {
+    var p = prevPath();
+    return routeLabelForPath(p) || fallbackLabel || '上一页';
+  }
+  function back(fallback) {
+    var target;
+    if (navStack.length > 1) {
+      navStack.pop();
+      target = navStack[navStack.length - 1];
+    } else {
+      target = fallback || '/home';
+      navStack = [target];
+    }
+    navOrigin = 'back';
+    internalNav = true;
+    var base = location.href.split('#')[0];
+    if (('#' + target) === location.hash) {
+      render();
+    } else {
+      location.replace(base + '#' + target);
+    }
+  }
+  function goBackTo(routePattern, fallback) {
+    back(fallback);
+  }
+
+  var ROUTE_DEPTH = {
+    '/home': 0,
+    '/daily': 1, '/learn': 1, '/learn/words': 1, '/kanji': 1, '/learn/lessons': 1,
+    '/review': 1, '/practice': 1, '/lab': 1, '/me': 1, '/guides': 1, '/settings': 1,
+    '/lesson/:id': 2, '/me/wrong': 2, '/me/history': 2, '/me/words': 2, '/about': 2,
+    '/quiz': 3, '/result': 3, '/flash': 3, '/write': 3
+  };
+  var LEARN_TABS = { '/learn': 0, '/learn/words': 1, '/learn/lessons': 2 };
+
+  function pickTransition(fromName, toName) {
+    if (!fromName || fromName === toName) return '';
+    if (navOrigin === 'drawer') return 'anim-from-drawer';
+    if (navOrigin === 'back') return 'anim-back';
+    if (LEARN_TABS[fromName] != null && LEARN_TABS[toName] != null) {
+      return LEARN_TABS[toName] > LEARN_TABS[fromName] ? 'anim-forward' : 'anim-back';
+    }
+    var d1 = ROUTE_DEPTH[fromName] != null ? ROUTE_DEPTH[fromName] : 1;
+    var d2 = ROUTE_DEPTH[toName] != null ? ROUTE_DEPTH[toName] : 1;
+    if (d2 > d1) return 'anim-forward';
+    if (d2 < d1) return 'anim-back';
+    return 'anim-fade';
+  }
+
+  function animateView(view, cls) {
+    view.classList.remove('anim-forward', 'anim-back', 'anim-from-drawer', 'anim-fade');
+    if (!cls) return;
+    void view.offsetWidth;
+    view.classList.add(cls);
+  }
+
+  function parsePath() {
+    var h = (location.hash || '').replace(/^#/, '');
+    if (!h) h = '/home';
+    return h;
+  }
+
+  function matchRoute(path) {
+    var segs = path.split('/').filter(Boolean);
+    var names = Object.keys(routes);
+    for (var i = 0; i < names.length; i++) {
+      var pat = names[i].split('/').filter(Boolean);
+      if (pat.length !== segs.length) continue;
+      var params = {}, ok = true;
+      for (var j = 0; j < pat.length; j++) {
+        if (pat[j].charAt(0) === ':') params[pat[j].slice(1)] = decodeURIComponent(segs[j]);
+        else if (pat[j] !== segs[j]) { ok = false; break; }
+      }
+      if (ok) return { name: names[i], params: params };
+    }
+    return null;
+  }
+
+  function route(name, fn) { routes[name] = fn; }
+
+  function go(path, replace) {
+    if (!path) return;
+    if (path.charAt(0) !== '/') path = '/' + path;
+    var curPath = parsePath();
+    if (!navStack.length) navStack.push(curPath);
+    if (replace === 'reset') {
+      navStack = [path];
+    } else if (replace) {
+      navStack[navStack.length - 1] = path;
+    } else {
+      pushNavPath(path);
+    }
+    internalNav = true;
+    if (('#' + path) === location.hash) {
+      render();
+    } else if (replace) {
+      var base = location.href.split('#')[0];
+      location.replace(base + '#' + path);
+    } else {
+      location.hash = path;
+    }
+  }
+
+  function render() {
+    stopSpeak();
+    var path = parsePath();
+    if (!internalNav) {
+      if (!navStack.length) {
+        navStack.push(path);
+      } else if (navStack.length >= 2 && navStack[navStack.length - 2] === path) {
+        navStack.pop();
+        navOrigin = 'back';
+      } else {
+        pushNavPath(path);
+      }
+    }
+    internalNav = false;
+    var hit = matchRoute(path);
+    if (!hit) { hit = { name: '/home', params: {} }; }
+    var animCls = pickTransition(prevRouteName, hit.name);
+    navOrigin = null;
+    prevRouteName = hit.name;
+    current = hit;
+    var view = $('#view');
+    if (!view) return;
+    var out;
+    try {
+      out = routes[hit.name](hit.params);
+    } catch (err) {
+      view.innerHTML = '<div class="pad"><div class="card error">页面出错了：' + esc(err.message) + '</div></div>';
+      if (global.console) console.error(err);
+      return;
+    }
+    var res = typeof out === 'string' ? { html: out } : (out || { html: '' });
+    view.innerHTML = res.html || '';
+    animateView(view, animCls);
+    document.body.classList.toggle('immersive', !!res.immersive);
+    document.body.classList.toggle('writing', !!res.writing);
+    var scroll = $('#view');
+    if (scroll) scroll.scrollTop = 0;
+    if (res.after) { try { res.after(); } catch (e) { console.error(e); } }
+    if (global.YQ_SCREENS && global.YQ_SCREENS.bindInputs) {
+      try { global.YQ_SCREENS.bindInputs(); } catch (e2) { console.error(e2); }
+    }
+    updateChrome();
+    applyTheme();
+    window.scrollTo(0, 0);
+    if (!res.immersive && global.YQ_GUIDE && global.YQ_GUIDE.maybeAutoShow) {
+      global.YQ_GUIDE.maybeAutoShow(hit.name);
+    }
+  }
+
+  // ---------- taps ----------
+  var actions = {};
+  function action(name, fn) { actions[name] = fn; }
+
+  var playElement = function (el) {
+    var text = el.getAttribute('data-text');
+    if (text == null) text = el.textContent || '';
+    speak(text, {
+      el: el,
+      user: true,
+      isJa: el.hasAttribute('data-ja'),
+      isKana: el.hasAttribute('data-kana'),
+      reading: el.getAttribute('data-reading') || ''
+    });
+  };
+  action('speak', playElement);
+  action('speakSeg', playElement);
+  action('speakQuote', function (el) {
+    var text = el.getAttribute('data-text') || '';
+    var parts = text.split('／').map(function (part) { return part.trim(); }).filter(Boolean);
+    speakQueue(parts, { el: el, user: true, isJa: true });
+  });
+  action('speakJaIn', function (el) {
+    speakJapaneseIn(el.getAttribute('data-text') || '', { el: el, user: true });
+  });
+  action('setTheme', function (el) { setTheme(el.getAttribute('data-v')); });
+  action('toggleThemeQuick', toggleDarkQuick);
+
+  document.addEventListener('keydown', function (event) {
+    if ((event.key === 'Enter' || event.key === ' ') && event.target && event.target.matches && event.target.matches('[role="button"][data-act]')) {
+      event.preventDefault();
+      event.target.click();
+    }
+  });
+
+  document.addEventListener('click', function (e) {
+    var node = e.target;
+    while (node && node !== document.body) {
+      if (node.getAttribute && node.getAttribute('data-act')) break;
+      node = node.parentNode;
+    }
+    if (!node || node === document.body) return;
+    var act = node.getAttribute('data-act');
+    if (!actions[act]) return;
+    if (node.getAttribute('data-stop') !== null) e.preventDefault();
+    try { actions[act](node, e); } catch (err) { console.error(err); }
+  }, false);
+
+  // ---------- stats helpers ----------
+  function recordStudy(n, correct) {
+    var key = todayKey();
+    var days = state.stats.days;
+    days[key] = (days[key] || 0) + (n || 1);
+    state.stats.answered = (state.stats.answered || 0) + (n || 0);
+    state.stats.correct = (state.stats.correct || 0) + (correct || 0);
+    if (state.stats.last !== key) {
+      state.stats.streak = (state.stats.last === yesterdayKey()) ? (state.stats.streak || 0) + 1 : 1;
+      state.stats.last = key;
+    }
+    save();
+  }
+
+  function todayCount() { return state.stats.days[todayKey()] || 0; }
+
+  function streak() { return state.stats.streak || 0; }
+
+  function wrongCount() { return state.wrong.length; }
+
+  // ---------- Top Bar & Tactical Left Sidebar Drawer (1st / 2nd / 3rd level IA) ----------
+  var drawerOpen = false;
+
+  var NAV_GROUPS = [
+    {
+      group: '学习',
+      items: [
+        { to: '/home', code: '01', label: '今日' },
+        { to: '/daily', code: '02', label: '每日学习' },
+        { to: '/learn', code: '03', label: '五十音' },
+        { to: '/learn/words', code: '04', label: '词库', meta: 'N5–N1' },
+        { to: '/kanji', code: '05', label: '汉字', meta: '2,383' },
+        { to: '/learn/lessons', code: '06', label: '系统课', meta: '30 课' }
+      ]
+    },
+    {
+      group: '练习',
+      items: [
+        { to: '/review', code: '07', label: '遗忘复习', badge: 'due' },
+        { to: '/practice', code: '08', label: '语法刷题' },
+        { to: '/me/wrong', code: '09', label: '错题本', badge: 'wrong' }
+      ]
+    },
+    {
+      group: '工具',
+      items: [
+        { to: '/lab', code: '10', label: '自写朗读' }
+      ]
+    },
+    {
+      group: '更多',
+      items: [
+        { to: '/me', code: '11', label: '我的' },
+        { to: '/guides', code: '12', label: '功能引导' },
+        { to: '/settings', code: '13', label: '设置' }
+      ]
+    }
+  ];
+
+  var CRUMB_MAP = {
+    '/home':          '今日',
+    '/daily':         '每日学习',
+    '/learn':         '五十音',
+    '/learn/words':   '词库',
+    '/kanji':         '汉字',
+    '/learn/lessons': '系统课',
+    '/lesson/:id':    '课程详情',
+    '/review':        '遗忘复习',
+    '/practice':      '语法刷题',
+    '/me/wrong':      '错题本',
+    '/me/history':    '练习记录',
+    '/me/words':      '单词本',
+    '/lab':           '自写朗读',
+    '/me':            '我的',
+    '/guides':        '功能引导',
+    '/settings':      '设置',
+    '/about':         '关于',
+    '/quiz':          '练习',
+    '/result':        '测验结果',
+    '/flash':         '单词闪卡',
+    '/write':         '手写练习'
+  };
+
+  function isRouteMatch(target, curName) {
+    if (target === curName) return true;
+    if (target === '/learn/lessons' && curName === '/lesson/:id') return true;
+    if (target === '/settings' && curName === '/about') return true;
+    if (target === '/me' && (curName === '/me/history' || curName === '/me/words')) return true;
+    return false;
+  }
+
+  function renderDrawer() {
+    var box = $('#drawer');
+    if (!box) return;
+    var cur = current.name || '/home';
+    var due = 0;
+    if (global.YQ_SRS && typeof global.YQ_SRS.getSummary === 'function') {
+      try { due = global.YQ_SRS.getSummary().dueCount || 0; } catch (e) {}
+    }
+    var wrong = state.wrong ? state.wrong.length : 0;
+
+    var dots = '<span class="hg-dot-matrix" aria-hidden="true">' +
+      '<span></span><span></span><span></span>' +
+      '<span></span><span></span><span></span>' +
+      '<span></span><span></span><span></span>' +
+    '</span>';
+
+    var body = NAV_GROUPS.map(function (g) {
+      var items = g.items.map(function (it) {
+        var on = isRouteMatch(it.to, cur);
+        var right = '';
+        if (it.badge === 'due' && due > 0) right = '<em class="dr-badge on">' + due + '</em>';
+        else if (it.badge === 'wrong' && wrong > 0) right = '<em class="dr-badge">' + wrong + '</em>';
+        else if (it.meta) right = '<em class="dr-meta">' + esc(it.meta) + '</em>';
+        return '<button type="button" class="dr-item' + (on ? ' on' : '') + '" data-act="drawerGo" data-to="' + it.to + '">' +
+          '<span class="dr-code">' + it.code + '</span>' +
+          '<span class="dr-label">' + esc(it.label) + '</span>' +
+          right +
+        '</button>';
+      }).join('');
+      return '<div class="dr-group"><div class="dr-gtitle">' + esc(g.group) + '</div>' + items + '</div>';
+    }).join('');
+
+    box.innerHTML =
+      '<div class="dr-head">' +
+        '<div class="dr-brand">' + dots + '<div class="dr-title">YAKIQUIZ</div></div>' +
+        '<button type="button" class="dr-close" data-act="closeDrawer" aria-label="关闭菜单">✕</button>' +
+      '</div>' +
+      '<div class="dr-status">' +
+        '<span>' + esc(state.settings.level) + '</span>' +
+        '<span>连续 ' + streak() + ' 天</span>' +
+        '<span>今日 ' + todayCount() + ' 题</span>' +
+      '</div>' +
+      '<div class="dr-scroll">' + body + '</div>';
+  }
+
+  function openDrawer() {
+    renderDrawer();
+    var mask = $('#drawer-mask');
+    if (!mask) return;
+    mask.classList.add('open');
+    drawerOpen = true;
+    mask.onclick = function (e) { if (e.target === mask) closeDrawer(); };
+  }
+
+  function closeDrawer() {
+    var mask = $('#drawer-mask');
+    if (mask) mask.classList.remove('open');
+    drawerOpen = false;
+  }
+
+  function toggleDrawer() {
+    if (drawerOpen) closeDrawer(); else openDrawer();
+  }
+
+  function updateChrome() {
+    var bar = $('#topbar');
+    if (bar) {
+      var cur = current.name || '/home';
+      var title = CRUMB_MAP[cur] || '今日';
+      var hasGuide = !!(global.YQ_GUIDE && global.YQ_GUIDE.guideIdForRoute && global.YQ_GUIDE.guideIdForRoute(cur));
+      var unseen = !!(global.YQ_GUIDE && global.YQ_GUIDE.hasUnseen && global.YQ_GUIDE.hasUnseen(cur));
+      bar.innerHTML =
+        '<button type="button" class="tb-menu" data-act="toggleDrawer" aria-label="菜单">' +
+          '<span class="tb-burger" aria-hidden="true"><i></i><i></i><i></i></span>' +
+        '</button>' +
+        '<div class="tb-crumb"><b class="tb-c2">' + esc(title) + '</b></div>' +
+        '<div class="tb-right">' +
+          (hasGuide
+            ? '<button type="button" class="tb-guide' + (unseen ? ' unseen' : '') + '" data-act="openPageGuide">引导</button>'
+            : '<button type="button" class="tb-guide" data-act="goto" data-to="/guides">引导</button>') +
+          '<button type="button" class="theme-quick-btn tb-theme" data-act="toggleThemeQuick" aria-label="' +
+            (isDark() ? '浅色">浅色' : '深色">深色') + '</button>' +
+        '</div>';
+    }
+    if (drawerOpen) renderDrawer();
+  }
+
+  action('toggleDrawer', toggleDrawer);
+  action('closeDrawer', closeDrawer);
+  action('goto', function (el) {
+    var to = el.getAttribute('data-to');
+    if (to) go(to);
+  });
+  action('back', function (el) {
+    back(el.getAttribute('data-fallback') || '/home');
+  });
+  action('drawerGo', function (el) {
+    var to = el.getAttribute('data-to');
+    closeDrawer();
+    if (to) {
+      navOrigin = 'drawer';
+      go(to);
+    }
+  });
+
+  function iconSvg(name) {
+    var paths = {
+      home: '<path d="M4 11.5 12 5l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1z"/>',
+      book: '<path d="M5 4.5h9a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M17 7.5h2a1 1 0 0 1 1 1V20"/>',
+      quiz: '<path d="M4 6h16v9H9l-4 4z"/><path d="M9 10h6"/>',
+      user: '<circle cx="12" cy="8.5" r="3.2"/><path d="M5.5 20c.8-3.6 3.3-5.2 6.5-5.2s5.7 1.6 6.5 5.2"/>'
+    };
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + (paths[name] || '') + '</svg>';
+  }
+
+  global.YQ = {
+    state: state,
+    DEFAULTS: DEFAULTS,
+    save: save,
+    reset: function () { reset(); },
+    clone: clone,
+    merge: merge,
+    esc: esc,
+    $: $,
+    $$: $$,
+    pad2: pad2,
+    todayKey: todayKey,
+    dateLabel: dateLabel,
+    timeLabel: timeLabel,
+    shuffle: shuffle,
+    sample: sample,
+    uniq: uniq,
+    toast: toast,
+    sheet: sheet,
+    closeSheet: closeSheet,
+    isSheetOpen: function () { return sheetOpen; },
+    openDrawer: openDrawer,
+    closeDrawer: closeDrawer,
+    isDrawerOpen: function () { return drawerOpen; },
+    updateChrome: updateChrome,
+    confirm: confirmBox,
+    speak: speak,
+    canSpeak: canSpeak,
+    speakQueue: speakQueue,
+    speakJapaneseIn: speakJapaneseIn,
+    stopSpeak: stopSpeak,
+    onNativeTtsDone: onNativeTtsDone,
+    extractJapaneseRuns: extractJapaneseRuns,
+    hasJapanese: hasJapanese,
+    formatInlineQuotes: formatInlineQuotes,
+    formatStemSegments: formatStemSegments,
+    speakerIcon: speakerIcon,
+    speechButton: speechButton,
+    applyTheme: applyTheme,
+    setTheme: setTheme,
+    toggleDarkQuick: toggleDarkQuick,
+    isDark: isDark,
+    themeColors: themeColors,
+    onSystemThemeChanged: onSystemThemeChanged,
+    haptic: haptic,
+    bridge: bridge,
+    route: route,
+    go: go,
+    back: back,
+    canBack: canBack,
+    prevPath: prevPath,
+    prevLabel: prevLabel,
+    navStack: function () { return navStack.slice(); },
+    setReturn: setReturn,
+    getReturn: getReturn,
+    goBackTo: goBackTo,
+    render: render,
+    action: action,
+    recordStudy: recordStudy,
+    todayCount: todayCount,
+    streak: streak,
+    wrongCount: wrongCount,
+    current: function () { return current; },
+    icon: iconSvg
+  };
+})(window);

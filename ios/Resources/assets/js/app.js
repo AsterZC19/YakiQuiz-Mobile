@@ -1,0 +1,113 @@
+/* YakiQuiz Android — bootstrap: loads data bundles, starts the router, wires the Android back button */
+(function (global) {
+  'use strict';
+
+  var YQ = global.YQ;
+  var DATA = [
+    'data/kana.js',
+    'data/lessons.js',
+    'data/vocab.js',
+    'data/kanji.js',
+    'data/grammars.js',
+    'data/questions.js',
+    'data/stats.js'
+  ];
+  var CODE = ['js/data.js', 'js/srs.js', 'js/guide.js', 'js/lab.js', 'js/quiz.js', 'js/write.js', 'js/screens.js'];
+  var ALL = DATA.concat(CODE);
+
+  var loaded = 0;
+  var barEl = document.getElementById('splash-bar');
+  var textEl = document.getElementById('splash-text');
+
+  function progress(label) {
+    var pct = Math.round((loaded / ALL.length) * 100);
+    if (barEl) barEl.style.width = Math.max(6, pct) + '%';
+    if (textEl && label) textEl.textContent = label;
+  }
+
+  function loadScript(src, onload, onerror) {
+    var s = document.createElement('script');
+    s.src = src;
+    s.async = false;
+    s.onload = onload;
+    s.onerror = function () { onerror(src); };
+    document.head.appendChild(s);
+  }
+
+  function loadAll(list, index, done) {
+    if (index >= list.length) { done(); return; }
+    var src = list[index];
+    progress('正在加载 ' + Math.min(index + 1, DATA.length) + ' / ' + DATA.length + ' 个数据包');
+    loadScript(src, function () {
+      loaded++;
+      loadAll(list, index + 1, done);
+    }, function (bad) {
+      if (textEl) {
+        textEl.innerHTML = '加载失败：' + bad + '<br>请关闭应用后重新打开';
+      }
+      if (global.console) console.error('failed to load', bad);
+    });
+  }
+
+  function boot() {
+    progress('准备就绪');
+    YQ.render();
+    window.addEventListener('hashchange', function () {
+      YQ.stopSpeak();
+      YQ.closeSheet();
+      if (global.YQ_GUIDE && global.YQ_GUIDE.isOpen()) global.YQ_GUIDE.close(false);
+      YQ.render();
+    });
+    document.body.classList.add('ready');
+    setTimeout(function () { document.body.classList.add('loaded'); }, 400);
+  }
+
+  // Android back button: return true when handled
+  global.__onBack = function () {
+    if (global.YQ_GUIDE && global.YQ_GUIDE.isOpen()) { global.YQ_GUIDE.close(true); return true; }
+    if (YQ.isDrawerOpen && YQ.isDrawerOpen()) { YQ.closeDrawer(); return true; }
+    if (YQ.isSheetOpen()) { YQ.closeSheet(); return true; }
+    var modal = document.getElementById('modal-mask');
+    if (modal && modal.classList.contains('open')) {
+      var cancel = modal.querySelector('[data-modal="0"]');
+      if (cancel) cancel.click();
+      return true;
+    }
+    var name = YQ.current().name;
+    if (name === '/quiz') {
+      var exit = document.querySelector('[data-act="quizExit"]');
+      if (exit) exit.click();
+      return true;
+    }
+    if (name === '/write') {
+      var wExit = document.querySelector('[data-act="writeExit"]');
+      if (wExit) wExit.click();
+      return true;
+    }
+    if (name === '/flash') {
+      var fExit = document.querySelector('[data-act="flashExit"]');
+      if (fExit) fExit.click();
+      else YQ.back('/learn/words');
+      return true;
+    }
+    if (name === '/result') {
+      var rExit = document.querySelector('[data-act="resultHome"]');
+      if (rExit) rExit.click();
+      else YQ.back('/home');
+      return true;
+    }
+    if (YQ.canBack && YQ.canBack()) { YQ.back(); return true; }
+    if (name !== '/home') { YQ.back('/home'); return true; }
+    return false;
+  };
+
+  global.__ttsReady = function () {
+    // 系统日语语音可用；这里只做标记，发音按钮随时可以点
+    document.documentElement.setAttribute('data-tts', 'ready');
+  };
+
+  global.__onNativeTtsDone = YQ.onNativeTtsDone;
+  global.__onSystemThemeChanged = YQ.onSystemThemeChanged;
+  if (YQ.bridge && YQ.bridge.ttsAvailable && YQ.bridge.ttsAvailable()) global.__ttsReady();
+  loadAll(ALL, 0, boot);
+})(window);

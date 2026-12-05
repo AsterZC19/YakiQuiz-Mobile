@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="hg_light_bg">#FFF4F4F2</color>
+    <color name="hg_dark_bg">#FF111113</color>
+    <color name="hg_volt">#FFDCE846</color>
+    <color name="hg_black">#FF18181B</color>
+</resources>

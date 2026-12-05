@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Background -->
+  <rect x="0" y="0" width="512" height="512" fill="#000000"/>
+  <!-- Outer Crisp Architectural White Frame -->
+  <rect x="48" y="48" width="416" height="416" fill="#000000" stroke="#FFFFFF" stroke-width="6"/>
+  <!-- Top-Right Electric Volt Yellow Pip (#F3FF00) -->
+  <rect x="378" y="84" width="50" height="50" fill="#F3FF00"/>
+  <!-- Geometric Gothic Hiragana や (Pure Cubic Bezier Vector Strokes) -->
+  <g fill="none" stroke="#FFFFFF" stroke-width="24" stroke-linecap="butt" stroke-linejoin="miter">
+    <!-- Stroke 1: Upper tick -->
+    <path d="M 244 168 L 252 214"/>
+    <!-- Stroke 2: Sweeping cross-bar and right loop -->
+    <path d="M 162 244 C 208 228, 250 214, 280 213 C 320 212, 338 232, 336 260 C 334 289, 310 304, 274 304 L 258 304"/>
+    <!-- Stroke 3: Main diagonal stem -->
+    <path d="M 194 184 L 244 348"/>
+  </g>
+</svg>
