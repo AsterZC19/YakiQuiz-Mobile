@@ -5,6 +5,7 @@
   var YQ = global.YQ;
   var D = global.YQ_DATA;
   var session = null;
+  var resultFilter = 'all';
 
   function nowId() { return 's' + Date.now().toString(36) + Math.floor(Math.random() * 1000); }
 
@@ -88,8 +89,30 @@
   }
 
   var SLOT = /（\s*）|\(\s*\)|\[\s*[_＿]+\s*\]|[_＿]{2,}/g;
+  var STAR_TOKEN = /\[\s*★\s*\]|★|\[\s*[_＿]+\s*\]|[_＿]{2,}|（\s*）|\(\s*\)/g;
 
-  function stemHtml(q) { return YQ.formatStemSegments(q.s); }
+  // JLPT 「星号」题：三个空位 + 一个 ★，统一渲染成同一基线上的下划线槽位。
+  // 文本片段仍然交给 YQ.formatStemSegments，保留逐段朗读（data-act="speakSeg"）。
+  function starStemHtml(raw) {
+    var text = String(raw || '');
+    var html = '';
+    var last = 0;
+    var re = new RegExp(STAR_TOKEN.source, 'g');
+    var m;
+    while ((m = re.exec(text)) !== null) {
+      if (m.index > last) html += YQ.formatStemSegments(text.slice(last, m.index));
+      html += m[0].indexOf('★') >= 0
+        ? '<span class="star-mark">★</span>'
+        : '<span class="star-slot" aria-label="空位"></span>';
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) html += YQ.formatStemSegments(text.slice(last));
+    return html;
+  }
+
+  function stemHtml(q) {
+    return q && q.t === 'star' ? starStemHtml(q.s) : YQ.formatStemSegments(q.s);
+  }
 
   function mixedRow(text, cls, buttonClass, label, elementClass) {
     if (!text) return '';
@@ -440,6 +463,7 @@
 
     YQ.recordStudy(total, correct);
     YQ.save(true);
+    resultFilter = 'all';
     YQ.go('/result', true);
   }
 
@@ -497,7 +521,7 @@
     var q = item.q, ans = item.ans, ok = item.ok;
     var badge = '<span class="badge badge-q">Q' + (index + 1) + '</span>';
     var tag = '<span class="' + (ok ? 'tag-ok' : 'tag-bad') + '">' + (ok ? '正确' : '错误') + '</span>';
-    var start = '<div class="review-card ' + (ok ? 'ok' : 'bad') + '">';
+    var start = '<div class="review-card ' + (ok ? 'ok' : 'bad') + '" id="review-q-' + index + '">';
     if (q.drill) {
       return start + '<div class="review-head">' + badge + tag + '</div>' +
         drillHead(q, true) + mixedRow(q.hint, 'prompt-row', 'mini-speak', '朗读提示', 'drill-hint') +
@@ -528,6 +552,32 @@
     var rate = Math.round((res.correct / res.total) * 100);
     var wrongN = res.total - res.correct;
     var backTxt = YQ.prevLabel ? YQ.prevLabel('首页') : '首页';
+    if (resultFilter !== 'all' && resultFilter !== 'wrong' && resultFilter !== 'ok') resultFilter = 'all';
+
+    function filterBtn(value, label, count) {
+      var on = resultFilter === value;
+      return '<button type="button" class="seg-btn' + (on ? ' on' : '') + '" data-act="resultFilter" data-v="' +
+        value + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + label + ' (' + count + ')</button>';
+    }
+
+    var tiles = res.details.map(function (d, i) {
+      return '<button type="button" class="as-tile ' + (d.ok ? 'ok' : 'bad') +
+        '" data-act="resultJump" data-i="' + i + '" aria-label="第 ' + (i + 1) + ' 题，' +
+        (d.ok ? '正确' : '错误') + '">' + (i + 1) + '</button>';
+    }).join('');
+
+    var cards = '';
+    res.details.forEach(function (d, i) {
+      if (resultFilter === 'ok' && !d.ok) return;
+      if (resultFilter === 'wrong' && d.ok) return;
+      cards += reviewCard(d, i);
+    });
+    if (!cards) {
+      cards = '<div class="review-empty">' +
+        (resultFilter === 'wrong' ? '这次没有错题，全部正确。' :
+          resultFilter === 'ok' ? '这次还没有答对的题。' : '没有符合筛选的题目。') +
+        '</div>';
+    }
 
     var html =
       '<div class="result-top">' +
@@ -539,10 +589,17 @@
           '</div>' +
           '<div class="rs-score"><b>' + res.correct + '</b><span>/ ' + res.total + '</span></div>' +
         '</div>' +
+        '<div class="seg small result-filter" role="group" aria-label="筛选答题结果">' +
+          filterBtn('all', '全部', res.total) +
+          filterBtn('wrong', '错题', wrongN) +
+          filterBtn('ok', '正确', res.correct) +
+        '</div>' +
+        '<div class="answer-sheet" aria-label="答题卡">' +
+          '<div class="as-head"><b>答题卡</b><span>点击题号直达</span></div>' +
+          '<div class="as-grid">' + tiles + '</div>' +
+        '</div>' +
       '</div>' +
-      '<div class="review-list">' +
-        res.details.map(function (d, i) { return reviewCard(d, i); }).join('') +
-      '</div>' +
+      '<div class="review-list">' + cards + '</div>' +
       '<div class="result-foot">' +
         '<div class="rf-score">得分 <b>' + res.correct + '</b> / ' + res.total + ' · 正确率 ' + rate + '%</div>' +
         '<div class="rf-actions">' +
@@ -554,6 +611,39 @@
 
     return { html: html, immersive: true };
   }
+
+  YQ.action('resultFilter', function (el) {
+    var v = el.getAttribute('data-v');
+    if (v !== 'all' && v !== 'wrong' && v !== 'ok') return;
+    if (v === resultFilter) return;
+    resultFilter = v;
+    YQ.haptic(6);
+    YQ.render();
+  });
+
+  YQ.action('resultJump', function (el) {
+    if (!session || !session.result) return;
+    var index = parseInt(el.getAttribute('data-i'), 10);
+    var item = session.result.details[index];
+    if (!item) return;
+    var hidden = (resultFilter === 'ok' && !item.ok) || (resultFilter === 'wrong' && item.ok);
+    if (hidden) {
+      resultFilter = 'all';
+      YQ.render();
+    }
+    YQ.haptic(6);
+    setTimeout(function () {
+      var target = document.getElementById('review-q-' + index);
+      if (!target) return;
+      try {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch (e) {
+        target.scrollIntoView();
+      }
+      target.classList.add('jump-hit');
+      setTimeout(function () { target.classList.remove('jump-hit'); }, 1200);
+    }, hidden ? 90 : 30);
+  });
 
   YQ.action('resultHome', function () {
     session = null;
@@ -591,6 +681,7 @@
       mode: 'history',
       result: res
     };
+    resultFilter = 'all';
     YQ.go('/result');
   }
 

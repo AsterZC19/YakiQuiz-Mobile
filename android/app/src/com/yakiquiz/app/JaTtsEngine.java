@@ -91,8 +91,16 @@ public final class JaTtsEngine {
     private final Context context;
     /** Resolved lazily: the engine is created in an Activity field initializer, before attach(). */
     private volatile Context appContext;
-    private final ExecutorService initExecutor = Executors.newSingleThreadExecutor();
-    private final ExecutorService synthExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService initExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(null, r, "yq-tts-init", 4L * 1024L * 1024L);
+        t.setDaemon(true);
+        return t;
+    });
+    private final ExecutorService synthExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(null, r, "yq-tts-synth", 4L * 1024L * 1024L);
+        t.setDaemon(true);
+        return t;
+    });
     private final CountDownLatch initialized = new CountDownLatch(1);
     private final AtomicInteger generation = new AtomicInteger();
     private final Object lifecycleLock = new Object();
@@ -202,21 +210,27 @@ public final class JaTtsEngine {
     private void initialize() {
         Synthesizer built = null;
         try {
+            AppLogger.i("TTS", "init: start");
             cleanupLegacyStorage();
             // Load the native runtime first: on a 32-bit device this fails immediately and
             // saves extracting ~93 MB of model/dictionary that could never be used.
+            AppLogger.i("TTS", "init: loading Onnxruntime");
             Onnxruntime onnxruntime = loadOnnxruntime();
+            AppLogger.i("TTS", "init: Onnxruntime loaded OK; preparing n0.vvm & OpenJTalk dic");
             File vvm = ensureVoiceModel();
             File dicDir = ensureDictionary();
 
+            AppLogger.i("TTS", "init: opening OpenJTalk at " + dicDir.getAbsolutePath());
             OpenJtalk openJtalk = new OpenJtalk(dicDir.getAbsolutePath());
 
-            int threads = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
+            int threads = 2;
+            AppLogger.i("TTS", "init: building Synthesizer (CPU, threads=" + threads + ")");
             built = Synthesizer.builder(onnxruntime, openJtalk)
                     .accelerationMode(AccelerationMode.CPU)
                     .cpuNumThreads(threads)
                     .build();
 
+            AppLogger.i("TTS", "init: loading VoiceModelFile " + vvm.getAbsolutePath() + " (" + vvm.length() + "B)");
             try (VoiceModelFile model = new VoiceModelFile(vvm.getAbsolutePath())) {
                 built.loadVoiceModel(model).onExisting(OnExistingVoiceModelId.SKIP).perform();
             }
@@ -231,10 +245,10 @@ public final class JaTtsEngine {
                     ready = true;
                 }
             }
-            if (ready) Log.i(TAG, "VOICEVOX ready (style " + chosenStyle + ", " + threads + " threads)");
-        } catch (Exception | LinkageError error) {
+            if (ready) AppLogger.i("TTS", "init: VOICEVOX ready (style=" + chosenStyle + ", threads=" + threads + ")");
+        } catch (Throwable error) {
             failed = true;
-            Log.e(TAG, "VOICEVOX initialization failed", error);
+            AppLogger.e("TTS", "init: VOICEVOX initialization failed", error);
         } finally {
             loading = false;
             initialized.countDown();
@@ -545,10 +559,12 @@ public final class JaTtsEngine {
                 PcmAudio audio = cacheGet(key);
                 if (audio == null) {
                     try {
+                        AppLogger.i("TTS", "synth: chunk start style=" + style + " isKana=" + isKana + " len=" + phrase.length());
                         audio = synthesizeChunk(engine, style, phrase, rate, isKana);
-                    } catch (Exception | LinkageError chunkFailed) {
+                        AppLogger.i("TTS", "synth: chunk done samples=" + (audio == null ? 0 : audio.samples.length));
+                    } catch (Throwable chunkFailed) {
                         // A single odd sentence must not silence the rest of the utterance.
-                        Log.w(TAG, "Skipping chunk that failed to synthesize: " + phrase, chunkFailed);
+                        AppLogger.w("TTS", "synth: chunk failed phrase=" + phrase, chunkFailed);
                         continue;
                     }
                     if (audio == null || audio.samples.length == 0) continue;
@@ -559,7 +575,9 @@ public final class JaTtsEngine {
                     started = true;
                     callback.onStart(id);
                 }
+                AppLogger.i("TTS", "play: AudioTrack start sr=" + audio.sampleRate + " samples=" + audio.samples.length);
                 if (!play(audio, myGeneration)) {
+                    AppLogger.w("TTS", "play: AudioTrack returned false id=" + id);
                     if (isCurrent(myGeneration)) callback.onError(id, "audio playback failed");
                     return;
                 }
@@ -572,8 +590,8 @@ public final class JaTtsEngine {
             if (isCurrent(myGeneration)) callback.onDone(id);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-        } catch (Exception | LinkageError error) {
-            Log.w(TAG, "VOICEVOX synthesis failed", error);
+        } catch (Throwable error) {
+            AppLogger.e("TTS", "synth: VOICEVOX synthesis failed id=" + id, error);
             if (isCurrent(myGeneration)) {
                 callback.onError(id, error.getClass().getSimpleName() + ": " + error.getMessage());
             }
@@ -606,8 +624,10 @@ public final class JaTtsEngine {
         }
         query.outputSamplingRate = OUTPUT_SAMPLE_RATE;
         query.outputStereo = false;
+        AppLogger.i("TTS", "synth: AudioQuery OK, calling synthesis (style=" + style + ")");
 
         byte[] wav = engine.synthesis(query, style).interrogativeUpspeak(!isKana).perform();
+        AppLogger.i("TTS", "synth: synthesis OK wavBytes=" + (wav == null ? 0 : wav.length));
         return parseWav(wav);
     }
 

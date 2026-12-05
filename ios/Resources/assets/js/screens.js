@@ -750,7 +750,7 @@
       '<section class="card list-card">' +
         '<button class="list-row" data-act="goto" data-to="/guides"><span>新手教程中心</span><em>重看引导</em><i>›</i></button>' +
         '<button class="list-row" data-act="goto" data-to="/settings"><span>设置</span><em>' + state.settings.level + '</em><i>›</i></button>' +
-        '<button class="list-row" data-act="goto" data-to="/about"><span>关于与数据来源</span><em>2.9</em><i>›</i></button>' +
+        '<button class="list-row" data-act="goto" data-to="/about"><span>关于与数据来源</span><em>2.9.01</em><i>›</i></button>' +
       '</section>' +
       '<div class="stat-mini">掌握假名 ' + mastered + ' 个 · 会写 ' + Object.keys(state.kana.written || {}).length + ' 个 · 认识单词 ' + known + ' 个</div>' +
       '<div class="foot-note">数据仅保存在本机，不会上传</div>' +
@@ -876,7 +876,7 @@
     var lessonTotal = statNum('lessons', 30);
     return '<div class="pad">' +
       '<button class="back-btn" data-act="back" data-fallback="/me">← 返回' + esc(YQ.prevLabel('我的')) + '</button>' +
-      pageHead('关于', 'YAKIQUIZ iOS // v2.9') +
+      pageHead('关于', 'YAKIQUIZ iOS // v2.9.01') +
       '<section class="card">' +
         '<div class="card-title">这是什么</div>' +
         '<p class="about-p">这是把 Windows 版「YakiQuiz 做题机」移植到 iOS 的应用。v2.0 将它扩展为完整的 N5→N1 学习体系：五十音、' +

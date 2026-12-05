@@ -60,6 +60,11 @@
     });
     document.body.classList.add('ready');
     setTimeout(function () { document.body.classList.add('loaded'); }, 400);
+    if (YQ.bridge && YQ.bridge.hasCrashLog && YQ.bridge.hasCrashLog()) {
+      setTimeout(function () {
+        YQ.toast('检测到上次异常退出，可在「设置 → 诊断日志」一键导出', 3800);
+      }, 900);
+    }
   }
 
   // Android back button: return true when handled

@@ -5,8 +5,8 @@
 ## 直接下载安装
 
 前往本仓库的 **[Releases 页面](https://github.com/Rensama808/YakiQuiz-Mobile/releases)** 直接下载成品安装包：
-- **Android**：`YakiQuiz-Android-2.7.apk`（已签名，Android 8.0+ / `arm64-v8a`，下载即可安装）
-- **iOS**：`YakiQuiz-iOS-2.9-unsigned.ipa`（未签名包，Xcode 26 + iOS 26 SDK 编译，原生满屏适配含 iPhone Air 在内的所有机型；可用 AltStore / SideStore / Sideloadly / 巨魔自签安装）
+- **Android**：`YakiQuiz-Android-2.8.03.apk`（已签名，Android 8.0–17 / `arm64-v8a`，已升级 ONNX Runtime 1.29.0 兼容骁龙新平台，下载即可安装）
+- **iOS**：`YakiQuiz-iOS-2.9.01-unsigned.ipa`（未签名包，Xcode 26 + iOS 26 SDK 编译，原生满屏适配含 iPhone Air 在内的所有机型；可用 AltStore / SideStore / Sideloadly / 巨魔自签安装）
 
 ---
 
@@ -50,11 +50,11 @@ YakiQuiz-Mobile/
 ### 1. 编译 iOS 未签名 `.ipa`（推荐：Fork 后一键云端编译）
 1. Fork 本仓库，进入 GitHub 仓库的 **Actions** 标签页；
 2. 选择 **Build Unsigned iOS IPA (VOICEVOX Nemo)** → 点击 **Run workflow**；
-3. 云端 `macos-26`（Xcode 26）会自动拉取 VOICEVOX Core 0.17.1、ONNX Runtime 1.17.3、VOICEVOX Nemo `n0.vvm` 与 OpenJTalk 词典，约 2 分钟产出 `YakiQuiz-iOS-2.9-unsigned-ipa` 下载包。
+3. 云端 `macos-26`（Xcode 26）会自动拉取 VOICEVOX Core 0.17.1、ONNX Runtime 1.17.3、VOICEVOX Nemo `n0.vvm` 与 OpenJTalk 词典，约 2 分钟产出 `YakiQuiz-iOS-2.9.01-unsigned-ipa` 下载包。
 
 ### 2. 编译 Android `.apk`（Windows PowerShell，零 Gradle）
 1. 准备 JDK 17 与 Android SDK Build-Tools 34 / Platform 34；
-2. 下载 [VOICEVOX Core 0.17.1 Android (`arm64-v8a`)](https://github.com/VOICEVOX/voicevox_core/releases/tag/0.17.1)、`n0.vvm` 与 `open_jtalk_dic_utf_8-1.11` 放入 `android/app/jniLibs/arm64-v8a/`、`android/app/libs/` 与 `android/app/assets/tts/`；
+2. 下载 [VOICEVOX Core 0.17.1 Android (`arm64-v8a`)](https://github.com/VOICEVOX/voicevox_core/releases/tag/0.17.1)（建议使用官方 `onnxruntime-android 1.29.0` 替换 `libvoicevox_onnxruntime.so` 以兼容 Android 17 / ARM SME 芯片）、`n0.vvm` 与 `open_jtalk_dic_utf_8-1.11` 放入 `android/app/jniLibs/arm64-v8a/`、`android/app/libs/` 与 `android/app/assets/tts/`；
 3. 运行 `powershell -ExecutionPolicy Bypass -File android/build.ps1` 即可构建并签名。
 
 ---

@@ -750,7 +750,7 @@
       '<section class="card list-card">' +
         '<button class="list-row" data-act="goto" data-to="/guides"><span>新手教程中心</span><em>重看引导</em><i>›</i></button>' +
         '<button class="list-row" data-act="goto" data-to="/settings"><span>设置</span><em>' + state.settings.level + '</em><i>›</i></button>' +
-        '<button class="list-row" data-act="goto" data-to="/about"><span>关于与数据来源</span><em>2.7</em><i>›</i></button>' +
+        '<button class="list-row" data-act="goto" data-to="/about"><span>关于与数据来源</span><em>2.8.03</em><i>›</i></button>' +
       '</section>' +
       '<div class="stat-mini">掌握假名 ' + mastered + ' 个 · 会写 ' + Object.keys(state.kana.written || {}).length + ' 个 · 认识单词 ' + known + ' 个</div>' +
       '<div class="foot-note">数据仅保存在本机，不会上传</div>' +
@@ -861,6 +861,17 @@
         '<div class="muted tiny">日语由手机上的神经语音模型实时合成，断网也可朗读。点击题目与解析里的 ' + YQ.speakerIcon() + ' 可读出其中的日语。</div>' +
       '</section>' +
       '<section class="card">' +
+        '<div class="card-title">诊断与崩溃日志' + (YQ.bridge && YQ.bridge.hasCrashLog && YQ.bridge.hasCrashLog() ? ' <span class="wd-tag bad">检测到上次异常</span>' : '') + '</div>' +
+        '<div class="muted tiny">如果出现播音闪退或异常，点下方复制或导出日志发给开发者即可定位原因。</div>' +
+        '<div class="diag-actions">' +
+          '<button type="button" class="btn primary sm" data-act="diagView">查看日志</button>' +
+          '<button type="button" class="btn ghost sm" data-act="diagCopy">复制日志</button>' +
+          '<button type="button" class="btn ghost sm" data-act="diagShare">导出 / 分享</button>' +
+          '<button type="button" class="btn ghost sm" data-act="diagClear">清空</button>' +
+        '</div>' +
+        '<pre id="diag-log-box" class="diag-log-box" style="display:none"></pre>' +
+      '</section>' +
+      '<section class="card">' +
         '<div class="card-title">数据</div>' +
         '<button class="btn danger wide" data-act="resetAll">清除全部学习数据</button>' +
         '<div class="muted tiny mt8">会清空进度、错题本、单词本和练习记录。</div>' +
@@ -876,7 +887,7 @@
     var lessonTotal = statNum('lessons', 30);
     return '<div class="pad">' +
       '<button class="back-btn" data-act="back" data-fallback="/me">← 返回' + esc(YQ.prevLabel('我的')) + '</button>' +
-      pageHead('关于', 'YAKIQUIZ ANDROID // v2.7') +
+      pageHead('关于', 'YAKIQUIZ ANDROID // v2.8.03') +
       '<section class="card">' +
         '<div class="card-title">这是什么</div>' +
         '<p class="about-p">这是把 Windows 版「YakiQuiz 做题机」移植到安卓的应用。v2.0 将它扩展为完整的 N5→N1 学习体系：五十音、' +
@@ -1498,6 +1509,52 @@
     state.settings.autoSpeak = !state.settings.autoSpeak;
     YQ.save();
     YQ.render();
+  });
+
+  YQ.action('diagView', function () {
+    var box = document.getElementById('diag-log-box');
+    if (!box) return;
+    var text = '';
+    if (YQ.bridge && YQ.bridge.getDiagnosticsLog) {
+      try { text = String(YQ.bridge.getDiagnosticsLog() || ''); } catch (e) { text = '读取日志失败：' + e.message; }
+    } else {
+      text = '=== Browser Preview Diagnostics ===\nUA: ' + navigator.userAgent + '\n(原生崩溃与系统退出日志仅在安卓 APK 内可用)';
+    }
+    box.textContent = text || '(暂无日志)';
+    box.style.display = 'block';
+    box.scrollTop = box.scrollHeight;
+  });
+
+  YQ.action('diagCopy', function () {
+    if (YQ.bridge && YQ.bridge.copyDiagnosticsLog) {
+      var ok = false;
+      try { ok = !!YQ.bridge.copyDiagnosticsLog(); } catch (e) {}
+      YQ.toast(ok ? '已复制诊断日志，可直接粘贴发送' : '复制失败，请点「查看日志」手动复制', 2600);
+      return;
+    }
+    var box = document.getElementById('diag-log-box');
+    if (box && navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(box.textContent || '').then(function () { YQ.toast('已复制诊断日志'); });
+    } else {
+      YQ.toast('请在安卓端使用复制或分享功能');
+    }
+  });
+
+  YQ.action('diagShare', function () {
+    if (YQ.bridge && YQ.bridge.shareDiagnosticsLog) {
+      try { YQ.bridge.shareDiagnosticsLog(); } catch (e) { YQ.toast('分享失败，请使用「复制日志」'); }
+    } else {
+      YQ.toast('导出分享仅在安卓 APK 内可用');
+    }
+  });
+
+  YQ.action('diagClear', function () {
+    if (YQ.bridge && YQ.bridge.clearDiagnosticsLog) {
+      try { YQ.bridge.clearDiagnosticsLog(); } catch (e) {}
+    }
+    var box = document.getElementById('diag-log-box');
+    if (box) { box.textContent = '(日志已清空)'; }
+    YQ.toast('诊断日志已清空');
   });
 
   YQ.action('resetAll', function () {

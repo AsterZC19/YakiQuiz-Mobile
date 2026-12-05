@@ -2,7 +2,10 @@ package com.yakiquiz.app;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -65,7 +68,7 @@ public class MainActivity extends Activity {
 
         @Override
         public void onError(int id, String reason) {
-            Log.w(TAG, "Local Japanese TTS error: " + reason);
+            AppLogger.w("TTS", "Local Japanese TTS error (id=" + id + "): " + reason);
             finishLocalUtterance(id, false);
         }
     };
@@ -81,6 +84,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        AppLogger.init(this);
 
         preferences = getSharedPreferences("yakiquiz_prefs", MODE_PRIVATE);
         boolean initialDark = "system".equals(preferences.getString("theme_mode", "system"))
@@ -120,7 +124,11 @@ public class MainActivity extends Activity {
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onConsoleMessage(ConsoleMessage message) {
-                Log.d(TAG, "console: " + message.message() + " @" + message.lineNumber());
+                if (message != null && message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                    AppLogger.e("JS", message.message() + " @" + message.sourceId() + ":" + message.lineNumber());
+                } else if (message != null) {
+                    Log.d(TAG, "console: " + message.message() + " @" + message.lineNumber());
+                }
                 return true;
             }
         });
@@ -376,31 +384,40 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void speakJa(String text, float rate, boolean isKana, String id) {
             if (id == null) return;
+            AppLogger.i("TTS", "speakJa req id=" + id + " rate=" + rate + " isKana=" + isKana
+                    + " len=" + (text == null ? 0 : text.length()) + " engineState=" + jaEngine.state());
             String spoken = JaG2p.cleanJapanese(text);
             runOnUiThread(() -> {
-                if (!resumed || destroyed || !spoken.matches("(?s).*[\\u3041-\\u3096\\u30A1-\\u30FA\\u4E00-\\u9FFF\\u3400-\\u4DBF].*")) {
-                    notifyTtsDone(id, false);
-                    return;
-                }
-                stopSpeech();
-                if (jaEngine.isReady() || jaEngine.isLoading()) {
-                    int token = ttsSequence.incrementAndGet();
-                    synchronized (ttsPending) {
-                        ttsPending.put(token, id);
+                try {
+                    if (!resumed || destroyed || !spoken.matches("(?s).*[\\u3041-\\u3096\\u30A1-\\u30FA\\u4E00-\\u9FFF\\u3400-\\u4DBF].*")) {
+                        notifyTtsDone(id, false);
+                        return;
                     }
-                    if (!jaEngine.speak(spoken, rate, isKana, token, ttsCallback)) {
+                    stopSpeech();
+                    if (jaEngine.isReady() || jaEngine.isLoading()) {
+                        int token = ttsSequence.incrementAndGet();
                         synchronized (ttsPending) {
-                            ttsPending.remove(token);
+                            ttsPending.put(token, id);
                         }
+                        if (!jaEngine.speak(spoken, rate, isKana, token, ttsCallback)) {
+                            synchronized (ttsPending) {
+                                ttsPending.remove(token);
+                            }
+                            notifyTtsDone(id, false);
+                        }
+                    } else if (sysJaReady && tts != null) {
+                        AppLogger.i("TTS", "Using system TTS fallback for id=" + id);
+                        fallbackUtterance = ++fallbackSequence + ":" + id;
+                        tts.setSpeechRate(JaTtsEngine.clampRate(rate));
+                        if (tts.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, fallbackUtterance) != TextToSpeech.SUCCESS) {
+                            fallbackDone(fallbackUtterance, false);
+                        }
+                    } else {
+                        AppLogger.w("TTS", "No TTS engine available for id=" + id);
                         notifyTtsDone(id, false);
                     }
-                } else if (sysJaReady && tts != null) {
-                    fallbackUtterance = ++fallbackSequence + ":" + id;
-                    tts.setSpeechRate(JaTtsEngine.clampRate(rate));
-                    if (tts.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, fallbackUtterance) != TextToSpeech.SUCCESS) {
-                        fallbackDone(fallbackUtterance, false);
-                    }
-                } else {
+                } catch (Throwable t) {
+                    AppLogger.e("TTS", "speakJa UI exception id=" + id, t);
                     notifyTtsDone(id, false);
                 }
             });
@@ -465,6 +482,58 @@ public class MainActivity extends Activity {
                     finish();
                 }
             });
+        }
+
+        @JavascriptInterface
+        public boolean hasCrashLog() {
+            return AppLogger.hasCrashLog();
+        }
+
+        @JavascriptInterface
+        public String getDiagnosticsLog() {
+            return AppLogger.buildReport(ttsCapsJson());
+        }
+
+        @JavascriptInterface
+        public boolean copyDiagnosticsLog() {
+            try {
+                String report = AppLogger.buildReport(ttsCapsJson());
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) {
+                    cm.setPrimaryClip(ClipData.newPlainText("YakiQuiz Diagnostics Log", report));
+                    return true;
+                }
+            } catch (Throwable t) {
+                AppLogger.e("DIAG", "copyDiagnosticsLog failed", t);
+            }
+            return false;
+        }
+
+        @JavascriptInterface
+        public void shareDiagnosticsLog() {
+            final String report = AppLogger.buildReport(ttsCapsJson());
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_SEND);
+                    intent.setType("text/plain");
+                    intent.putExtra(Intent.EXTRA_SUBJECT, "YakiQuiz Android 诊断日志");
+                    intent.putExtra(Intent.EXTRA_TEXT, report);
+                    startActivity(Intent.createChooser(intent, "导出 / 分享诊断日志"));
+                } catch (Throwable t) {
+                    AppLogger.e("DIAG", "shareDiagnosticsLog failed", t);
+                    Toast.makeText(MainActivity.this, "分享失败，请使用「复制日志」", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void clearDiagnosticsLog() {
+            AppLogger.clearLogs();
+        }
+
+        @JavascriptInterface
+        public void logEvent(String tag, String msg) {
+            AppLogger.w(tag == null ? "JS" : tag, msg == null ? "" : msg);
         }
     }
 

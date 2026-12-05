@@ -600,6 +600,24 @@
     if (bridge && bridge.vibrate) { try { bridge.vibrate(ms || 12); } catch (e) {} }
   }
 
+  // Forward JS runtime errors into Android AppLogger when running in native shell
+  var jsErrors = [];
+  function recordJsError(msg) {
+    var line = new Date().toISOString().slice(11, 23) + ' [JS] ' + String(msg || '');
+    jsErrors.push(line);
+    if (jsErrors.length > 40) jsErrors.shift();
+    if (bridge && bridge.logEvent) {
+      try { bridge.logEvent('JS', String(msg || '')); } catch (e) {}
+    }
+  }
+  global.addEventListener('error', function (ev) {
+    recordJsError((ev.message || 'error') + ' @' + (ev.filename || '') + ':' + (ev.lineno || 0));
+  });
+  global.addEventListener('unhandledrejection', function (ev) {
+    var r = ev && ev.reason;
+    recordJsError('unhandledrejection: ' + (r && r.stack ? r.stack : String(r)));
+  });
+
   // ---------- router + spatial directional transitions ("从哪来回哪去") ----------
   var routes = {};
   var current = { name: '/home', params: {} };
