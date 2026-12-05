@@ -4,7 +4,7 @@ const path = require('path');
 const zlib = require('zlib');
 const { execFileSync } = require('child_process');
 
-const APK = process.argv[2] || path.join(__dirname, '..', 'dist', 'YakiQuiz-Android-2.7.apk');
+const APK = process.argv[2] || path.join(__dirname, '..', 'dist', 'YakiQuiz-Android-2.8.03.apk');
 const AAPT = 'C:\\Users\\Ren\\YakiBuild\\tools\\buildtools_raw\\android-14\\aapt.exe';
 const ASSETS_DIR = path.join(__dirname, '..', 'app', 'assets');
 const JNI_DIR = path.join(__dirname, '..', 'app', 'jniLibs');
@@ -123,6 +123,39 @@ const foreignAbi = Object.keys(entries).filter(n => /^lib\/(?!arm64-v8a\/)/.test
 if (!foreignAbi.length) ok('no non-arm64-v8a native entries');
 else bad('unexpected ABI entries: ' + foreignAbi.slice(0, 5).join(', '));
 
+console.log('\n[5b] libvoicevox_onnxruntime.so is a VOICEVOX vv-bin build without KleidiAI/SME2');
+const ortName = 'lib/arm64-v8a/libvoicevox_onnxruntime.so';
+const ortEntry = entries[ortName];
+let ort = null;
+if (!ortEntry) bad('missing ' + ortName);
+else {
+  try { ort = unpack(ortName); } catch (err) { bad('cannot unpack ' + ortName + ': ' + err.message); }
+  if (ort) {
+    ok(ortName + ' unpacked (' + (ort.length / 1048576).toFixed(2) + ' MB, ' +
+      (ortEntry.method === 0 ? 'stored' : 'deflated') + ')');
+    const ortText = ort.toString('latin1');
+    const buildInfo = 'VOICEVOX ORT Build Info';
+    if (ortText.indexOf(buildInfo) >= 0) {
+      ok('"' + buildInfo + '" present (VOICEVOX vv-bin patch applied)');
+    } else {
+      bad('"' + buildInfo + '" missing: generic upstream ORT, not a VOICEVOX vv-bin build');
+    }
+    const ortLower = ortText.toLowerCase();
+    const forbidden = [ { tag: 'kai_', label: 'KleidiAI' }, { tag: 'sme2', label: 'ARM SME2' } ];
+    const hits = forbidden.filter(f => ortLower.indexOf(f.tag) >= 0);
+    if (!hits.length) {
+      ok('no kai_/sme2 strings (KleidiAI/SME2 disabled, no Android 17 SIGILL risk)');
+    } else {
+      for (const hit of hits) {
+        const at = ortLower.indexOf(hit.tag);
+        const around = ort.slice(Math.max(0, at - 24), at + 40).toString('latin1')
+          .replace(/[^\x20-\x7e]/g, '.');
+        bad('"' + hit.tag + '" (' + hit.label + ') found at byte ' + at + ' near: ' + around);
+      }
+    }
+  }
+}
+
 console.log('\n[6] no legacy Piper / Kuromoji / static audio payload');
 const legacyEntries = Object.keys(entries).filter(name =>
   /\.onnx$/i.test(name) || /\.m4a$/i.test(name) ||
@@ -163,7 +196,7 @@ if (/launchable-activity: name='com\.yakiquiz\.app\.MainActivity'/.test(badging)
 else bad('launchable activity not found in badging');
 if (/application-label:'YakiQuiz/.test(badging)) ok('app label present');
 else bad('application label missing');
-if (/versionCode='14'\s+versionName='2\.7'/.test(badging)) ok('versionCode 14 / versionName 2.7');
+if (/versionCode='19'\s+versionName='2\.8\.04'/.test(badging)) ok('versionCode 19 / versionName 2.8.04');
 else bad('incorrect APK version');
 if (/sdkVersion:'26'/.test(badging) && /targetSdkVersion:'34'/.test(badging)) ok('minSdk 26 / targetSdk 34');
 else bad('incorrect SDK metadata');

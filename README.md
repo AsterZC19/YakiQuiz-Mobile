@@ -5,7 +5,7 @@
 ## 直接下载安装
 
 前往本仓库的 **[Releases 页面](https://github.com/Rensama808/YakiQuiz-Mobile/releases)** 直接下载成品安装包：
-- **Android**：`YakiQuiz-Android-2.8.03.apk`（已签名，Android 8.0–17 / `arm64-v8a`，已升级 ONNX Runtime 1.29.0 兼容骁龙新平台，下载即可安装）
+- **Android**：`YakiQuiz-Android-2.8.04.apk`（已签名，Android 8.0–17 / `arm64-v8a`，采用官方 `voicevox_onnxruntime 1.17.3`：既支持 VOICEVOX `vv-bin` 的 `.vvm` 声库格式，又完全不含 KleidiAI/SME2 指令，避免 Android 17 / 骁龙 8 Elite Gen 2（Snapdragon 8 Elite Gen 2）上的 `SIGILL` 崩溃，下载即可安装）
 - **iOS**：`YakiQuiz-iOS-2.9.01-unsigned.ipa`（未签名包，Xcode 26 + iOS 26 SDK 编译，原生满屏适配含 iPhone Air 在内的所有机型；可用 AltStore / SideStore / Sideloadly / 巨魔自签安装）
 
 ---
@@ -54,7 +54,7 @@ YakiQuiz-Mobile/
 
 ### 2. 编译 Android `.apk`（Windows PowerShell，零 Gradle）
 1. 准备 JDK 17 与 Android SDK Build-Tools 34 / Platform 34；
-2. 下载 [VOICEVOX Core 0.17.1 Android (`arm64-v8a`)](https://github.com/VOICEVOX/voicevox_core/releases/tag/0.17.1)（建议使用官方 `onnxruntime-android 1.29.0` 替换 `libvoicevox_onnxruntime.so` 以兼容 Android 17 / ARM SME 芯片）、`n0.vvm` 与 `open_jtalk_dic_utf_8-1.11` 放入 `android/app/jniLibs/arm64-v8a/`、`android/app/libs/` 与 `android/app/assets/tts/`；
+2. 下载 [VOICEVOX Core 0.17.1 Android (`arm64-v8a`)](https://github.com/VOICEVOX/voicevox_core/releases/tag/0.17.1)，并用 [VOICEVOX/onnxruntime-builder](https://github.com/VOICEVOX/onnxruntime-builder) 出品的官方 `voicevox_onnxruntime-android-arm64-1.17.3` 替换其中的 `libvoicevox_onnxruntime.so`（原因：该官方构建原生支持 VOICEVOX `vv-bin` 的 `.vvm` 声库格式，且编译时不含任何 KleidiAI/SME2 指令，可避免 Android 17 / 骁龙 8 Elite Gen 2 上的 `SIGILL` 崩溃）；再将 `n0.vvm` 与 `open_jtalk_dic_utf_8-1.11` 放入 `android/app/jniLibs/arm64-v8a/`、`android/app/libs/` 与 `android/app/assets/tts/`；
 3. 运行 `powershell -ExecutionPolicy Bypass -File android/build.ps1` 即可构建并签名。
 
 ---

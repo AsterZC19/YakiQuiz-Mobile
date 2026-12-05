@@ -509,17 +509,23 @@
     try { return JSON.parse(bridge.ttsCaps()); } catch (e) { return null; }
   }
 
-  var ttsLoadingNotified = false;
+  var ttsNotice = '';
+  function showTtsNotice(kind) {
+    if (ttsNotice === kind) return;
+    // A definitively failed engine must never fall back to the "preparing" hint.
+    if (kind === 'loading' && ttsNotice === 'failed') return;
+    ttsNotice = kind;
+    if (kind === 'failed') toast('离线语音初始化失败，请到「设置 → 诊断与崩溃日志」导出日志', 3200);
+    else toast('语音引擎准备中…', 1600);
+  }
+
   function notifyTtsLoading(opts) {
     if (!opts || !opts.user || !opts.el) return;
     if (!bridge) {
       var voices = global.speechSynthesis && global.speechSynthesis.getVoices
         ? global.speechSynthesis.getVoices() : [];
-      if (!voices || !voices.length) {
-        if (!ttsLoadingNotified) { ttsLoadingNotified = true; toast('语音引擎准备中…', 1600); }
-      } else {
-        ttsLoadingNotified = false;
-      }
+      if (!voices || !voices.length) showTtsNotice('loading');
+      else ttsNotice = '';
       return;
     }
     var caps = ttsCapsInfo();
@@ -528,8 +534,13 @@
     else {
       try { ready = !!(bridge.ttsAvailable && bridge.ttsAvailable()); } catch (e) { ready = false; }
     }
-    if (ready) { ttsLoadingNotified = false; return; }
-    if (!ttsLoadingNotified) { ttsLoadingNotified = true; toast('语音引擎准备中…', 1600); }
+    if (ready) { ttsNotice = ''; return; }
+    if (!caps || caps.loading || caps.state === 'loading' || caps.state === 'idle') {
+      showTtsNotice('loading');
+      return;
+    }
+    if (caps.state === 'failed' && !caps.local && !caps.sysJa) showTtsNotice('failed');
+    else showTtsNotice('loading');
   }
 
   async function speakQueue(runs, opts) {

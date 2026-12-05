@@ -12,7 +12,7 @@ $BUILD    = "$ROOT\build"
 $DIST     = "$ROOT\dist"
 $KS       = if ($env:YQ_KEYSTORE_PATH) { $env:YQ_KEYSTORE_PATH } else { "$ROOT\keystore\debug.jks" }
 $KS_PASS  = if ($env:YQ_KEYSTORE_PASS) { $env:YQ_KEYSTORE_PASS } else { "changeit" }
-$APK_NAME = "YakiQuiz-Android-2.8.03.apk"
+$APK_NAME = "YakiQuiz-Android-2.8.04.apk"
 
 $env:JAVA_HOME = $JDK
 foreach ($p in @($JDK, $BT, $AJAR)) { if (-not (Test-Path $p)) { throw "missing tool: $p" } }
@@ -69,8 +69,8 @@ Run "$BT\aapt2.exe" @(
     "--java", "$BUILD\gen",
     "--min-sdk-version", "26",
     "--target-sdk-version", "34",
-    "--version-code", "14",
-    "--version-name", "2.7",
+    "--version-code", "19",
+    "--version-name", "2.8.04",
     "-0", "vvm",
     "--auto-add-overlay",
     "$BUILD\res.zip"

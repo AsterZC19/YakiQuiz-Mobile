@@ -204,11 +204,8 @@ public class MainActivity extends Activity {
     }
 
     private String ttsCapsJson() {
-        return "{\"local\":" + jaEngine.isReady()
-                + ",\"loading\":" + jaEngine.isLoading()
-                + ",\"sysJa\":" + sysJaReady
-                + ",\"state\":" + JSONObject.quote(jaEngine.state())
-                + ",\"waitMs\":" + JaTtsEngine.INIT_WAIT_MS + "}";
+        jaEngine.setSystemJapaneseAvailable(sysJaReady);
+        return jaEngine.getCapabilitiesJson();
     }
 
     private void notifyTtsDone(String id, boolean ok) {

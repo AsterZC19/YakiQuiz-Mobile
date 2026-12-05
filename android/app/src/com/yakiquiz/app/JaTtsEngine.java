@@ -116,8 +116,12 @@ public final class JaTtsEngine {
     private volatile boolean loading = true;
     private volatile boolean failed;
     private volatile boolean closed;
+    /** Root cause of the last VOICEVOX init failure; empty until init actually fails. */
+    private volatile String lastInitError = "";
     private volatile Runnable readyListener;
     private volatile Runnable failListener;
+    /** Whether an offline system Japanese voice is usable; reported as {@code sysJa}. */
+    private volatile boolean sysJaAvailable;
 
     private boolean initStarted;
     private Synthesizer synthesizer;
@@ -169,6 +173,83 @@ public final class JaTtsEngine {
         if (ready) return "ready";
         if (failed) return "failed";
         return loading ? "loading" : "failed";
+    }
+
+    /** Records whether an offline system Japanese voice is available (the {@code sysJa} flag). */
+    public void setSystemJapaneseAvailable(boolean available) {
+        sysJaAvailable = available;
+    }
+
+    /**
+     * Snapshot for the JS bridge. Keeps the keys the UI already relies on and appends
+     * {@code err} once initialization has failed, so a silent "failed" state can explain
+     * itself (e.g. a missing native runtime) without a logcat round trip.
+     */
+    public String getCapabilitiesJson() {
+        StringBuilder json = new StringBuilder(192);
+        json.append("{\"local\":").append(ready)
+                .append(",\"loading\":").append(loading)
+                .append(",\"sysJa\":").append(sysJaAvailable)
+                .append(",\"state\":").append(jsonQuote(state()))
+                .append(",\"waitMs\":").append(INIT_WAIT_MS);
+        String error = lastInitError;
+        if (error != null && !error.isEmpty()) {
+            json.append(",\"err\":").append(jsonQuote(error));
+        }
+        return json.append('}').toString();
+    }
+
+    /** Flattens the root cause into one line, capped at 160 chars, for diagnostics. */
+    private static String describeInitError(Throwable error) {
+        Throwable cause = error;
+        for (int depth = 0; depth < 16; depth++) {
+            Throwable next = cause.getCause();
+            if (next == null || next == cause) break;
+            cause = next;
+        }
+        String message = cause.getMessage();
+        if (message == null || message.trim().isEmpty()) {
+            message = cause.getClass().getSimpleName();
+        } else if (cause != error) {
+            message = cause.getClass().getSimpleName() + ": " + message;
+        }
+        String line = message.replaceAll("\\s+", " ").trim();
+        if (line.length() > 160) {
+            int cut = 160;
+            if (Character.isHighSurrogate(line.charAt(cut - 1))) cut--;
+            line = line.substring(0, cut);
+        }
+        return line;
+    }
+
+    /** Minimal JSON string escaping for the single-line diagnostic strings above. */
+    private static String jsonQuote(String value) {
+        StringBuilder quoted = new StringBuilder(value.length() + 8);
+        quoted.append('"');
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            switch (c) {
+                case '"':
+                    quoted.append("\\\"");
+                    break;
+                case '\\':
+                    quoted.append("\\\\");
+                    break;
+                case '\n':
+                    quoted.append("\\n");
+                    break;
+                case '\r':
+                    quoted.append("\\r");
+                    break;
+                case '\t':
+                    quoted.append("\\t");
+                    break;
+                default:
+                    if (c < 0x20) quoted.append(String.format("\\u%04x", (int) c));
+                    else quoted.append(c);
+            }
+        }
+        return quoted.append('"').toString();
     }
 
     /** Starts loading the engine in the background. Safe to call repeatedly. */
@@ -248,6 +329,7 @@ public final class JaTtsEngine {
             if (ready) AppLogger.i("TTS", "init: VOICEVOX ready (style=" + chosenStyle + ", threads=" + threads + ")");
         } catch (Throwable error) {
             failed = true;
+            lastInitError = describeInitError(error);
             AppLogger.e("TTS", "init: VOICEVOX initialization failed", error);
         } finally {
             loading = false;
