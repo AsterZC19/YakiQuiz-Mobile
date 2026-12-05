@@ -84,16 +84,24 @@
   function loadDailyLog() {
     try {
       var obj = JSON.parse(localStorage.getItem(DAILY_LOG_KEY) || '{}') || {};
-      if (obj.day !== YQ.todayKey()) return { day: YQ.todayKey(), words: false, quiz: false };
+      if (obj.day !== YQ.todayKey()) return { day: YQ.todayKey(), words: false, quiz: false, sentences: false };
       return obj;
     } catch (e) {
-      return { day: YQ.todayKey(), words: false, quiz: false };
+      return { day: YQ.todayKey(), words: false, quiz: false, sentences: false };
     }
   }
   function markDailyFlag(field) {
     var log = loadDailyLog();
     log[field] = true;
+    log.day = YQ.todayKey();
     try { localStorage.setItem(DAILY_LOG_KEY, JSON.stringify(log)); } catch (e) {}
+  }
+  function toggleDailyFlag(field) {
+    var log = loadDailyLog();
+    log[field] = !log[field];
+    log.day = YQ.todayKey();
+    try { localStorage.setItem(DAILY_LOG_KEY, JSON.stringify(log)); } catch (e) {}
+    return !!log[field];
   }
 
   function buildDailyPlan() {
@@ -141,40 +149,416 @@
   }
 
   // =====================================================================
-  // 今日首页（极简内容优先：去冗余文案，一眼直达今日学习与核心功能）
+  // Stage-Adaptive Today's Plan (S0: 3 calm steps / N5-N1: 4 steps)
+  // =====================================================================
+  var S0_ROWS = [
+    { label: 'あ行', hira: 'あいうえお', kata: 'アイウエオ' },
+    { label: 'か行', hira: 'かきくけこ', kata: 'カキクケコ' },
+    { label: 'さ行', hira: 'さしすせそ', kata: 'サシスセソ' },
+    { label: 'た行', hira: 'たちつてと', kata: 'タチツテト' },
+    { label: 'な行', hira: 'なにぬねの', kata: 'ナニヌネノ' },
+    { label: 'は行', hira: 'はひふへほ', kata: 'ハヒフヘホ' },
+    { label: 'ま行', hira: 'まみむめも', kata: 'マミムメモ' },
+    { label: 'や行', hira: 'やゆよ', kata: 'ヤユヨ' },
+    { label: 'ら行', hira: 'らりるれろ', kata: 'ラリルレロ' },
+    { label: 'わ行', hira: 'わをん', kata: 'ワヲン' }
+  ];
+
+  var S0_SENTENCES = [
+    { ja: 'おはよう。', zh: '早上好' },
+    { ja: 'ありがとう。', zh: '谢谢' },
+    { ja: 'わたしは がくせい です。', zh: '我是学生。' }
+  ];
+
+  var STAGE_PLAN_CSS = [
+    '.stage-plan-card{margin-top:12px;padding:12px 12px 13px;}',
+    '.stage-plan-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:9px;}',
+    '.stage-plan-kicker{display:block;font-family:var(--font-display);font-size:9px;font-weight:700;letter-spacing:.16em;color:var(--ink3);}',
+    '.stage-plan-head h2{margin:3px 0 0;font-size:17px;font-weight:700;letter-spacing:.03em;color:var(--ink);}',
+    '.stage-plan-meta{flex:none;font-family:var(--font-mono);font-size:9.5px;line-height:1.5;color:var(--ink3);text-align:right;}',
+    '.daily-stage-banner{display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;background:var(--surface-soft);border:1px solid var(--line);border-left:3px solid var(--signal);margin-bottom:10px;}',
+    '.daily-stage-banner b{display:block;font-size:12.5px;font-weight:700;letter-spacing:.02em;color:var(--ink);}',
+    '.daily-stage-banner div > span{display:block;margin-top:2px;font-size:10.5px;line-height:1.5;color:var(--ink3);}',
+    '.daily-stage-banner .daily-stage-count{flex:none;font-family:var(--font-display);font-size:16px;font-weight:700;letter-spacing:.02em;color:var(--ink);}',
+    '.stage-steps{display:flex;flex-direction:column;gap:7px;}',
+    '.stage-step{display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px;padding:10px 9px;border:1px solid var(--line);background:var(--card);}',
+    '.stage-step.next{border-color:var(--signal-border);border-left:3px solid var(--signal);background:var(--signal-tint);}',
+    '.stage-step.done{border-left:3px solid var(--green);background:var(--green-bg);}',
+    '.stage-step.locked{opacity:.66;background:var(--surface-soft);}',
+    '.stage-step-no{font-family:var(--font-display);font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--ink3);line-height:1.6;}',
+    '.stage-step.next .stage-step-no{color:var(--gold);}',
+    '.stage-step-main{min-width:0;}',
+    '.stage-step-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;}',
+    '.stage-step-top b{font-size:13px;font-weight:700;line-height:1.35;letter-spacing:.02em;color:var(--ink);}',
+    '.stage-step-top .badge{flex:none;margin-top:1px;}',
+    '.stage-step-main p{margin:3px 0 0;font-size:10.5px;line-height:1.55;color:var(--ink3);}',
+    '.stage-step-main .btn{margin-top:7px;}',
+    '.stage-lock-hint{margin-top:6px;padding:6px 8px;background:var(--surface-soft);border:1px dashed var(--line-strong);font-size:10.5px;line-height:1.5;color:var(--ink3);}',
+    '.stage-word-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;}',
+    '.stage-word-chip{padding:4px 7px;}',
+    '.stage-word-chip b{font-size:13px;}',
+    '.stage-word-chip span{font-size:10px;}',
+    '.stage-sent-list{display:flex;flex-direction:column;gap:7px;margin-top:7px;}',
+    '.stage-sent{padding:8px 9px;border:1px solid var(--line);background:var(--card);}',
+    '.stage-sent-head{display:flex;align-items:baseline;gap:7px;margin-bottom:5px;}',
+    '.stage-sent-no{font-family:var(--font-display);font-size:9px;font-weight:700;letter-spacing:.08em;color:var(--gold);}',
+    '.stage-sent-zh{font-size:10.5px;color:var(--ink3);}',
+    '.stage-sent .kara-box{margin:0;padding:6px 8px;font-size:14px;line-height:1.7;}',
+    '.stage-sent-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px;}',
+    '.stage-sent-actions .mini-speak{flex:none;}',
+    '.stage-slow{padding:5px 7px!important;font-size:9.5px!important;white-space:nowrap;}',
+    '.stage-done-toggle{margin-top:8px;width:100%;}',
+    '.stage-done-toggle.on{background:var(--green-bg);border-color:var(--green-border);color:var(--green);}',
+    '@media(max-width:360px){.stage-step{grid-template-columns:22px minmax(0,1fr);padding:9px 8px;}.stage-plan-meta{display:none;}}'
+  ].join('');
+
+  function ensureStagePlanStyles() {
+    if (!global.document || !global.document.head) return;
+    if (global.document.getElementById('yq-stage-plan-style')) return;
+    var style = global.document.createElement('style');
+    style.id = 'yq-stage-plan-style';
+    style.appendChild(global.document.createTextNode(STAGE_PLAN_CSS));
+    global.document.head.appendChild(style);
+  }
+
+  function hasKana(set, ch) {
+    if (!set) return false;
+    if (typeof set.has === 'function') return !!set.has(ch);
+    return !!set[ch];
+  }
+
+  function learnedKanaSet() {
+    var P = YQ.Progress;
+    if (P && typeof P.getLearnedKanaSet === 'function') {
+      try { return P.getLearnedKanaSet(); } catch (e) {}
+    }
+    var K = YQ.KanaDrills;
+    if (K && typeof K.getLearnedChars === 'function') {
+      try {
+        var arr = K.getLearnedChars() || [];
+        var map = {};
+        arr.forEach(function (ch) { map[ch] = true; });
+        return { has: function (ch) { return !!map[ch]; }, size: arr.length };
+      } catch (e2) {}
+    }
+    return { has: function () { return false; }, size: 0 };
+  }
+
+  function s0RowState() {
+    var set = learnedKanaSet();
+    var doneRows = [];
+    var seenChars = {};
+    var learnedCount = 0;
+    for (var i = 0; i < S0_ROWS.length; i++) {
+      var row = S0_ROWS[i];
+      var all = String(row.hira) + String(row.kata);
+      var done = all.length > 0;
+      for (var c = 0; c < all.length; c++) {
+        var ch = all.charAt(c);
+        if (seenChars[ch]) continue;
+        seenChars[ch] = 1;
+        if (hasKana(set, ch)) learnedCount++;
+        else done = false;
+      }
+      doneRows.push(done);
+    }
+    var first = 0;
+    while (first < doneRows.length && doneRows[first]) first++;
+    if (first >= S0_ROWS.length) first = S0_ROWS.length - 1;
+    return { set: set, doneRows: doneRows, firstIndex: first, learnedCount: learnedCount };
+  }
+
+  function activeStageInfo() {
+    var snap = null;
+    var P = YQ.Progress;
+    if (P && typeof P.getSnapshot === 'function') {
+      try { snap = P.getSnapshot(); } catch (e) {}
+    }
+    var stage = (snap && snap.activeStage) || state.settings.level || 'N5';
+    var known = false;
+    for (var i = 0; i < STAGES.length; i++) if (STAGES[i].id === stage) known = true;
+    if (!known) stage = 'N5';
+    return { stage: stage, label: (snap && snap.stageLabel) || stageLabel(stage), snap: snap };
+  }
+
+  function stagePlanMeta() {
+    return '连续 ' + YQ.streak() + ' 天 · 今日 ' + YQ.todayCount() + ' 题';
+  }
+
+  function finishStagePlan(stage, label, steps, note) {
+    var doneCount = 0;
+    var current = null;
+    for (var i = 0; i < steps.length; i++) if (steps[i].done) doneCount++;
+    for (var j = 0; j < steps.length; j++) {
+      if (!steps[j].done && !steps[j].locked) { current = steps[j]; break; }
+    }
+    for (var k = 0; k < steps.length; k++) steps[k].current = steps[k] === current;
+    return {
+      stage: stage,
+      stageLabel: label,
+      summary: (note ? note + ' · ' : '') + doneCount + ' / ' + steps.length + ' 步完成',
+      steps: steps,
+      doneSteps: doneCount,
+      totalSteps: steps.length
+    };
+  }
+
+  function buildStagePlanFallback() {
+    var info = activeStageInfo();
+
+    if (info.stage === 'S0') {
+      var rows = s0RowState();
+      var log = loadDailyLog();
+      var learned = rows.learnedCount;
+      var bridgeDone = learned >= 5;
+      var wordsDone = !!log.words;
+      var sentencesDone = !!log.sentences;
+      var words = [];
+      if (bridgeDone) {
+        if (YQ.Progress && typeof YQ.Progress.getUnlockedWords === 'function') {
+          try { words = YQ.Progress.getUnlockedWords(5) || []; } catch (e) {}
+        }
+        if (!words.length) {
+          // Progress unavailable: fall back to the normal daily word preview.
+          if (!(YQ.Progress && typeof YQ.Progress.getUnlockedWords === 'function')) {
+            var dp = buildDailyPlan();
+            words = (dp.words || []).slice(0, 5);
+          }
+        }
+      }
+      var row = S0_ROWS[rows.firstIndex] || S0_ROWS[0];
+      var rowSeq = [];
+      for (var c = 0; c < row.hira.length; c++) {
+        rowSeq.push(row.hira.charAt(c) + ' ⇄ ' + (row.kata.charAt(c) || ''));
+      }
+      var steps = [
+        {
+          id: 's0-kana', kind: 'sync', no: '01',
+          title: bridgeDone ? '平片同步练 · 继续补齐片假名' : ('平片同步练 · 先认 ' + row.label + ' 假名'),
+          subtitle: bridgeDone
+            ? '已学 ' + learned + ' 个假名 · 下一行继续补齐片假名。'
+            : rowSeq.join(' → '),
+          done: bridgeDone, locked: false,
+          cta: bridgeDone ? '再练一轮' : '开始 12 题同步练'
+        },
+        {
+          id: 's0-words', kind: 'tiles', no: '02',
+          title: '用刚学会的假名拼 5 个词',
+          subtitle: !bridgeDone
+            ? '先完成 01，解锁你的第一批真实单词。'
+            : (words.length ? '点词听音，再进字块拼词。' : '词库正在准备，先去词库看看。'),
+          done: wordsDone, locked: !bridgeDone && !wordsDone,
+          cta: wordsDone ? '再拼一轮' : (bridgeDone ? '开始拼词' : '完成 01 解锁'),
+          words: bridgeDone ? words : []
+        },
+        {
+          id: 's0-sentences', kind: 'sentences', no: '03',
+          title: '跟读 3 句超短日常语',
+          subtitle: '先听一遍，再用 0.72× 慢速跟读；完成就打勾。',
+          done: sentencesDone, locked: false,
+          cta: sentencesDone ? '再跟读一遍' : '听第一句',
+          sentences: S0_SENTENCES
+        }
+      ];
+      return finishStagePlan('S0', info.label, steps, '已学 ' + learned + ' 个假名');
+    }
+
+    // N5-N1: four calm steps, all driven by the existing daily plan.
+    var d = buildDailyPlan();
+    var lessonTitle = d.lesson ? (d.lesson.lv + ' · ' + d.lesson.t) : '本阶段课程已全部完成';
+    var reviewDone = !!d.reviewDone || d.due === 0;
+    var steps2 = [
+      {
+        id: 'lesson', kind: 'lesson', no: '01',
+        title: '今日课程', subtitle: lessonTitle,
+        done: !!d.lessonDone, locked: false,
+        cta: d.lessonDone ? '再看一遍' : '去上课'
+      },
+      {
+        id: 'words', kind: 'words', no: '02',
+        title: '今日 10 词',
+        subtitle: d.words.length ? ('从 ' + d.level + ' 新词开始，点击可发音。') : '当前级别暂无新词。',
+        done: !!d.wordsDone || !d.words.length, locked: false,
+        cta: (d.wordsDone || !d.words.length) ? '再背一遍' : '10 词速记',
+        words: d.words
+      },
+      {
+        id: 'quiz', kind: 'quiz', no: '03',
+        title: '语法 5 题', subtitle: '只做当前阶段的 5 道轻量题，不堆量。',
+        done: !!d.quizDone, locked: false,
+        cta: d.quizDone ? '再练 5 题' : '开始 5 题'
+      },
+      {
+        id: 'review', kind: 'review', no: '04',
+        title: '遗忘复习',
+        subtitle: d.due > 0 ? ('有 ' + d.due + ' 张卡片到期，趁热清掉。') : '今天没有到期卡片，复习已清空。',
+        done: reviewDone, locked: false,
+        cta: d.due > 0 ? '进入复习' : '查看复习'
+      }
+    ];
+    return finishStagePlan(info.stage, info.label, steps2, info.stage + ' 今日轻量计划');
+  }
+
+  function normalizeStagePlan(raw) {
+    var src = raw && raw.steps ? raw.steps : [];
+    var steps = src.map(function (s, i) {
+      s = s || {};
+      var status = String(s.status || '').toLowerCase();
+      var done = !!(s.done || s.completed || status === 'done' || status === 'completed' || status === '已完成');
+      var locked = !!(s.locked || s.lock || status === 'locked' || status === '待解锁');
+      var id = s.id || s.stepId || s.key || ('step-' + i);
+      return {
+        id: String(id),
+        kind: s.kind || s.action || '',
+        no: s.no || ('0' + (i + 1)).slice(-2),
+        title: s.title || s.name || s.label || '',
+        subtitle: s.subtitle || s.sub || s.reason || s.desc || s.text || '',
+        done: done, locked: locked,
+        current: !!(s.current || s.next || status === 'next' || status === '下一步'),
+        cta: s.cta || s.button || (done ? '再练一次' : '开始'),
+        words: s.words || [],
+        sentences: s.sentences || [],
+        source: s
+      };
+    });
+    var doneSteps = 0;
+    for (var i = 0; i < steps.length; i++) if (steps[i].done) doneSteps++;
+    var current = null;
+    for (var j = 0; j < steps.length; j++) {
+      if (!steps[j].done && !steps[j].locked) { current = steps[j]; break; }
+    }
+    for (var k = 0; k < steps.length; k++) steps[k].current = steps[k] === current;
+    var label = raw.stageLabel || stageLabel(raw.stage || raw.activeStage || '');
+    return {
+      stage: raw.stage || raw.activeStage || '',
+      stageLabel: label,
+      summary: typeof raw.summary === 'string' ? raw.summary : (doneSteps + ' / ' + steps.length + ' 步完成'),
+      steps: steps,
+      doneSteps: doneSteps,
+      totalSteps: steps.length
+    };
+  }
+
+  // Prefer the dedicated Progress API; fall back to buildDailyPlan() cleanly.
+  function stagePlan() {
+    var P = YQ.Progress;
+    if (P && typeof P.getStagePlan === 'function') {
+      try {
+        var raw = P.getStagePlan();
+        if (raw && raw.steps && raw.steps.length) return normalizeStagePlan(raw);
+      } catch (e) {}
+    }
+    return buildStagePlanFallback();
+  }
+
+  function wordChip(v) {
+    var w = typeof v === 'string' ? v : ((v && (v.w || v.word)) || '');
+    var r = typeof v === 'string' ? '' : ((v && (v.r || v.reading)) || '');
+    if (!w) return '';
+    return '<button type="button" class="dh-word stage-word-chip" data-act="speak" data-ja="1" data-text="' +
+      esc(w) + '" data-reading="' + esc(r) + '"><b>' + esc(w) + '</b><span>' + esc(r) + '</span></button>';
+  }
+
+  function wordChips(words) {
+    return '<div class="stage-word-chips" data-guide="preview-words">' + (words || []).slice(0, 5).map(wordChip).join('') + '</div>';
+  }
+
+  function sentenceJa(s) {
+    return typeof s === 'string' ? s : ((s && (s.ja || s.jp || s.text)) || '');
+  }
+
+  function sentenceZh(s) {
+    return typeof s === 'string' ? '' : ((s && (s.zh || s.cn || s.meaning)) || '');
+  }
+
+  function sentenceBlock(step) {
+    var list = (step && step.sentences && step.sentences.length) ? step.sentences : S0_SENTENCES;
+    var html = list.slice(0, 3).map(function (s, i) {
+      var ja = sentenceJa(s);
+      var zh = sentenceZh(s);
+      if (!ja) return '';
+      var speaker = (YQ.speechButton ? YQ.speechButton('mini-speak', '朗读句子', ja, { isJa: true }) : '');
+      return '<div class="stage-sent">' +
+        '<div class="stage-sent-head"><span class="stage-sent-no">' + String.fromCharCode(65 + i) + '</span>' +
+          (zh ? '<span class="stage-sent-zh">' + esc(zh) + '</span>' : '') +
+        '</div>' +
+        '<div class="kara-box" data-kara="1" lang="ja">' + karaokeHtmlFor(ja) + '</div>' +
+        '<div class="stage-sent-actions">' + speaker +
+          '<button type="button" class="btn ghost xs stage-slow" data-act="s0Speak" data-rate="0.72" data-ja="1" data-text="' +
+            esc(ja) + '">🐢 0.72× 慢速</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+    var done = !!(step && step.done);
+    return '<div class="stage-sent-list">' + html + '</div>' +
+      '<button type="button" class="btn ghost sm stage-done-toggle' + (done ? ' on' : '') +
+        '" data-act="s0SentenceDone" aria-pressed="' + (done ? 'true' : 'false') + '">' +
+        (done ? '我已跟读 ✓' : '我已跟读 ✓ 标记完成') + '</button>';
+  }
+
+  function stageStepBody(step) {
+    if (!step) return '';
+    if (step.id === 's0-words') {
+      if (step.locked) return '<div class="stage-lock-hint">🔒 先完成 01，解锁用已学假名拼出的真实单词。</div>';
+      if (step.words && step.words.length) return wordChips(step.words);
+      return '<div class="stage-lock-hint">词库正在准备，可先点下方按钮进入词库。</div>';
+    }
+    if (step.id === 's0-sentences' || (step.sentences && step.sentences.length)) return sentenceBlock(step);
+    if (step.words && step.words.length) return wordChips(step.words);
+    return '';
+  }
+
+  function renderStageStep(step) {
+    var status = step.done ? 'done' : (step.locked ? 'locked' : (step.current ? 'next' : 'todo'));
+    var badgeText = status === 'done' ? '已完成'
+      : (status === 'locked' ? '待解锁' : (status === 'next' ? '下一步' : '待学'));
+    var badgeCls = status === 'done' ? ' src-jlpt' : (status === 'next' ? ' badge-q' : '');
+    var btnCls = step.done ? 'ghost' : 'primary';
+    var guideAttr = (step.id === 'words' || step.id === 's0-words') ? ' data-guide="daily-t2"' : '';
+    return '<div class="stage-step ' + status + '"' + guideAttr + '>' +
+      '<span class="stage-step-no">' + esc(step.no || '') + '</span>' +
+      '<div class="stage-step-main">' +
+        '<div class="stage-step-top"><b>' + esc(step.title || '') + '</b>' +
+          '<span class="badge' + badgeCls + '">' + badgeText + '</span></div>' +
+        (step.subtitle ? '<p>' + esc(step.subtitle) + '</p>' : '') +
+        stageStepBody(step) +
+        '<button type="button" class="btn ' + btnCls + ' sm" data-act="runStageStep" data-step-id="' +
+          esc(step.id || '') + '"' + (step.current ? ' data-guide="daily-next"' : '') +
+          (step.locked ? ' disabled' : '') + '>' +
+          esc(step.cta || '开始') + ' →</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function renderStagePlanCard(plan, meta) {
+    ensureStagePlanStyles();
+    var steps = (plan && plan.steps) || [];
+    var total = (plan && plan.totalSteps) || steps.length;
+    var done = plan && typeof plan.doneSteps === 'number' ? plan.doneSteps : 0;
+    return '<section class="card stage-plan-card" data-guide="stage-plan">' +
+      '<header class="stage-plan-head">' +
+        '<div><span class="stage-plan-kicker">TODAY\'S PLAN</span><h2>今日循序计划</h2></div>' +
+        (meta ? '<span class="stage-plan-meta">' + esc(meta) + '</span>' : '') +
+      '</header>' +
+      '<div class="daily-stage-banner">' +
+        '<div><b>' + esc((plan && plan.stageLabel) || '') + '</b>' +
+          '<span>' + esc((plan && plan.summary) || '') + '</span></div>' +
+        '<span class="daily-stage-count">' + done + '/' + total + '</span>' +
+      '</div>' +
+      '<div class="stage-steps">' + steps.map(renderStageStep).join('') + '</div>' +
+    '</section>';
+  }
+
+  // =====================================================================
+  // 今日首页（Spine -> Stage Plan -> 四宫格快捷入口）
   // =====================================================================
   function home() {
-    var plan = buildDailyPlan();
-    var today = YQ.todayCount();
+    var plan = stagePlan();
     var vocabTotal = statNum('vocab', 8564);
-
-    var previewWords = plan.words.slice(0, 6).map(function (v) {
-      return '<button type="button" class="dh-word" data-act="speak" data-ja="1" data-text="' + esc(v.w) +
-        '" data-reading="' + esc(v.r) + '"><b>' + esc(v.w) + '</b><span>' + esc(v.r) + '</span></button>';
-    }).join('');
-
-    var lessonTitle = plan.lesson ? (plan.lesson.lv + ' · ' + plan.lesson.t) : '课程已全部学完';
 
     return '<div class="pad home">' +
       (YQ.Progress && YQ.Progress.renderHomeSpine ? YQ.Progress.renderHomeSpine() : '') +
-      '<div class="home-meta">' +
-        '<div class="home-meta-left">' +
-          '<span class="hg-dot-matrix" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span>' +
-          '<span><b>' + esc(plan.level) + '</b> · 连续 <b>' + YQ.streak() + '</b> 天 · 今日 <b>' + today + '</b> 题</span>' +
-        '</div>' +
-        '<span>' + plan.doneCount + '/4</span>' +
-      '</div>' +
-
-      '<section class="card daily-hero" data-guide="daily-hero">' +
-        '<div class="dh-lesson-box" data-act="dailyLesson" role="button" tabindex="0">' +
-          '<div class="dh-lesson-kicker">今日课程</div>' +
-          '<div class="dh-lesson-title">' + esc(lessonTitle) + '</div>' +
-        '</div>' +
-        '<div class="dh-words-label"><span>今日新词（点击发音）</span><span>10 词</span></div>' +
-        '<div class="dh-words" data-guide="preview-words">' + previewWords + '</div>' +
-        '<button type="button" class="dh-cta" data-guide="start-daily" data-act="goto" data-to="/daily">开始今日学习（' + plan.doneCount + '/4）→</button>' +
-      '</section>' +
-
+      renderStagePlanCard(plan, stagePlanMeta()) +
       '<div class="home-grid-4">' +
         '<button class="hg-tile" data-act="goto" data-to="/learn"><b>五十音</b><span>假名 · 手写</span></button>' +
         '<button class="hg-tile" data-act="goto" data-to="/learn/words"><b>词库</b><span>' + fmt(vocabTotal) + ' 词</span></button>' +
@@ -185,54 +569,13 @@
   }
 
   // =====================================================================
-  // 每日系统学习页（/daily：极简四步任务流）
+  // 每日页（与 /home 完全一致的阶段自适应计划）
   // =====================================================================
   function dailyScreen() {
-    var plan = buildDailyPlan();
-    var nextAct = !plan.lessonDone ? 'dailyLesson'
-      : (!plan.wordsDone ? 'dailyWords'
-      : (!plan.quizDone ? 'dailyQuiz' : 'dailyReview'));
-    var nextLabel = !plan.lessonDone ? '开始第 1 步：今日课程 →'
-      : (!plan.wordsDone ? '开始第 2 步：10 词速记 →'
-      : (!plan.quizDone ? '开始第 3 步：5 题小测 →'
-      : '开始第 4 步：遗忘复习 →'));
-
-    var wordChips = plan.words.map(function (v) {
-      return '<button type="button" class="dh-word" data-act="speak" data-ja="1" data-text="' + esc(v.w) +
-        '" data-reading="' + esc(v.r) + '"><b>' + esc(v.w) + '</b><span>' + esc(v.r) + '</span></button>';
-    }).join('');
-
-    return '<div class="pad">' +
-      '<button type="button" class="dh-cta" style="margin-bottom:12px" data-guide="daily-next" data-act="' + nextAct + '">' +
-        esc(nextLabel) + '</button>' +
-
-      '<section class="card daily-task-card' + (plan.lessonDone ? ' done' : ' next') + '" data-guide="daily-t1">' +
-        '<div class="dtc-head"><span class="dtc-step">01 · 课程</span>' +
-          '<span class="badge' + (plan.lessonDone ? ' src-jlpt' : '') + '">' + (plan.lessonDone ? '已学' : '待学') + '</span></div>' +
-        '<div class="dtc-title">' + esc(plan.lesson ? (plan.lesson.lv + ' · ' + plan.lesson.t) : '全部已学完') + '</div>' +
-        '<button type="button" class="btn ' + (plan.lessonDone ? 'ghost' : 'primary') + ' sm mt8" data-act="dailyLesson">' +
-          (plan.lessonDone ? '再看一遍' : '去上课') + '</button>' +
-      '</section>' +
-
-      '<section class="card daily-task-card' + (plan.wordsDone ? ' done' : (plan.lessonDone ? ' next' : '')) + '" data-guide="daily-t2">' +
-        '<div class="dtc-head"><span class="dtc-step">02 · 新词（' + esc(plan.level) + ' · 10 词）</span>' +
-          '<span class="badge' + (plan.wordsDone ? ' src-jlpt' : '') + '">' + (plan.wordsDone ? '已背' : '待学') + '</span></div>' +
-        '<div class="dh-words" style="margin-top:6px">' + wordChips + '</div>' +
-        '<button type="button" class="btn ' + (plan.wordsDone ? 'ghost' : 'primary') + ' sm" data-act="dailyWords">' +
-          (plan.wordsDone ? '再背一遍' : '10 词速记') + '</button>' +
-      '</section>' +
-
-      '<section class="card daily-task-card' + (plan.quizDone ? ' done' : (plan.lessonDone && plan.wordsDone ? ' next' : '')) + '">' +
-        '<div class="dtc-head"><span class="dtc-step">03 · 语法（' + esc(plan.level) + ' · 5 题）</span>' +
-          '<span class="badge' + (plan.quizDone ? ' src-jlpt' : '') + '">' + (plan.quizDone ? '已完成' : '5 题') + '</span></div>' +
-        '<button type="button" class="btn ' + (plan.quizDone ? 'ghost' : 'primary') + ' sm mt8" data-act="dailyQuiz">开始 5 题</button>' +
-      '</section>' +
-
-      '<section class="card daily-task-card' + (plan.reviewDone ? ' done' : '') + '">' +
-        '<div class="dtc-head"><span class="dtc-step">04 · 遗忘复习</span>' +
-          '<span class="badge' + (plan.reviewDone ? ' src-jlpt' : '') + '">' + (plan.due > 0 ? '待复习 ' + plan.due : '已清空') + '</span></div>' +
-        '<button type="button" class="btn ghost sm mt8" data-act="goto" data-to="/review">进入复习</button>' +
-      '</section>' +
+    var plan = stagePlan();
+    return '<div class="pad daily">' +
+      pageHead('今日计划', '按当前阶段循序推进 · 不堆任务') +
+      renderStagePlanCard(plan, stagePlanMeta()) +
     '</div>';
   }
 
@@ -1239,17 +1582,13 @@
   // =====================================================================
   // actions
   // =====================================================================
-  YQ.action('dailyLesson', function () {
+  function startDailyLesson() {
     var plan = buildDailyPlan();
     if (plan.lesson) YQ.go('/lesson/' + plan.lesson.i);
     else YQ.go('/learn/lessons');
-  });
+  }
 
-  YQ.action('lessonBack', function () {
-    YQ.back('/learn/lessons');
-  });
-
-  YQ.action('dailyWords', function () {
+  function startDailyWords() {
     var plan = buildDailyPlan();
     if (!plan.words.length) { YQ.toast('当前级别暂无词条'); return; }
     if (global.YQ_SRS && typeof global.YQ_SRS.ensureEnrolled === 'function') {
@@ -1262,10 +1601,11 @@
     markDailyFlag('words');
     flash = { deck: plan.words.slice(), i: 0, flipped: false, known: 0 };
     YQ.go('/flash');
-  });
+  }
 
-  YQ.action('dailyQuiz', function () {
-    var level = state.settings.level || 'N5';
+  function startDailyQuiz() {
+    var info = activeStageInfo();
+    var level = info.stage && info.stage !== 'S0' ? info.stage : (state.settings.level || 'N5');
     var qs = D.randomQuestions(level, 5);
     if (!qs.length) { YQ.toast('这个级别暂时没有题目'); return; }
     markDailyFlag('quiz');
@@ -1276,7 +1616,84 @@
       level: level,
       mode: 'random'
     });
+  }
+
+  function runLocalStageStep(step) {
+    var id = step && step.id;
+    if (id === 's0-kana') {
+      var kd = YQ.KanaDrills;
+      if (kd && typeof kd.openSyncDrill === 'function') {
+        try { kd.openSyncDrill(); return; } catch (e) {}
+      }
+      YQ.go('/learn');
+      return;
+    }
+    if (id === 's0-words') {
+      if (!YQ.WordDrills) { YQ.toast('单词训练模块正在加载，请稍后再试'); return; }
+      markDailyFlag('words');
+      openWordMode('tiles', 'UNLOCKED');
+      return;
+    }
+    if (id === 's0-sentences') {
+      var s = S0_SENTENCES[0];
+      var ja = sentenceJa(s);
+      if (ja && typeof YQ.speak === 'function') YQ.speak(ja, { user: true, isJa: true, rate: 0.92 });
+      YQ.toast('先听一遍，再用 0.72× 慢速跟读');
+      return;
+    }
+    if (id === 'lesson' || (step && step.kind === 'lesson')) { startDailyLesson(); return; }
+    if (id === 'words' || (step && step.kind === 'words')) { startDailyWords(); return; }
+    if (id === 'quiz' || (step && step.kind === 'quiz')) { startDailyQuiz(); return; }
+    if (id === 'review' || (step && step.kind === 'review')) { YQ.go('/review'); return; }
+
+    if (step && step.kind && YQ.Progress && typeof YQ.Progress.runNextStep === 'function') {
+      YQ.Progress.runNextStep(step);
+      return;
+    }
+    YQ.go('/home');
+  }
+
+  YQ.action('runStageStep', function (el) {
+    var id = el && el.getAttribute ? el.getAttribute('data-step-id') : '';
+    var plan = stagePlan();
+    var step = null;
+    for (var i = 0; i < plan.steps.length; i++) {
+      if (String(plan.steps[i].id) === String(id)) { step = plan.steps[i]; break; }
+    }
+    if (!step || step.locked) return;
+
+    var P = YQ.Progress;
+    if (P && typeof P.runPlanStep === 'function') {
+      var handled = false;
+      try { handled = P.runPlanStep(step.source || step); } catch (e) { handled = false; }
+      if (handled !== false) return;
+    }
+    runLocalStageStep(step);
   });
+
+  YQ.action('s0SentenceDone', function () {
+    var on = toggleDailyFlag('sentences');
+    YQ.toast(on ? '已记录今日跟读 ✓' : '已取消跟读标记');
+    YQ.render();
+  });
+
+  YQ.action('s0Speak', function (el) {
+    var text = el.getAttribute('data-text') || '';
+    if (!text || typeof YQ.speak !== 'function') return;
+    var rate = parseFloat(el.getAttribute('data-rate'));
+    if (!(rate > 0)) rate = 0.72;
+    YQ.speak(text, { el: el, user: true, isJa: true, rate: rate });
+  });
+
+  YQ.action('dailyLesson', startDailyLesson);
+
+  YQ.action('lessonBack', function () {
+    YQ.back('/learn/lessons');
+  });
+
+  YQ.action('dailyWords', startDailyWords);
+
+  YQ.action('dailyQuiz', startDailyQuiz);
 
   YQ.action('dailyReview', function () {
     YQ.go('/review');

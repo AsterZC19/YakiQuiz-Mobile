@@ -952,6 +952,8 @@
     '.wd-scopes::-webkit-scrollbar{display:none;}',
     '.wd-scopes .chip{flex:none;padding:6px 11px;font-size:11.5px;}',
     '.drill-mode-card.wd-mode-card{min-height:138px;text-decoration:none;}',
+    '.drill-mode-card .drill-mode-badge{position:static;top:auto;right:auto;display:inline-flex;align-items:center;align-self:flex-start;margin-bottom:6px;}',
+    '.drill-mode-card b{padding-right:0;}',
     '.drill-mode-card.wd-mode-tiles{background:#18181B;border-color:#18181B;border-top-color:var(--hg-volt);color:#fff;}',
     '.drill-mode-card.wd-mode-tiles b{color:#fff;font-size:16px;}',
     '.drill-mode-card.wd-mode-tiles span{color:rgba(255,255,255,.72);}',

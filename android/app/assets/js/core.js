@@ -1201,42 +1201,6 @@
   // ---------- Top Bar & Tactical Left Sidebar Drawer (1st / 2nd / 3rd level IA) ----------
   var drawerOpen = false;
 
-  var NAV_GROUPS = [
-    {
-      group: '学习',
-      items: [
-        { to: '/home', code: '01', label: '今日' },
-        { to: '/daily', code: '02', label: '每日学习' },
-        { to: '/learn', code: '03', label: '五十音' },
-        { to: '/learn/words', code: '04', label: '词库', meta: 'N5–N1' },
-        { to: '/kanji', code: '05', label: '汉字', meta: '2,383' },
-        { to: '/learn/lessons', code: '06', label: '系统课', meta: '30 课' }
-      ]
-    },
-    {
-      group: '练习',
-      items: [
-        { to: '/review', code: '07', label: '遗忘复习', badge: 'due' },
-        { to: '/practice', code: '08', label: '语法刷题' },
-        { to: '/me/wrong', code: '09', label: '错题本', badge: 'wrong' }
-      ]
-    },
-    {
-      group: '工具',
-      items: [
-        { to: '/lab', code: '10', label: '自写朗读' }
-      ]
-    },
-    {
-      group: '更多',
-      items: [
-        { to: '/me', code: '11', label: '我的' },
-        { to: '/guides', code: '12', label: '功能引导' },
-        { to: '/settings', code: '13', label: '设置' }
-      ]
-    }
-  ];
-
   var CRUMB_MAP = {
     '/home':          '今日',
     '/daily':         '每日学习',
@@ -1279,26 +1243,150 @@
     }
     var wrong = state.wrong ? state.wrong.length : 0;
 
+    var YQ = global.YQ || {};
+    var st = (YQ.Progress && YQ.Progress.getCurrentStage) ? YQ.Progress.getCurrentStage() : { stage: 'S0', label: 'S0 零基础', isZeroBase: true };
+    if (!st || typeof st !== 'object') st = { stage: 'S0', label: 'S0 零基础', isZeroBase: true };
+    var stage = st.stage || 'S0';
+    var stageLabel = st.label || (stage === 'S0' ? 'S0 零基础' : stage);
+    var isZero = stage === 'S0';
+    var isN = /^N[1-5]$/.test(stage);
+
+    var inheritedKanji = 0;
+    try {
+      if (YQ.Progress && typeof YQ.Progress.getInheritedKanji === 'function') {
+        var inherited = YQ.Progress.getInheritedKanji();
+        if (typeof inherited === 'number') inheritedKanji = inherited;
+        else if (inherited && typeof inherited.length === 'number') inheritedKanji = inherited.length;
+      }
+    } catch (e) { inheritedKanji = 0; }
+
     var dots = '<span class="hg-dot-matrix" aria-hidden="true">' +
       '<span></span><span></span><span></span>' +
       '<span></span><span></span><span></span>' +
       '<span></span><span></span><span></span>' +
     '</span>';
 
-    var body = NAV_GROUPS.map(function (g) {
-      var items = g.items.map(function (it) {
-        var on = isRouteMatch(it.to, cur);
-        var right = '';
-        if (it.badge === 'due' && due > 0) right = '<em class="dr-badge on">' + due + '</em>';
-        else if (it.badge === 'wrong' && wrong > 0) right = '<em class="dr-badge">' + wrong + '</em>';
-        else if (it.meta) right = '<em class="dr-meta">' + esc(it.meta) + '</em>';
-        return '<button type="button" class="dr-item' + (on ? ' on' : '') + '" data-act="drawerGo" data-to="' + it.to + '">' +
-          '<span class="dr-code">' + it.code + '</span>' +
-          '<span class="dr-label">' + esc(it.label) + '</span>' +
-          right +
-        '</button>';
-      }).join('');
-      return '<div class="dr-group"><div class="dr-gtitle">' + esc(g.group) + '</div>' + items + '</div>';
+    function itemHtml(code, label, to, opts) {
+      opts = opts || {};
+      var cls = 'dr-item' + (opts.on ? ' on' : '') + (opts.cls ? ' ' + opts.cls : '');
+      var right = '';
+      if (opts.badge != null && opts.badge !== '') {
+        right += '<em class="dr-badge' + (opts.badgeOn ? ' on' : '') + '">' + esc(opts.badge) + '</em>';
+      }
+      if (opts.tag) right += '<em class="dr-tag dr-meta">' + esc(opts.tag) + '</em>';
+      return '<button type="button" class="' + cls + '" data-act="drawerGo" data-to="' + esc(to) + '">' +
+        (code ? '<span class="dr-code">' + esc(code) + '</span>' : '') +
+        '<span class="dr-label">' + esc(label) + '</span>' +
+        right +
+      '</button>';
+    }
+
+    // 1. Primary: one clear daily main line, no duplicate 今日 / 每日学习 entries.
+    var primary =
+      '<div class="dr-group dr-primary">' +
+        '<div class="dr-gtitle">主线</div>' +
+        itemHtml('01', '今日主线', '/home', {
+          on: cur === '/home' || cur === '/daily',
+          badge: stage,
+          cls: 'primary'
+        }) +
+        itemHtml('02', '遗忘巩固', '/review', {
+          on: cur === '/review',
+          badge: due > 0 ? due : '',
+          badgeOn: true,
+          cls: 'primary'
+        }) +
+      '</div>';
+
+    // 2. Curriculum: strict Zero-Base -> Advanced order with stage-aware emphasis.
+    var kanaCls = '';
+    var kanaTag = '';
+    if (isZero) {
+      kanaCls = 'stage-focus';
+      kanaTag = '当前主修';
+    } else if (stage === 'N4' || stage === 'N3' || stage === 'N2' || stage === 'N1') {
+      kanaCls = 'stage-dim';
+      kanaTag = '基础';
+    }
+
+    var wordCls = '';
+    var wordTag = '';
+    if (isZero) {
+      wordTag = '已学假名词';
+    } else if (stage === 'N5' || stage === 'N4' || stage === 'N3') {
+      wordCls = 'stage-focus';
+      wordTag = '当前主修';
+    }
+
+    var kanjiCls = '';
+    var kanjiTag = '';
+    if (isZero) {
+      kanjiCls = 'stage-dim';
+      kanjiTag = 'N5解锁';
+    } else {
+      kanjiTag = inheritedKanji > 0 ? inheritedKanji : '2,383';
+    }
+
+    var grammarCls = '';
+    var grammarTag = '';
+    if (isZero) {
+      grammarCls = 'stage-dim';
+      grammarTag = 'N5解锁';
+    } else if (isN) {
+      grammarCls = 'stage-focus';
+      grammarTag = 'N5–N1';
+    }
+
+    var curriculum =
+      '<div class="dr-group dr-curriculum">' +
+        '<div class="dr-gtitle">渐进学习</div>' +
+        itemHtml('03', '五十音', '/learn', {
+          on: cur === '/learn' || cur === '/learn/kana' || cur === '/kana-drill',
+          cls: kanaCls,
+          tag: kanaTag
+        }) +
+        itemHtml('04', '单词', '/learn/words', {
+          on: cur === '/learn/words' || cur === '/word-drill',
+          cls: wordCls,
+          tag: wordTag
+        }) +
+        itemHtml('05', '系统课与例句', '/learn/lessons', {
+          on: cur === '/learn/lessons' || cur === '/lesson' || cur === '/lesson/:id',
+          tag: '30 课'
+        }) +
+        itemHtml('06', '汉字', '/learn/kanji', {
+          on: cur === '/learn/kanji' || cur === '/kanji',
+          cls: kanjiCls,
+          tag: kanjiTag
+        }) +
+        itemHtml('07', '语法刷题', '/practice', {
+          on: cur === '/practice' || cur === '/quiz',
+          cls: grammarCls,
+          tag: grammarTag
+        }) +
+      '</div>';
+
+    // 3. Secondary tools stay compact and secondary to the learning ladder.
+    var tools =
+      '<div class="dr-group dr-tools">' +
+        '<div class="dr-gtitle">辅助工具</div>' +
+        itemHtml('', '错题本', '/wrong', {
+          on: cur === '/wrong' || cur === '/me/wrong',
+          badge: wrong > 0 ? wrong : '',
+          cls: 'secondary'
+        }) +
+        itemHtml('', '自写朗读', '/lab', {
+          on: cur === '/lab',
+          cls: 'secondary'
+        }) +
+      '</div>';
+
+    var foot = [
+      { label: '我的', to: '/me' },
+      { label: '引导', to: '/guides' },
+      { label: '设置', to: '/settings' }
+    ].map(function (f) {
+      return '<button type="button" class="dr-foot-btn" data-act="drawerGo" data-to="' + esc(f.to) + '">' + esc(f.label) + '</button>';
     }).join('');
 
     box.innerHTML =
@@ -1306,12 +1394,12 @@
         '<div class="dr-brand">' + dots + '<div class="dr-title">YAKIQUIZ</div></div>' +
         '<button type="button" class="dr-close" data-act="closeDrawer" aria-label="关闭菜单">✕</button>' +
       '</div>' +
-      '<div class="dr-status">' +
-        '<span>' + esc(state.settings.level) + '</span>' +
-        '<span>连续 ' + streak() + ' 天</span>' +
-        '<span>今日 ' + todayCount() + ' 题</span>' +
+      '<div class="dr-status dr-head-status">' +
+        '<button type="button" class="dr-stage-pill" data-act="drawerStage" aria-label="切换学习起点">' + esc(stageLabel) + ' · 切换起点</button>' +
+        '<span class="dr-head-stats">连续 ' + streak() + ' 天 · 今日 ' + todayCount() + ' 题</span>' +
       '</div>' +
-      '<div class="dr-scroll">' + body + '</div>';
+      '<div class="dr-scroll">' + primary + curriculum + tools + '</div>' +
+      '<div class="dr-footer" aria-label="系统"><div class="dr-footer-grid">' + foot + '</div></div>';
   }
 
   function openDrawer() {
@@ -1358,6 +1446,7 @@
 
   action('toggleDrawer', toggleDrawer);
   action('closeDrawer', closeDrawer);
+  action('drawerStage', function () { closeDrawer(); if (YQ.Progress && YQ.Progress.openStageModal) YQ.Progress.openStageModal(); });
   action('goto', function (el) {
     var to = el.getAttribute('data-to');
     if (to) go(to);

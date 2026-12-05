@@ -9,11 +9,12 @@
  *     getEnrolledLessons, getLearnedKanaSet, getUnlockedWords,
  *     getInheritedKanji, getLessonGrammarQuestions, getSnapshot,
  *     getNextStep, runNextStep, renderHomeSpine, renderHandoffCard,
- *     openStageModal
+ *     openStageModal, confirmStage, getCurrentStage, getStagePlan,
+ *     runPlanStep
  *   }
  *
  * Persistence key: 'yq_progress_v1'
- *   { startStage:'S0', enrolledLessons:{}, enrolledWords:[], lastStageUpdated:0 }
+ *   { startStage:'S0', stageConfirmed:false, enrolledLessons:{}, enrolledWords:[], lastStageUpdated:0 }
  *
  * The engine is deliberately read-tolerant: every optional global (YQ_VOCAB,
  * YQ_KANJI, YQ_QUESTIONS, YQ_SRS, YQ.KanaDrills, YQ.WordDrills, YQ_QUIZ) is
@@ -168,7 +169,13 @@
   // persistence
   // -------------------------------------------------------------------------
   function freshProfile() {
-    return { startStage: 'S0', enrolledLessons: {}, enrolledWords: [], lastStageUpdated: 0 };
+    return {
+      startStage: 'S0',
+      stageConfirmed: false,
+      enrolledLessons: {},
+      enrolledWords: [],
+      lastStageUpdated: 0
+    };
   }
 
   function normalizeStage(value) {
@@ -202,10 +209,18 @@
       out.enrolledWords = parsed.enrolledWords.slice();
     }
     out.lastStageUpdated = num(parsed.lastStageUpdated, 0);
+    out.stageConfirmed = parsed.stageConfirmed === true;
     return out;
   }
 
   var profile = loadProfile();
+
+  // Existing learners already made the starting-point decision: >=10 answered
+  // kana or >=1 completed lesson means they must never see the first-run
+  // onboarding banner again.
+  if (!profile.stageConfirmed && isExistingLearner()) {
+    profile.stageConfirmed = true;
+  }
 
   function storedWord(raw) {
     var v = resolveWord(raw);
@@ -216,6 +231,7 @@
   function saveProfile() {
     var out = {
       startStage: profile.startStage,
+      stageConfirmed: !!profile.stageConfirmed,
       enrolledLessons: {},
       enrolledWords: [],
       lastStageUpdated: num(profile.lastStageUpdated, 0)
@@ -244,6 +260,7 @@
   function copyProfile() {
     var out = freshProfile();
     out.startStage = profile.startStage;
+    out.stageConfirmed = !!profile.stageConfirmed;
     out.lastStageUpdated = num(profile.lastStageUpdated, 0);
     Object.keys(profile.enrolledLessons || {}).forEach(function (id) {
       out.enrolledLessons[id] = num(profile.enrolledLessons[id], 0);
@@ -261,8 +278,21 @@
     var stage = normalizeStage(level);
     if (!stage) return false;
     profile.startStage = stage;
+    profile.stageConfirmed = true;
     profile.lastStageUpdated = now();
     saveProfile();
+    return true;
+  }
+
+  // First-run onboarding: pick a starting point once, then stay progressive.
+  function confirmStage(level) {
+    var stage = normalizeStage(level) || profile.startStage;
+    if (!stage) return false;
+    profile.startStage = stage;
+    profile.stageConfirmed = true;
+    profile.lastStageUpdated = now();
+    saveProfile();
+    rerender();
     return true;
   }
 
@@ -332,6 +362,96 @@
       if (map[BASIC_KANA.charAt(i)]) count++;
     }
     return count;
+  }
+
+  // -------------------------------------------------------------------------
+  // gojuon rows (S0 learns hiragana + katakana row by row)
+  // -------------------------------------------------------------------------
+  var GOJUON_ROWS = [
+    { id: 'a', label: 'あ行', hira: 'あいうえお', kata: 'アイウエオ' },
+    { id: 'ka', label: 'か行', hira: 'かきくけこ', kata: 'カキクケコ' },
+    { id: 'sa', label: 'さ行', hira: 'さしすせそ', kata: 'サシスセソ' },
+    { id: 'ta', label: 'た行', hira: 'たちつてと', kata: 'タチツテト' },
+    { id: 'na', label: 'な行', hira: 'なにぬねの', kata: 'ナニヌネノ' },
+    { id: 'ha', label: 'は行', hira: 'はひふへほ', kata: 'ハヒフヘホ' },
+    { id: 'ma', label: 'ま行', hira: 'まみむめも', kata: 'マミムメモ' },
+    { id: 'ya', label: 'や行', hira: 'やゆよ', kata: 'ヤユヨ' },
+    { id: 'ra', label: 'ら行', hira: 'らりるれろ', kata: 'ラリルレロ' },
+    { id: 'wa', label: 'わ行', hira: 'わをん', kata: 'ワヲン' }
+  ];
+
+  function rowMastered(row, learnedMap) {
+    var all = str(row && row.hira) + str(row && row.kata);
+    if (!all) return false;
+    for (var i = 0; i < all.length; i++) {
+      if (!learnedMap[all.charAt(i)]) return false;
+    }
+    return true;
+  }
+
+  function currentGojuonRow(learnedMap) {
+    var idx = 0;
+    for (var i = 0; i < GOJUON_ROWS.length; i++) {
+      idx = i;
+      if (!rowMastered(GOJUON_ROWS[i], learnedMap)) break;
+    }
+    var row = GOJUON_ROWS[idx];
+    return { idx: idx, row: row, mastered: rowMastered(row, learnedMap) };
+  }
+
+  // -------------------------------------------------------------------------
+  // "already learned before" detection + today counters
+  // -------------------------------------------------------------------------
+  function answeredKanaCount(stats) {
+    var items = (stats && stats.items) || {};
+    var total = 0;
+    Object.keys(items).forEach(function (key) {
+      var item = items[key];
+      if (!item) return;
+      total += num(item.ok, 0) + num(item.wrong, 0);
+    });
+    return Math.max(total, num(stats && stats.totalAnswered, 0));
+  }
+
+  function isExistingLearner() {
+    if (answeredKanaCount(readKanaStats()) >= 10) return true;
+    var state = appState();
+    var lessons = state && state.lessons;
+    return !!(lessons && typeof lessons === 'object' && Object.keys(lessons).length >= 1);
+  }
+
+  function todayStart() {
+    var d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  }
+
+  function practicedKanaToday(stats) {
+    var since = todayStart();
+    var items = (stats && stats.items) || {};
+    var count = 0;
+    Object.keys(items).forEach(function (key) {
+      var item = items[key];
+      if (!item) return;
+      var ch = stripKanaKey(key);
+      if (!isKanaChar(ch)) return;
+      if (num(item.ok, 0) + num(item.wrong, 0) < 1) return;
+      if (num(item.lastTs, 0) < since) return;
+      count++;
+    });
+    return count;
+  }
+
+  function practicedWordsToday(cards) {
+    var since = todayStart();
+    var keys = {};
+    list(cards).forEach(function (card) {
+      if (!card || !card.w) return;
+      if (num(card.last, 0) < since) return;
+      if (num(card.reps, 0) < 1 && str(card.state) === 'new') return;
+      keys[str(card.w) + '|' + str(card.r)] = 1;
+    });
+    return Object.keys(keys).length;
   }
 
   function toLearnedSet(map) {
@@ -1280,6 +1400,12 @@
     ctx = ctx || buildContext();
     var stage = ctx.stage;
 
+    // 0) Brand-new S0 learners: kana first — NEVER words or grammar.
+    if (stage === 'S0' && ctx.learnedCount < 5) {
+      return makeStep(ctx, 'sync', '平片同步练（从 あ行 开始）', 4,
+        '先认识 5 个假名（あ行 あいうえお ⇄ アイウエオ），第 2 步的拼词会自动解锁。');
+    }
+
     // 1) Consolidate shaky / due knowledge first.
     if (ctx.due >= 5) {
       return makeStep(ctx, 'review', '巩固不熟', 5,
@@ -1294,12 +1420,13 @@
         '错题本还有 ' + ctx.wrongGrammar + ' 道语法题，趁热清一轮，别让漏洞滚雪球。');
     }
 
-    // 2) S0 kana bridge.
+    // 2) S0 kana bridge: kana row -> 5 real words -> 3 short sentences.
     if (stage === 'S0') {
       var wordCount = ctx.unlockedWords.length;
-      if (ctx.learnedCount >= 6 && ctx.practicedWords < 5 && wordCount > 0) {
-        return makeStep(ctx, 'tiles', '用刚学会的假名拼词', 3,
-          '已继承 ' + ctx.learnedCount + ' 个假名，立刻用它们拼 ' + Math.min(wordCount, 6) + ' 个真实单词巩固！',
+      if (ctx.learnedCount >= 5 && ctx.practicedWords < 5 && wordCount > 0) {
+        return makeStep(ctx, 'tiles', '用刚学会的假名拼 5 个真词', 3,
+          '你已经认识 ' + ctx.learnedCount + ' 个假名，正好能拼 ' + Math.min(wordCount, 5) +
+          ' 个真实单词，拼一遍就记住了。',
           { level: 'UNLOCKED' });
       }
       if (ctx.kanaPct < 70) {
@@ -1444,10 +1571,377 @@
   }
 
   // -------------------------------------------------------------------------
+  // stage-adaptive daily study plan
+  // -------------------------------------------------------------------------
+  function getCurrentStage() {
+    var stats = readKanaStats();
+    var state = appState();
+    var learned = buildLearnedMap(stats, state);
+    var stage = computeActiveStage(learnedCountOf(learned));
+    var idx = STAGES.indexOf(stage);
+    return {
+      stage: stage,
+      idx: idx < 0 ? 0 : idx,
+      label: stageLabel(stage),
+      isZeroBase: stage === 'S0',
+      needsKana: stage === 'S0',
+      showGrammar: stage !== 'S0'
+    };
+  }
+
+  function planStep(id, order, title, sub, badge, ctaLabel, act, payload) {
+    return {
+      id: str(id),
+      num: order,
+      title: str(title),
+      sub: str(sub),
+      status: 'todo',
+      badge: str(badge),
+      ctaLabel: str(ctaLabel),
+      act: str(act),
+      payload: payload && typeof payload === 'object' ? payload : {}
+    };
+  }
+
+  function settlePlanSteps(steps) {
+    var done = 0;
+    var blocked = false;
+    var picked = false;
+    list(steps).forEach(function (step) {
+      if (step.status === 'done') { done++; return; }
+      if (step.status === 'locked') { blocked = true; return; }
+      if (!picked && !blocked) {
+        step.status = 'next';
+        picked = true;
+      } else {
+        step.status = 'todo';
+      }
+    });
+    return done;
+  }
+
+  function lessonExampleLines(lesson) {
+    var out = [];
+    list(lesson && lesson.sec).forEach(function (sec) {
+      list(sec && sec.ex).forEach(function (line) {
+        if (!line || !line.length) return;
+        out.push({
+          ja: str(line[0]).trim(),
+          hira: str(line[1] || line[0]).trim(),
+          zh: str(line[2]).trim()
+        });
+      });
+    });
+    if (!out.length) {
+      list(lesson && lesson.secs).forEach(function (sec) {
+        list(sec && sec.items).forEach(function (item) {
+          if (!item) return;
+          out.push({
+            ja: str(item.jp).trim(),
+            hira: str(item.rd || item.jp).trim(),
+            zh: str(item.cn).trim()
+          });
+        });
+      });
+    }
+    return out;
+  }
+
+  function s0Sentences(count) {
+    var want = count || 3;
+    var ids = ['l01', 'l02', 'l03', 'l04', 'l05', 'l06'];
+    var out = [];
+    var seen = {};
+    for (var i = 0; i < ids.length && out.length < want; i++) {
+      var lesson = findLesson(ids[i]);
+      if (!lesson) continue;
+      var lines = lessonExampleLines(lesson);
+      for (var j = 0; j < lines.length && out.length < want; j++) {
+        var line = lines[j];
+        var ja = str(line.ja);
+        if (!ja || seen[ja]) continue;
+        var bare = ja.replace(/[\s。、！？!?,.，・「」『』]/g, '');
+        if (bare.length < 3 || bare.length > 16) continue;
+        seen[ja] = 1;
+        out.push({ ja: ja, hira: str(line.hira) || ja, zh: str(line.zh) });
+      }
+    }
+    return out;
+  }
+
+  // Only words that can be spelled with the kana the learner already knows.
+  function s0PreviewWords(limit) {
+    var learned = buildLearnedMap(readKanaStats(), appState());
+    var take = limit || 5;
+    var out = [];
+    var seen = {};
+    function add(raw) {
+      if (out.length >= take) return;
+      var v = resolveWord(raw);
+      if (!v || !v.w || !v.r) return;
+      var cov = kanaCoverage(v.r, learned);
+      if (!cov.total || cov.ratio < 1) return;
+      var key = wordKey(v);
+      if (seen[key]) return;
+      seen[key] = 1;
+      out.push({ w: v.w, r: v.r, m: v.m, lv: v.lv });
+    }
+    var pool = getUnlockedWords(20);
+    for (var i = 0; i < pool.length; i++) add(pool[i]);
+    if (out.length < take) {
+      var fallback = coveragePool(learned);
+      for (var j = 0; j < fallback.length; j++) add(fallback[j]);
+    }
+    return out;
+  }
+
+  function previewStageWords(level, count) {
+    var take = count || 5;
+    var learned = buildLearnedMap(readKanaStats(), appState());
+    var out = [];
+    var seen = {};
+    function add(raw) {
+      if (out.length >= take) return;
+      var v = resolveWord(raw);
+      if (!v || !v.w) return;
+      var key = wordKey(v);
+      if (seen[key]) return;
+      seen[key] = 1;
+      out.push({ w: v.w, r: v.r, m: v.m, lv: v.lv });
+    }
+    var unlocked = unlockedWords(120, learned, level);
+    for (var i = 0; i < unlocked.length && out.length < take; i++) {
+      if (str(unlocked[i].lv) === level) add(unlocked[i]);
+    }
+    var stageList = stageVocab(level);
+    for (var j = 0; j < stageList.length && out.length < take; j++) add(stageList[j]);
+    return out;
+  }
+
+  function buildS0Plan(ctx) {
+    var stats = ctx.stats;
+    var learnedMap = ctx.learned;
+    var rowState = currentGojuonRow(learnedMap);
+    var row = rowState.row;
+    var todayKana = practicedKanaToday(stats);
+    var words = s0PreviewWords(5);
+    var sentences = s0Sentences(3);
+    var wordsToday = practicedWordsToday(ctx.cards);
+    var wordDone = ctx.cards.length ? wordsToday >= 5 : ctx.practicedWords >= 5;
+
+    var kanaStep = planStep('s0-kana', 1,
+      '认识并记住本组五十音（平片同步）',
+      '当前 ' + row.label + '：' + row.hira + ' ⇄ ' + row.kata +
+        ' · 今日已练 ' + todayKana + ' 个假名',
+      '假名', '平片同步练', 'kanaSync',
+      { row: row.id, rowLabel: row.label, hira: row.hira, kata: row.kata });
+    if (todayKana >= 5 || rowState.mastered) kanaStep.status = 'done';
+    if (rowState.mastered && rowState.idx < GOJUON_ROWS.length - 1) {
+      var nextRow = GOJUON_ROWS[rowState.idx + 1];
+      kanaStep.sub = row.label + ' 已掌握 → 进入 ' + nextRow.label + '：' +
+        nextRow.hira + ' ⇄ ' + nextRow.kata;
+    }
+
+    var wordStep = planStep('s0-words', 2,
+      '用已学假名拼 5 个真实单词', '', '拼词', '字块拼词', 'wordTilesUnlocked',
+      { level: 'UNLOCKED' });
+    if (ctx.learnedCount < 5) {
+      wordStep.status = 'locked';
+      wordStep.sub = '先完成第 1 步认识 5 个假名后自动解锁';
+      wordStep.ctaLabel = '先学假名';
+    } else if (!words.length) {
+      wordStep.status = 'locked';
+      wordStep.sub = '再熟悉本行假名就能拼出真实单词，先把平片练同步';
+      wordStep.ctaLabel = '先练本行假名';
+    } else {
+      wordStep.extraWords = words;
+      wordStep.payload.words = words;
+      wordStep.payload.count = words.length;
+      wordStep.sub = '刚学会的假名刚好能拼：' +
+        words.map(function (v) { return v.w; }).join(' · ');
+      if (wordDone) wordStep.status = 'done';
+    }
+
+    var listenStep = planStep('s0-sentences', 3,
+      '听读 3 句超短入门例句',
+      sentences.length
+        ? sentences.map(function (s) { return s.ja; }).join(' ')
+        : '从 S0 入门课里挑 3 句最短的句子跟读',
+      '听读', '听读 3 句', 's0Listen', { lessonId: 'l01', count: 3 });
+    if (sentences.length) {
+      listenStep.sentences = sentences;
+      listenStep.payload.sentences = sentences;
+      listenStep.payload.count = sentences.length;
+    }
+    if (isLessonDone('l01') && isLessonDone('l02')) listenStep.status = 'done';
+
+    return {
+      summary: '零基础循序渐进：先按行认记平/片假名 → 再用刚学会的假名拼 5 个真词 → 听读 3 句超短入门句（不提前塞语法题）',
+      steps: [kanaStep, wordStep, listenStep]
+    };
+  }
+
+  function buildStagePlan(ctx) {
+    var stage = ctx.stage;
+    var lesson = nextLessonForStage(stage);
+    var wordCount = stage === 'N5' ? 8 : (stage === 'N4' ? 10 : 12);
+    var grammarCount = stage === 'N5' ? 5 : (stage === 'N4' ? 8 : 10);
+    var preview = previewStageWords(stage, 5);
+    var inherited = ctx.inheritedKanji.list;
+    var wordsToday = practicedWordsToday(ctx.cards);
+    var wordsDone = ctx.cards.length ? wordsToday >= wordCount : ctx.practicedWords >= wordCount;
+    var stem = stage.toLowerCase();
+    var highStage = stage === 'N3' || stage === 'N2' || stage === 'N1';
+
+    var lessonStep = planStep(stem + '-lesson', 1,
+      lesson ? '下一课 · ' + lesson.t : stage + ' 主线课已全部完成',
+      lesson ? '「' + lesson.t + '」＋ 本课例句，学完自动解锁本课词汇与语法'
+        : '这一阶段的课已上完，把时间放在单词和语法巩固上',
+      '主线', lesson ? '开始这一课' : '去看单词', 'lesson',
+      { lessonId: lesson ? lesson.i : '', level: stage });
+    lessonStep.status = lesson ? 'todo' : 'done';
+
+    var wordTitle = stage === 'N5' ? 'N5 核心单词 8 个'
+      : (stage === 'N4' ? 'N4 单词 10 个 + 已继承汉字' : stage + ' 高频词 12 个');
+    var wordSub = preview.length
+      ? '今天先过：' + preview.map(function (v) { return v.w; }).join(' · ')
+      : '按阶段词库分组练，先认词再拼写';
+    if (stage === 'N4') wordSub += ' · 已继承汉字 ' + inherited.length + ' 个';
+    var wordStep = planStep(stem + '-words', 2, wordTitle, wordSub, '词汇',
+      stage === 'N5' ? '卡片快刷 8 词' : (stage === 'N4' ? '字块拼词 10 词' : '快刷 12 个高频词'),
+      stage === 'N4' ? 'wordTiles' : 'wordQuick',
+      { level: stage, count: wordCount });
+    if (preview.length) wordStep.extraWords = preview;
+    if (stage === 'N4') wordStep.payload.kanji = inherited.slice(0, 12);
+    if (wordsDone) wordStep.status = 'done';
+
+    var grammarStep = planStep(stem + '-grammar', 3,
+      stage + (stage === 'N5' ? ' 入门语法 ' : ' JLPT 语法 ') + grammarCount + ' 题',
+      stage === 'N5' ? '从 N5 基础句型里抽 5 题，先建立语法手感'
+        : (stage === 'N4' ? 'N4 核心句型 8 题，配合刚练的单词一起记'
+          : stage + ' 考试高频语法 10 题，按题型集中突破'),
+      '语法', '做 ' + grammarCount + ' 题', 'grammar',
+      { level: stage, count: grammarCount });
+    if (!ctx.stageGrammarCount) grammarStep.status = 'done';
+
+    var reviewStep = planStep(stem + '-review', 4,
+      highStage ? '错题本 + FSRS 深度巩固' : 'FSRS 巩固复习',
+      highStage ? '先把错题本清掉，再按 FSRS 到期顺序深挖记忆曲线'
+        : '按 FSRS 到期顺序复习，把今天的词和语法固定下来',
+      highStage ? '冲刺' : '复习', '开始复习', 'review',
+      { includeWrong: highStage });
+    if (ctx.due === 0 && ctx.wrongGrammar === 0) reviewStep.status = 'done';
+
+    var summary = stage === 'N5'
+      ? '已会五十音，进入 N5 主线：核心课与例句 → N5 单词 → 入门语法 5 题 → 巩固复习'
+      : (stage === 'N4'
+        ? 'N4 进阶：N4 主线课与例句 → 10 个 N4 单词 + 已继承汉字 → 8 道 N4 语法 → FSRS 巩固复习'
+        : stage + ' 冲刺：主线课与例句 → 12 个高频词 → 10 道 JLPT 语法 → 错题本 + FSRS 深度巩固');
+
+    return { summary: summary, steps: [lessonStep, wordStep, grammarStep, reviewStep] };
+  }
+
+  function getStagePlan() {
+    var ctx = buildContext();
+    var built = ctx.stage === 'S0' ? buildS0Plan(ctx) : buildStagePlan(ctx);
+    var steps = list(built.steps);
+    var doneSteps = settlePlanSteps(steps);
+    return {
+      stage: ctx.stage,
+      stageLabel: stageLabel(ctx.stage),
+      summary: str(built.summary),
+      totalSteps: steps.length,
+      doneSteps: doneSteps,
+      steps: steps
+    };
+  }
+
+  function openStageWordDrill(mode, level) {
+    var lv = normalizeStage(level);
+    if (!lv) return false;
+    var drills = global.YQ.WordDrills;
+    var fn = mode === 'tiles' ? 'openTiles' : 'openQuickCards';
+    return callFn(drills, fn, [{ level: lv }]);
+  }
+
+  function runPlanStep(step) {
+    var target = step;
+    if (typeof step === 'string') {
+      var plan = getStagePlan();
+      target = null;
+      list(plan.steps).forEach(function (row) {
+        if (!target && row.id === step) target = row;
+      });
+    }
+    if (!target || typeof target !== 'object') return null;
+
+    var payload = target.payload && typeof target.payload === 'object' ? target.payload : {};
+    var act = str(target.act);
+
+    switch (act) {
+      case 'kanaSync':
+        if (!callFn(global.YQ.KanaDrills, 'openSyncDrill')) go('/learn');
+        break;
+      case 'wordTilesUnlocked':
+        if (target.status === 'locked') {
+          if (!callFn(global.YQ.KanaDrills, 'openSyncDrill')) go('/learn');
+          break;
+        }
+        if (!openUnlockedWordDrill('tiles')) go('/learn/words');
+        break;
+      case 's0Listen':
+        if (!go('/lesson/' + encodeURIComponent(str(payload.lessonId) || 'l01'))) go('/learn');
+        break;
+      case 'lesson':
+        if (payload.lessonId) go('/lesson/' + encodeURIComponent(str(payload.lessonId)));
+        else if (!go('/learn')) go('/home');
+        break;
+      case 'wordQuick':
+        if (!openStageWordDrill('quick', payload.level)) openUnlockedWordDrill('quick');
+        break;
+      case 'wordTiles':
+        if (!openStageWordDrill('tiles', payload.level)) openUnlockedWordDrill('tiles');
+        break;
+      case 'grammar':
+        var level = normalizeStage(payload.level) || getCurrentStage().stage;
+        var count = clamp(num(payload.count, 5), 1, 20);
+        var questions = stageGrammarQuestions(level, count);
+        if (!startGrammarDrill(target.title, stageLabel(level) + ' · ' + count + ' 题',
+            questions, level, 'plan')) {
+          go('/practice');
+        }
+        break;
+      case 'review':
+        if (payload.includeWrong) {
+          var wrongQuestions = wrongGrammarQuestions(10);
+          if (wrongQuestions.length && startGrammarDrill('错题 + FSRS 深度巩固',
+              '错题本 · ' + wrongQuestions.length + ' 题', wrongQuestions,
+              getCurrentStage().stage, 'plan')) {
+            return target;
+          }
+        }
+        if (!go('/review')) go('/home');
+        break;
+      default:
+        return runNextStep(target);
+    }
+    return target;
+  }
+
+  // -------------------------------------------------------------------------
   // snapshot
   // -------------------------------------------------------------------------
   function getSnapshot() {
     var ctx = buildContext();
+    // Late backfill: state modules may finish loading after this file does.
+    if (!profile.stageConfirmed) {
+      var lessons = ctx.state && ctx.state.lessons;
+      var hasCompletedLesson = !!(lessons && typeof lessons === 'object' &&
+        Object.keys(lessons).length >= 1);
+      if (hasCompletedLesson || answeredKanaCount(ctx.stats) >= 10) {
+        profile.stageConfirmed = true;
+      }
+    }
     var funnel = collectFunnel(ctx.learned, ctx.stats, ctx.state, ctx.cards);
     var activeIdx = STAGES.indexOf(ctx.stage);
     var startIdx = STAGES.indexOf(ctx.startStage);
@@ -1581,6 +2075,14 @@
       '.chain-pill:active{background:var(--ink);color:var(--card);}',
       '.chain-pill:active b{color:var(--card);}',
       '.chain-arrow{color:var(--ink3);font-size:10px;}',
+      '.stage-onboard{display:flex;flex-direction:column;gap:9px;padding:14px;margin:0 0 12px;border:1px solid var(--line-strong);border-left:3px solid var(--signal);background:var(--card);}',
+      '.stage-onboard h3{margin:0;font-size:13.5px;line-height:1.45;color:var(--ink);}',
+      '.stage-onboard p{margin:0;font-size:10.5px;line-height:1.5;color:var(--ink3);}',
+      '.stage-onboard-btns{display:flex;flex-direction:column;gap:6px;margin-top:2px;}',
+      '.stage-onboard-btn{border:1px solid var(--line);background:var(--surface-soft);color:var(--ink2);font-size:12.5px;font-weight:600;padding:9px 11px;text-align:left;cursor:pointer;}',
+      '.stage-onboard-btn.primary{border-color:var(--signal)!important;background:var(--signal)!important;color:var(--signal-ink)!important;font-weight:700;}',
+      '.stage-onboard-btn:active{background:var(--surface-muted);}',
+      '.stage-onboard-btn.primary:active{background:var(--ink2);}',
       '.spine-cta{display:flex;flex-direction:column;gap:2px;width:100%;border:1px solid var(--ink);background:var(--ink);color:var(--card);padding:11px 13px;text-align:left;cursor:pointer;}',
       '.spine-cta:disabled{opacity:.55;cursor:default;}',
       '.spine-cta .cta-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;}',
@@ -1627,6 +2129,38 @@
     var snap = getSnapshot();
     var next = snap.next;
 
+    // First run: one calm choice, then the plan runs itself stage by stage.
+    var onboard = '';
+    if (!snap.profile.stageConfirmed) {
+      onboard = '<section class="card stage-onboard" data-stage-onboard="1">' +
+        '<h3>选择你的当前起点，系统将按阶段循序渐进排课</h3>' +
+        '<p>只需要选一次，之后随时可以在「切换起点 / 跳级」里改；已学记录不会清空。</p>' +
+        '<div class="stage-onboard-btns">' +
+          '<button type="button" class="stage-onboard-btn primary" data-prog-confirm="S0">🌱 零基础 · 从五十音开始 (S0)</button>' +
+          '<button type="button" class="stage-onboard-btn" data-prog-confirm="N5">🚀 已会五十音 · 从 N5 词句起步</button>' +
+          '<button type="button" class="stage-onboard-btn" data-prog-act="stageModal">选 N4–N1</button>' +
+        '</div>' +
+      '</section>';
+    }
+
+    // S0 keeps the chain calm: kana -> words -> 3 sentences (no grammar pill).
+    var chain;
+    if (snap.activeStage === 'S0') {
+      chain =
+        '<button type="button" class="chain-pill" data-prog-chain="kana">假名 <b>' + snap.chain.kana + '</b></button>' +
+        '<span class="chain-arrow">→</span>' +
+        '<button type="button" class="chain-pill" data-prog-chain="words">可拼词 <b>' + snap.chain.words + '</b></button>' +
+        '<span class="chain-arrow">→</span>' +
+        '<button type="button" class="chain-pill" data-prog-chain="sentences">入门短句 <b>3</b></button>';
+    } else {
+      chain =
+        '<button type="button" class="chain-pill" data-prog-chain="words">可学词 <b>' + snap.chain.words + '</b></button>' +
+        '<span class="chain-arrow">→</span>' +
+        '<button type="button" class="chain-pill" data-prog-chain="kanji">已见汉字 <b>' + snap.chain.kanji + '</b></button>' +
+        '<span class="chain-arrow">→</span>' +
+        '<button type="button" class="chain-pill" data-prog-chain="grammar">语法 <b>' + snap.chain.grammar + '</b></button>';
+    }
+
     var ladder = snap.stages.map(function (stage, i) {
       var cls = stage.cur ? 'cur' : (stage.locked ? 'locked' : 'done');
       var sub = stage.inherited ? '已继承'
@@ -1668,7 +2202,7 @@
       '</button>';
     }
 
-    return '<section class="card spine-card" data-guide="home-spine">' +
+    return onboard + '<section class="card spine-card" data-guide="home-spine">' +
       '<header class="spine-head">' +
         '<div class="spine-stage">' +
           '<span class="spine-badge">' + esc(snap.activeStage) + '</span>' +
@@ -1683,15 +2217,7 @@
         '<div class="spine-fbar" role="img" aria-label="掌握度分布">' + segments + '</div>' +
         '<div class="spine-legend">' + legend + '</div>' +
       '</div>' +
-      '<div class="spine-chain" aria-label="继承链">' +
-        '<button type="button" class="chain-pill" data-prog-chain="kana">假名 <b>' + snap.chain.kana + '</b></button>' +
-        '<span class="chain-arrow">→</span>' +
-        '<button type="button" class="chain-pill" data-prog-chain="words">可学词 <b>' + snap.chain.words + '</b></button>' +
-        '<span class="chain-arrow">→</span>' +
-        '<button type="button" class="chain-pill" data-prog-chain="kanji">已见汉字 <b>' + snap.chain.kanji + '</b></button>' +
-        '<span class="chain-arrow">→</span>' +
-        '<button type="button" class="chain-pill" data-prog-chain="grammar">语法 <b>' + snap.chain.grammar + '</b></button>' +
-      '</div>' +
+      '<div class="spine-chain" aria-label="继承链">' + chain + '</div>' +
       cta +
     '</section>';
   }
@@ -1856,6 +2382,8 @@
       go('/learn');
     } else if (kind === 'words') {
       openUnlockedWordDrill('tiles');
+    } else if (kind === 'sentences') {
+      if (!go('/lesson/l01')) go('/learn');
     } else if (kind === 'kanji') {
       go('/kanji');
     } else if (kind === 'grammar') {
@@ -1903,6 +2431,17 @@
     if (closeBtn) {
       event.preventDefault();
       closeProgressModal();
+      return;
+    }
+
+    var confirmBtn = closest(target, '[data-prog-confirm]');
+    if (confirmBtn) {
+      event.preventDefault();
+      var lv = confirmBtn.getAttribute('data-prog-confirm');
+      if (confirmStage(lv)) {
+        closeProgressModal();
+        toast(lv === 'S0' ? '已按零基础从五十音循序排课' : '已按 ' + lv + ' 起步排课');
+      }
       return;
     }
 
@@ -1958,6 +2497,10 @@
     FUNNEL_LABELS: FUNNEL_LABELS,
     getProfile: getProfile,
     setStartStage: setStartStage,
+    confirmStage: confirmStage,
+    getCurrentStage: getCurrentStage,
+    getStagePlan: getStagePlan,
+    runPlanStep: runPlanStep,
     enrollLesson: enrollLesson,
     getEnrolledLessons: function () {
       var rows = [];

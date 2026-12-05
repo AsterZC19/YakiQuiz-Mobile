@@ -1155,7 +1155,8 @@
     '.kdr-hero-cta small{display:block;margin-top:2px;font-family:var(--font-display);font-size:9px;letter-spacing:.14em;opacity:.72;}',
     '.kdr-hero-cta span{font-family:var(--font-display);font-size:16px;font-weight:700;}',
     '.kdr-bar-pct{margin-top:4px;font-family:var(--font-mono);font-size:9.5px;letter-spacing:.04em;color:var(--ink3);text-align:right;}',
-    '.drill-mode-card .drill-mode-badge{color:var(--card);font-size:9.5px;font-weight:700;letter-spacing:.1em;line-height:1.4;}',
+    '.drill-mode-card .drill-mode-badge{position:static;top:auto;right:auto;display:inline-flex;align-items:center;align-self:flex-start;margin-bottom:6px;color:var(--card);font-size:9.5px;font-weight:700;letter-spacing:.1em;line-height:1.4;}',
+    '.drill-mode-card b{padding-right:0;}',
     '.drill-mode-card.kdr-mode-sync{background:var(--signal-tint);border-top-color:var(--signal);}',
     '.drill-mode-card.kdr-mode-sync .drill-mode-badge{background:var(--signal);color:var(--signal-ink);}',
 
@@ -2407,32 +2408,211 @@
     return list[list.length - 1];
   }
 
+  // Canonical Gojuon rows: あ行 -> か行 -> ... -> わ行/ん, then 浊音/拗音.
+  function syncRows() {
+    var rows = [];
+    var groups = global.YQ_KANA && global.YQ_KANA.hira && global.YQ_KANA.hira.groups;
+    var maps = pairMaps();
+    if (groups && groups.length) {
+      for (var g = 0; g < groups.length; g++) {
+        var group = groups[g] || {};
+        var defs = group.rows || [];
+        for (var r = 0; r < defs.length; r++) {
+          var cells = (defs[r] && defs[r].cells) || [];
+          var pairs = [];
+          for (var c = 0; c < cells.length; c++) {
+            var cell = cells[c];
+            if (!cell) continue;
+            var pair = maps.hira[cell[0]];
+            if (pair) pairs.push(pair);
+          }
+          if (pairs.length) {
+            rows.push({ label: defs[r].label || '', group: group.id || '', pairs: pairs });
+          }
+        }
+      }
+    }
+    if (rows.length > 1) {
+      for (var m = 0; m < rows.length - 1; m++) {
+        if (rows[m].label === 'わ行' && rows[m + 1].label === '拨音') {
+          rows[m].pairs = rows[m].pairs.concat(rows[m + 1].pairs);
+          rows.splice(m + 1, 1);
+          break;
+        }
+      }
+    }
+    if (!rows.length) {
+      var coreRows = ['あいうえお', 'かきくけこ', 'さしすせそ', 'たちつてと', 'なにぬねの',
+        'はひふへほ', 'まみむめも', 'やゆよ', 'らりるれろ', 'わをん'];
+      for (var cr = 0; cr < coreRows.length; cr++) {
+        var corePairs = [];
+        for (var cc = 0; cc < coreRows[cr].length; cc++) {
+          var corePair = maps.hira[coreRows[cr].charAt(cc)];
+          if (corePair) corePairs.push(corePair);
+        }
+        if (corePairs.length) rows.push({ label: '', group: 'seion', pairs: corePairs });
+      }
+    }
+    if (!rows.length) {
+      var flat = kanaPairs();
+      for (var i = 0; i < flat.length; i += 5) {
+        var chunk = flat.slice(i, i + 5);
+        if (chunk.length) rows.push({ label: '', group: chunk[0].group || '', pairs: chunk });
+      }
+    }
+    return rows;
+  }
+
   function buildSyncQueue() {
     var stats = getStats();
-    var pairs = kanaPairs();
+    var rows = syncRows();
+    var allPairs = kanaPairs();
     var queue = [];
-    if (!pairs.length) return queue;
+    if (!allPairs.length) return queue;
+
+    function hiraM(pair) { return masteredOf(stats, pair.hira); }
+    function kataM(pair) { return masteredOf(stats, pair.kata); }
+
+    // First row that is not fully started in both scripts.
+    var focusIdx = -1;
+    for (var i = 0; i < rows.length; i++) {
+      var rowDone = rows[i].pairs.length > 0;
+      for (var j = 0; j < rows[i].pairs.length; j++) {
+        var rp = rows[i].pairs[j];
+        if (hiraM(rp) < 1 || kataM(rp) < 1) { rowDone = false; break; }
+      }
+      if (!rowDone) { focusIdx = i; break; }
+    }
+    if (focusIdx < 0) {
+      var bestIdx = 0, bestScore = Infinity;
+      for (var bi = 0; bi < rows.length; bi++) {
+        var score = 0;
+        for (var bj = 0; bj < rows[bi].pairs.length; bj++) {
+          score += hiraM(rows[bi].pairs[bj]) + kataM(rows[bi].pairs[bj]);
+        }
+        if (score < bestScore) { bestScore = score; bestIdx = bi; }
+      }
+      focusIdx = bestIdx;
+    }
+
+    var focusPairs = rows[focusIdx] ? rows[focusIdx].pairs.slice() : allPairs.slice();
+    var focusStarted = false;
+    for (var fs = 0; fs < focusPairs.length; fs++) {
+      if (hiraM(focusPairs[fs]) > 0 || kataM(focusPairs[fs]) > 0) { focusStarted = true; break; }
+    }
+    // Brand-new row keeps exact あ -> い -> う -> え -> お order; a partially
+    // started row boosts lagging katakana by the usual 1.8x weight.
+    if (focusStarted) {
+      focusPairs.sort(function (a, b) {
+        var aFocus = kataM(a) < hiraM(a) ? SCRIPT_KATA : SCRIPT_HIRA;
+        var bFocus = kataM(b) < hiraM(b) ? SCRIPT_KATA : SCRIPT_HIRA;
+        var diff = syncWeight(stats, b, bFocus) - syncWeight(stats, a, aFocus);
+        return diff || (a.index - b.index);
+      });
+    }
+
+    var seq = [];
     var used = {};
+    function addPair(pair) {
+      if (!pair || seq.length >= SESSION_LEN) return;
+      seq.push(pair);
+      var key = pair.hira + '|' + pair.kata;
+      used[key] = (used[key] || 0) + 1;
+    }
+
+    // 1) First pass over the current Gojuon row, in canonical order.
+    for (var fp = 0; fp < focusPairs.length; fp++) addPair(focusPairs[fp]);
+
+    // 2) Due / weak / katakana-lagging pairs from already-started rows.
+    var reviewBudget = Math.max(0, SESSION_LEN - focusPairs.length * 2);
+    var reviews = [];
+    for (var rr = 0; rr < focusIdx; rr++) {
+      for (var rp2 = 0; rp2 < rows[rr].pairs.length; rp2++) {
+        var rw = rows[rr].pairs[rp2];
+        var hM = hiraM(rw), kM = kataM(rw);
+        var weak = weakFromStats(stats, rw.hira) || weakFromStats(stats, rw.kata);
+        var due = dueFromStats(stats, rw.hira) || dueFromStats(stats, rw.kata);
+        var lag = kM < hM;
+        if (!weak && !due && !lag) continue;
+        reviews.push({
+          pair: rw,
+          score: (weak ? 3 : 0) + (due ? 2 : 0) + (lag ? 1.8 : 0),
+          weight: syncWeight(stats, rw, lag ? SCRIPT_KATA : SCRIPT_HIRA),
+          index: rw.index
+        });
+      }
+    }
+    reviews.sort(function (a, b) {
+      return (b.score - a.score) || (b.weight - a.weight) || (a.index - b.index);
+    });
+    for (var rv = 0; rv < reviews.length && rv < reviewBudget; rv++) addPair(reviews[rv].pair);
+
+    // 3) Second pass over the focus row so both scripts are reinforced.
+    for (var fp2 = 0; fp2 < focusPairs.length; fp2++) addPair(focusPairs[fp2]);
+
+    // 4) Only then move into unseen pairs from the next rows, in row order.
+    for (var nr = focusIdx + 1; nr < rows.length && seq.length < SESSION_LEN; nr++) {
+      for (var np = 0; np < rows[nr].pairs.length && seq.length < SESSION_LEN; np++) {
+        var next = rows[nr].pairs[np];
+        if (hiraM(next) > 0 || kataM(next) > 0) continue;
+        addPair(next);
+      }
+    }
+
+    // 5) Safety fill, still honouring the 1.8x katakana catch-up weight.
+    var guard = 0;
+    while (seq.length < SESSION_LEN && guard++ < 240) {
+      var minUse = Infinity;
+      for (var au = 0; au < allPairs.length; au++) {
+        var uk = allPairs[au].hira + '|' + allPairs[au].kata;
+        if ((used[uk] || 0) < minUse) minUse = used[uk] || 0;
+      }
+      var pool = [];
+      for (var ap = 0; ap < allPairs.length; ap++) {
+        var pk = allPairs[ap].hira + '|' + allPairs[ap].kata;
+        if ((used[pk] || 0) === minUse) pool.push(allPairs[ap]);
+      }
+      var pick = weightedPair(pool, stats, SCRIPT_KATA);
+      if (!pick) break;
+      addPair(pick);
+    }
+
     var taught = {};
+    var seenType = {};
+    var firstType = {};
     var cycle = ['listen-hira', 'listen-kata', 'hira-to-kata', 'kata-to-hira'];
 
-    for (var i = 0; i < SESSION_LEN; i++) {
-      var type = cycle[i % cycle.length];
-      var focus = (type === 'listen-hira' || type === 'kata-to-hira') ? SCRIPT_HIRA : SCRIPT_KATA;
-      var candidates = pairs.filter(function (p) { return !used[p.hira + '|' + p.kata]; });
-      if (!candidates.length) {
-        used = {};
-        candidates = pairs.slice();
+    function mirrorType(type) {
+      if (type === 'listen-hira') return 'listen-kata';
+      if (type === 'listen-kata') return 'listen-hira';
+      if (type === 'hira-to-kata') return 'kata-to-hira';
+      return 'hira-to-kata';
+    }
+
+    function typeFocus(type) {
+      return (type === 'listen-hira' || type === 'kata-to-hira') ? SCRIPT_HIRA : SCRIPT_KATA;
+    }
+
+    for (var qi = 0; qi < seq.length; qi++) {
+      var qp = seq[qi];
+      var qh = hiraM(qp), qk = kataM(qp);
+      var qkey = qp.hira + '|' + qp.kata;
+      var occurrence = seenType[qkey] || 0;
+      var type;
+      if (occurrence === 0) {
+        type = cycle[qi % cycle.length];
+        // First exposure leans toward the script that is lagging.
+        if (qk < qh && typeFocus(type) !== SCRIPT_KATA) type = mirrorType(type);
+        else if (qh < qk && typeFocus(type) !== SCRIPT_HIRA) type = mirrorType(type);
+        firstType[qkey] = type;
+      } else {
+        // Second exposure always checks the complementary script.
+        type = mirrorType(firstType[qkey] || cycle[qi % cycle.length]);
       }
-      var pick = weightedPair(candidates, stats, focus);
-      if (!pick) break;
-      used[pick.hira + '|' + pick.kata] = 1;
-      var hM = masteredOf(stats, pick.hira);
-      var kM = masteredOf(stats, pick.kata);
-      var key = pick.hira + '|' + pick.kata;
-      var teach = hM === 0 && kM === 0 && !taught[key];
-      if (teach) taught[key] = 1;
-      queue.push(makeQuestion(pick, type, teach));
+      seenType[qkey] = occurrence + 1;
+      var teach = qh === 0 && qk === 0 && !taught[qkey];
+      if (teach) taught[qkey] = 1;
+      queue.push(makeQuestion(qp, type, teach));
     }
     return queue;
   }
