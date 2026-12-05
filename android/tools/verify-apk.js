@@ -196,7 +196,7 @@ if (/launchable-activity: name='com\.yakiquiz\.app\.MainActivity'/.test(badging)
 else bad('launchable activity not found in badging');
 if (/application-label:'YakiQuiz/.test(badging)) ok('app label present');
 else bad('application label missing');
-if (/versionCode='19'\s+versionName='2\.8\.04'/.test(badging)) ok('versionCode 19 / versionName 2.8.04');
+if (/versionCode='20'\s+versionName='2\.8\.05'/.test(badging)) ok('versionCode 20 / versionName 2.8.05');
 else bad('incorrect APK version');
 if (/sdkVersion:'26'/.test(badging) && /targetSdkVersion:'34'/.test(badging)) ok('minSdk 26 / targetSdk 34');
 else bad('incorrect SDK metadata');

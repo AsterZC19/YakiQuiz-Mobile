@@ -10,12 +10,18 @@ import android.system.Os;
 import android.util.Log;
 
 import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,8 +37,10 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 import jp.hiroshiba.voicevoxcore.AccelerationMode;
+import jp.hiroshiba.voicevoxcore.AccentPhrase;
 import jp.hiroshiba.voicevoxcore.AudioQuery;
 import jp.hiroshiba.voicevoxcore.CharacterMeta;
+import jp.hiroshiba.voicevoxcore.Mora;
 import jp.hiroshiba.voicevoxcore.OnExistingVoiceModelId;
 import jp.hiroshiba.voicevoxcore.StyleMeta;
 import jp.hiroshiba.voicevoxcore.StyleType;
@@ -61,6 +69,14 @@ public final class JaTtsEngine {
         void onDone(int id);
 
         void onError(int id, String reason);
+
+        /**
+         * Optional karaoke hook, invoked from the playback thread right after AudioTrack
+         * starts. {@code timingsJson} is a JSON array of {@code {"t","s","e"}} objects
+         * (milliseconds). Never throw from this method; audio playback must not depend on it.
+         */
+        default void onTimings(int id, String timingsJson) {
+        }
     }
 
     /**
@@ -81,6 +97,12 @@ public final class JaTtsEngine {
     private static final int NEMO_FEMALE1_STYLE_ID = 10005;
     private static final int OUTPUT_SAMPLE_RATE = 24000;
     private static final int CACHE_LIMIT = 64;
+    /** Persistent WAV + timings cache; survives process restarts. */
+    private static final String DISK_CACHE_DIR = "tts_wav_cache_v1";
+    private static final long DISK_CACHE_MAX_BYTES = 24L * 1024L * 1024L;
+    private static final int DISK_EVICT_EVERY_WRITES = 20;
+    private static final int DISK_WAV_MAX_BYTES = 8 * 1024 * 1024;
+    private static final int DISK_JSON_MAX_BYTES = 512 * 1024;
     private static final int TAIL_SILENCE_MS = 100;
     private static final int WRITE_CHUNK_SHORTS = 2048;
     private static final int TEXT_CHUNK_CHARS = 90;
@@ -111,6 +133,8 @@ public final class JaTtsEngine {
             return size() > CACHE_LIMIT;
         }
     };
+    private final Object diskLock = new Object();
+    private int diskWrites;
 
     private volatile boolean ready;
     private volatile boolean loading = true;
@@ -637,8 +661,15 @@ public final class JaTtsEngine {
                 String phrase = chunk.trim();
                 if (phrase.isEmpty() || !JAPANESE.matcher(phrase).find()) continue;
 
-                String key = (isKana ? "K:" : "T:") + rateBucket + ":" + phrase;
+                String persistentKey = diskKey(phrase, rateBucket, isKana);
+                String key = persistentKey;
+                if (key == null) key = (isKana ? "K:" : "T:") + rateBucket + ":" + phrase;
                 PcmAudio audio = cacheGet(key);
+                if (audio == null && persistentKey != null) {
+                    // RAM miss: a WAV from a previous app run may already be on disk.
+                    audio = diskGet(persistentKey);
+                    if (audio != null) cachePut(key, audio);
+                }
                 if (audio == null) {
                     try {
                         AppLogger.i("TTS", "synth: chunk start style=" + style + " isKana=" + isKana + " len=" + phrase.length());
@@ -651,6 +682,9 @@ public final class JaTtsEngine {
                     }
                     if (audio == null || audio.samples.length == 0) continue;
                     cachePut(key, audio);
+                    if (persistentKey != null) diskPut(persistentKey, audio);
+                    // The WAV bytes are no longer needed once they are safely on disk.
+                    audio.wav = null;
                 }
                 if (!isCurrent(myGeneration)) return;
                 if (!started) {
@@ -658,7 +692,7 @@ public final class JaTtsEngine {
                     callback.onStart(id);
                 }
                 AppLogger.i("TTS", "play: AudioTrack start sr=" + audio.sampleRate + " samples=" + audio.samples.length);
-                if (!play(audio, myGeneration)) {
+                if (!play(audio, myGeneration, callback, id)) {
                     AppLogger.w("TTS", "play: AudioTrack returned false id=" + id);
                     if (isCurrent(myGeneration)) callback.onError(id, "audio playback failed");
                     return;
@@ -706,11 +740,71 @@ public final class JaTtsEngine {
         }
         query.outputSamplingRate = OUTPUT_SAMPLE_RATE;
         query.outputStereo = false;
+        // Derived from the tuned query, so it always matches the audio being synthesized.
+        String timingsJson = extractTimingsJson(query);
         AppLogger.i("TTS", "synth: AudioQuery OK, calling synthesis (style=" + style + ")");
 
         byte[] wav = engine.synthesis(query, style).interrogativeUpspeak(!isKana).perform();
         AppLogger.i("TTS", "synth: synthesis OK wavBytes=" + (wav == null ? 0 : wav.length));
-        return parseWav(wav);
+        PcmAudio parsed = parseWav(wav);
+        return new PcmAudio(parsed.samples, parsed.sampleRate, wav, timingsJson);
+    }
+
+    /**
+     * Converts the VOICEVOX mora lengths into a compact karaoke timeline for one chunk.
+     * Deliberately best-effort: any malformed query simply yields {@code null} and the
+     * audio still plays exactly as before.
+     */
+    private static String extractTimingsJson(AudioQuery query) {
+        try {
+            if (query == null || query.accentPhrases == null) return null;
+            double scale = query.speedScale;
+            if (!(scale > 0.0) || Double.isNaN(scale) || Double.isInfinite(scale)) scale = 1.0;
+            double cursorMs = (saneSeconds(query.prePhonemeLength) / scale) * 1000.0;
+            StringBuilder json = new StringBuilder(256);
+            json.append('[');
+            boolean any = false;
+            for (AccentPhrase phrase : query.accentPhrases) {
+                if (phrase == null || phrase.moras == null) continue;
+                for (Mora mora : phrase.moras) {
+                    if (mora == null) continue;
+                    double consonant = 0.0;
+                    if (mora.consonantLength != null) {
+                        double value = mora.consonantLength.doubleValue();
+                        if (value > 0.0 && !Double.isNaN(value) && !Double.isInfinite(value)) {
+                            consonant = value;
+                        }
+                    }
+                    double vowel = mora.vowelLength;
+                    if (!(vowel > 0.0) || Double.isNaN(vowel) || Double.isInfinite(vowel)) vowel = 0.0;
+                    double durationMs = ((consonant + vowel) / scale) * 1000.0;
+                    if (!(durationMs >= 0.0) || Double.isInfinite(durationMs)) durationMs = 0.0;
+
+                    if (any) json.append(',');
+                    any = true;
+                    json.append("{\"t\":").append(jsonQuote(mora.text == null ? "" : mora.text))
+                            .append(",\"s\":").append(Math.round(cursorMs))
+                            .append(",\"e\":").append(Math.round(cursorMs + durationMs))
+                            .append('}');
+                    cursorMs += durationMs;
+                }
+                if (phrase.pauseMora != null) {
+                    double pause = phrase.pauseMora.vowelLength;
+                    if (pause > 0.0 && !Double.isNaN(pause) && !Double.isInfinite(pause)) {
+                        cursorMs += (pause / scale) * 1000.0;
+                    }
+                }
+            }
+            if (!any) return null;
+            return json.append(']').toString();
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static double saneSeconds(double value) {
+        if (!(value > 0.0) || Double.isNaN(value) || Double.isInfinite(value) || value > 60.0) return 0.0;
+        return value;
     }
 
     /** Clamps the UI speech rate to the range VOICEVOX can render naturally. */
@@ -737,7 +831,207 @@ public final class JaTtsEngine {
         }
     }
 
-    private boolean play(PcmAudio audio, int myGeneration) throws InterruptedException {
+    // ------------------------------------------------------------------
+    // Persistent disk cache (WAV + karaoke timings)
+    // ------------------------------------------------------------------
+
+    /**
+     * SHA-256 of the exact synthesis inputs. Including the kana/text flag and style id
+     * keeps kana and word clips (and future styles) from ever colliding.
+     */
+    private static String diskKey(String text, int rateBucket, boolean isKana) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            String raw = text + "|" + rateBucket + "|" + (isKana ? "k" : "t")
+                    + "|s" + NEMO_FEMALE1_STYLE_ID;
+            byte[] hash = digest.digest(raw.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(hash.length * 2);
+            for (byte value : hash) {
+                int nibble = value & 0xFF;
+                if (nibble < 16) hex.append('0');
+                hex.append(Integer.toHexString(nibble));
+            }
+            return hex.toString();
+        } catch (Throwable unavailable) {
+            Log.w(TAG, "SHA-256 unavailable; persistent WAV cache disabled", unavailable);
+            return null;
+        }
+    }
+
+    private File diskCacheDir() {
+        try {
+            Context base = appContext();
+            if (base == null) return null;
+            File cacheRoot = base.getCacheDir();
+            if (cacheRoot == null) return null;
+            File dir = new File(cacheRoot, DISK_CACHE_DIR);
+            if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) return null;
+            return dir;
+        } catch (Throwable unavailable) {
+            return null;
+        }
+    }
+
+    /** Returns a clip from {@code <hash>.wav}/{@code <hash>.json}, or null on any problem. */
+    private PcmAudio diskGet(String key) {
+        if (key == null) return null;
+        synchronized (diskLock) {
+            File dir = null;
+            try {
+                dir = diskCacheDir();
+                if (dir == null) return null;
+                File wavFile = new File(dir, key + ".wav");
+                if (!wavFile.isFile()) return null;
+                File jsonFile = new File(dir, key + ".json");
+
+                byte[] wav = readFile(wavFile, DISK_WAV_MAX_BYTES);
+                if (wav == null) return null;
+                PcmAudio parsed = parseWav(wav);
+                if (parsed.samples.length == 0) return null;
+
+                String timings = null;
+                if (jsonFile.isFile()) {
+                    byte[] jsonBytes = readFile(jsonFile, DISK_JSON_MAX_BYTES);
+                    if (jsonBytes != null) {
+                        String candidate = new String(jsonBytes, StandardCharsets.UTF_8).trim();
+                        if (candidate.startsWith("[") && candidate.endsWith("]")) timings = candidate;
+                    }
+                }
+                // LRU: refresh the timestamp used by eviction. Metadata failures are
+                // irrelevant to playback and must not discard a good clip.
+                try {
+                    long now = System.currentTimeMillis();
+                    wavFile.setLastModified(now);
+                    if (timings != null) jsonFile.setLastModified(now);
+                } catch (Throwable ignored) {
+                }
+                return new PcmAudio(parsed.samples, parsed.sampleRate, null, timings);
+            } catch (Throwable corrupt) {
+                // A partially written entry must be ignored, never allowed to break playback.
+                try {
+                    if (dir != null) {
+                        new File(dir, key + ".wav").delete();
+                        new File(dir, key + ".json").delete();
+                    }
+                } catch (Throwable ignored) {
+                }
+                Log.w(TAG, "Discarding unreadable WAV cache entry", corrupt);
+                return null;
+            }
+        }
+    }
+
+    /** Writes one clip atomically (temp file + rename), then occasionally evicts old files. */
+    private void diskPut(String key, PcmAudio audio) {
+        if (key == null || audio == null || audio.wav == null || audio.wav.length == 0) return;
+        synchronized (diskLock) {
+            File dir = diskCacheDir();
+            if (dir == null) return;
+            try {
+                writeAtomic(new File(dir, key + ".wav"), audio.wav);
+                File jsonFile = new File(dir, key + ".json");
+                String timings = audio.timingsJson;
+                if (timings != null && !timings.isEmpty() && timings.length() <= DISK_JSON_MAX_BYTES) {
+                    writeAtomic(jsonFile, timings.getBytes(StandardCharsets.UTF_8));
+                } else if (jsonFile.exists()) {
+                    jsonFile.delete();
+                }
+                diskWrites++;
+                if (diskWrites % DISK_EVICT_EVERY_WRITES == 0) evictDiskCache(dir);
+            } catch (Throwable ioFailure) {
+                // The disk cache is an optimisation only; synthesis remains authoritative.
+                Log.w(TAG, "WAV cache write failed", ioFailure);
+            }
+        }
+    }
+
+    /** Keeps the persistent cache under 24 MB, deleting least-recently-modified files first. */
+    private void evictDiskCache(File dir) {
+        File[] files = dir.listFiles();
+        if (files == null || files.length == 0) return;
+        long total = 0L;
+        List<File> entries = new ArrayList<File>(files.length);
+        long now = System.currentTimeMillis();
+        for (File file : files) {
+            if (file == null || !file.isFile()) continue;
+            String name = file.getName();
+            if (name.endsWith(".tmp")) {
+                if (now - file.lastModified() > 60000L) file.delete();
+                continue;
+            }
+            if (name.endsWith(".wav") || name.endsWith(".json")) {
+                total += file.length();
+                entries.add(file);
+            }
+        }
+        if (total <= DISK_CACHE_MAX_BYTES) return;
+
+        Collections.sort(entries, new Comparator<File>() {
+            @Override
+            public int compare(File left, File right) {
+                long a = left.lastModified();
+                long b = right.lastModified();
+                if (a < b) return -1;
+                if (a > b) return 1;
+                return left.getName().compareTo(right.getName());
+            }
+        });
+        for (File file : entries) {
+            if (total <= DISK_CACHE_MAX_BYTES) break;
+            long length = file.length();
+            if (file.delete()) total -= length;
+        }
+    }
+
+    private static void writeAtomic(File target, byte[] data) throws IOException {
+        File directory = target.getParentFile();
+        if (directory == null) throw new IOException("Cache file has no parent directory");
+        File temporary = new File(directory, target.getName() + ".tmp");
+        FileOutputStream output = null;
+        try {
+            output = new FileOutputStream(temporary);
+            output.write(data);
+            output.getFD().sync();
+            output.close();
+            output = null;
+            if (!temporary.renameTo(target)) {
+                if (target.exists() && !target.delete()) {
+                    throw new IOException("Cannot replace " + target);
+                }
+                if (!temporary.renameTo(target)) {
+                    throw new IOException("Cannot rename " + temporary);
+                }
+            }
+        } finally {
+            if (output != null) {
+                try {
+                    output.close();
+                } catch (IOException ignored) {
+                }
+            }
+            if (temporary.exists()) temporary.delete();
+        }
+    }
+
+    private static byte[] readFile(File file, int maxBytes) throws IOException {
+        long length = file.length();
+        if (length <= 0L || length > maxBytes) return null;
+        ByteArrayOutputStream output = new ByteArrayOutputStream((int) length);
+        try (InputStream input = new FileInputStream(file)) {
+            byte[] buffer = new byte[16 * 1024];
+            int total = 0;
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                total += read;
+                if (total > maxBytes) return null;
+                output.write(buffer, 0, read);
+            }
+        }
+        return output.toByteArray();
+    }
+
+    private boolean play(PcmAudio audio, int myGeneration, Callback callback, int id)
+            throws InterruptedException {
         if (audio == null || audio.samples.length == 0 || !isCurrent(myGeneration)) return false;
         int rate = audio.sampleRate > 0 ? audio.sampleRate : sampleRate;
         int minBuffer = AudioTrack.getMinBufferSize(
@@ -770,6 +1064,15 @@ public final class JaTtsEngine {
                 if (!isCurrent(myGeneration)) return false;
                 activeTrack = track;
                 track.play();
+            }
+            // Playback has just started; hand the karaoke timeline to the WebView. A broken
+            // callback must never stop the audio that is already playing.
+            if (audio.timingsJson != null && !audio.timingsJson.isEmpty()) {
+                try {
+                    callback.onTimings(id, audio.timingsJson);
+                } catch (Throwable timingFailed) {
+                    AppLogger.w("TTS", "timings callback failed id=" + id, timingFailed);
+                }
             }
 
             long limit = SystemClock.elapsedRealtime() + (long) pcm.length * 1000L / rate + 5000L;
@@ -951,10 +1254,20 @@ public final class JaTtsEngine {
     private static final class PcmAudio {
         final short[] samples;
         final int sampleRate;
+        /** Karaoke timeline for this chunk, or null when extraction was not possible. */
+        final String timingsJson;
+        /** Kept only until the clip has been written to the persistent cache. */
+        byte[] wav;
 
         PcmAudio(short[] samples, int sampleRate) {
+            this(samples, sampleRate, null, null);
+        }
+
+        PcmAudio(short[] samples, int sampleRate, byte[] wav, String timingsJson) {
             this.samples = samples;
             this.sampleRate = sampleRate;
+            this.wav = wav;
+            this.timingsJson = timingsJson;
         }
     }
 }

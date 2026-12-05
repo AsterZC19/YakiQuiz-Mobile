@@ -1,15 +1,17 @@
-/* YakiQuiz Android — Crisp, Zero-Fluff Element-Spotlight Guide with Directional Arrow */
+/* YakiQuiz Android — Hypergryph Spotlight Visual Guide (crisp frame, brackets, beacon, arrow) */
 (function (global) {
   'use strict';
 
   var YQ = global.YQ;
   if (!YQ) return;
 
-  var SEEN_KEY = 'yq_guides_seen_v3';
+  var SEEN_KEY = 'yq_guides_seen_v4';
   var seen = {};
   try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '{}') || {}; } catch (e) { seen = {}; }
   function saveSeen() { try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch (e) {} }
 
+  // `target` may list a primary [data-guide] hook followed by graceful
+  // fallbacks. findTarget() tries each selector in order.
   var GUIDES = [
     {
       id: 'home', code: '01', name: '今日首页',
@@ -30,15 +32,41 @@
     {
       id: 'learn', code: '03', name: '五十音',
       steps: [
-        { target: '.kana-grid', title: '点假名发声', body: '点击听单音直读，查看例词并标记已掌握。' },
-        { target: '.row-actions', title: '测验与手写', body: '左侧听音辨字，右侧打开田字格描红手写板。' }
+        {
+          target: '[data-guide="kana-hero"], .kana-hero, .kana-card',
+          title: '掌握度热力总览 & 推荐入口',
+          body: '顶部四段热度条汇总平假名 / 片假名的掌握进度，并推荐今天最值得练的一组。'
+        },
+        {
+          target: '[data-guide="kana-modes"], .drill-modes, .row-actions',
+          title: '趣味新玩法',
+          body: '60秒冲刺 / 近音听辨 / 薄弱专练：三种短时高效模式，随时开一局。'
+        },
+        {
+          target: '[data-guide="kana-grid"], .kana-grid',
+          title: '五十音热力总表',
+          body: '点击看字源口诀与易混对比：每一格同时显示平假名、片假名与罗马音。'
+        }
       ]
     },
     {
       id: 'words', code: '04', name: '词库词典',
       steps: [
-        { target: '.seg', title: '词典 / 已学单词', body: '左侧按五十音查全词库，右侧集中查看所有已学、已复习与收藏单词。' },
-        { target: '.dict-kana-grid', title: '按假名行快速索引', body: '点 あ〜わ 任意一行快速定位该行单词，支持按 N5–N1 与关键词检索。' }
+        {
+          target: '[data-guide="word-modes"], .drill-modes, .row-actions',
+          title: '词库主动玩法',
+          body: '字块拼词 & 卡片快刷：把单词拆成可拖拽的假名字块，或用三档评分快速过词。'
+        },
+        {
+          target: '[data-guide="word-tabs"], .seg',
+          title: '五十音十行分类 & 已学单词专区',
+          body: 'あ〜わ十行快速索引，右侧专区集中回看所有学过的词。'
+        },
+        {
+          target: '[data-guide="word-list"], .word-list',
+          title: '单词发音与逐拍高亮',
+          body: '点朗读后每个假名逐拍亮起，跟着高亮跟读，节奏和长音一眼看清。'
+        }
       ]
     },
     {
@@ -85,6 +113,7 @@
   function guideIdForRoute(routeName) {
     if (!routeName || routeName === '/home') return 'home';
     if (routeName === '/daily') return 'daily';
+    if (routeName === '/learn/kana') return 'learn';
     if (routeName === '/learn') return 'learn';
     if (routeName === '/learn/words') return 'words';
     if (routeName === '/learn/lessons') return 'lessons';
@@ -98,112 +127,208 @@
   var activeGuide = null;
   var activeStep = 0;
   var autoTimer = null;
-  var posTimer = null;
+  var posRaf = 0;
+  var settleToken = 0;
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  var raf = global.requestAnimationFrame
+    ? function (fn) { return global.requestAnimationFrame(fn); }
+    : function (fn) { return setTimeout(function () { fn(Date.now()); }, 16); };
+  var caf = global.cancelAnimationFrame
+    ? function (id) { global.cancelAnimationFrame(id); }
+    : function (id) { clearTimeout(id); };
 
   function ensureLayer() {
     var layer = document.getElementById('spot-layer');
     if (layer) return layer;
     layer = document.createElement('div');
     layer.id = 'spot-layer';
-    layer.className = 'spot-layer';
+    layer.className = 'spot-layer guide-layer';
     layer.setAttribute('role', 'dialog');
     layer.setAttribute('aria-modal', 'true');
+    layer.setAttribute('aria-label', '功能引导');
     layer.innerHTML =
-      '<div id="spot-scrim" class="spot-scrim"></div>' +
-      '<div id="spot-ring" class="spot-ring"></div>' +
+      '<div id="guide-dim" class="spot-scrim guide-dim"></div>' +
+      '<div id="spot-frame" class="spot-ring guide-spot-frame" aria-hidden="true">' +
+        '<i class="guide-corner guide-corner-tl"></i>' +
+        '<i class="guide-corner guide-corner-tr"></i>' +
+        '<i class="guide-corner guide-corner-bl"></i>' +
+        '<i class="guide-corner guide-corner-br"></i>' +
+        '<span class="guide-beacon"></span>' +
+        '<span class="guide-scan"></span>' +
+      '</div>' +
       '<button type="button" id="spot-hole" class="spot-click-hole" aria-label="下一步"></button>' +
-      '<div id="spot-card" class="spot-card"></div>';
+      '<div id="spot-card" class="spot-card guide-card" aria-live="polite"></div>';
     document.body.appendChild(layer);
 
-    var scrim = document.getElementById('spot-scrim');
-    if (scrim) scrim.addEventListener('click', function () { close(true); });
+    var dim = document.getElementById('guide-dim');
+    if (dim) dim.addEventListener('click', function () { close(true); });
     var hole = document.getElementById('spot-hole');
     if (hole) hole.addEventListener('click', function () { nextStep(); });
 
-    window.addEventListener('resize', reposition);
-    window.addEventListener('scroll', reposition, true);
+    layer.addEventListener('click', function (event) {
+      if (event.target === layer) close(true);
+    });
+
+    window.addEventListener('resize', scheduleReposition);
+    window.addEventListener('orientationchange', scheduleReposition);
+    window.addEventListener('scroll', scheduleReposition, true);
+    if (global.visualViewport) {
+      global.visualViewport.addEventListener('resize', scheduleReposition);
+      global.visualViewport.addEventListener('scroll', scheduleReposition);
+    }
     return layer;
   }
 
-  function findTarget(sel) {
-    if (!sel) return null;
-    try {
-      var list = document.querySelectorAll(sel);
-      for (var i = 0; i < list.length; i++) {
-        var r = list[i].getBoundingClientRect();
-        if (r.width > 4 && r.height > 4) return list[i];
-      }
-    } catch (e) {}
+  function isVisible(el) {
+    if (!el || el.nodeType !== 1) return false;
+    var r = el.getBoundingClientRect();
+    return r.width > 6 && r.height > 6;
+  }
+
+  function findTarget(selector) {
+    if (!selector) return null;
+    // Try the primary [data-guide] hook first, then each fallback.
+    var parts = String(selector).split(',');
+    for (var p = 0; p < parts.length; p++) {
+      var part = parts[p].replace(/^\s+|\s+$/g, '');
+      if (!part) continue;
+      try {
+        var list = document.querySelectorAll(part);
+        for (var i = 0; i < list.length; i++) {
+          if (isVisible(list[i])) return list[i];
+        }
+      } catch (e) { /* invalid selector: try the next fallback */ }
+    }
     return null;
+  }
+
+  function scheduleReposition() {
+    if (!activeGuide || posRaf) return;
+    posRaf = raf(function () {
+      posRaf = 0;
+      reposition();
+    });
+  }
+
+  // Follow layout / smooth-scroll movement for a short window after each step
+  // so the frame never parks on the target's old coordinates.
+  function settle(ms) {
+    var token = ++settleToken;
+    var end = Date.now() + (ms || 900);
+    var last = 0;
+    function tick() {
+      if (token !== settleToken || !activeGuide) return;
+      var now = Date.now();
+      // 30fps is plenty for following a smooth scroll and avoids layout
+      // thrash on low-end Android WebViews.
+      if (now - last >= 32) {
+        last = now;
+        reposition();
+      }
+      if (now < end) raf(tick);
+    }
+    raf(tick);
+  }
+
+  function scrollTargetIntoView(el) {
+    if (!el || typeof el.scrollIntoView !== 'function') return;
+    var vh = window.innerHeight || 800;
+    var r = el.getBoundingClientRect();
+    if (r.top < 62 || r.bottom > vh - 84) {
+      try {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } catch (e) {
+        try { el.scrollIntoView(); } catch (e2) {}
+      }
+      settle(1000);
+    }
+  }
+
+  function centerCard(card, vw) {
+    card.classList.add('centered', 'guide-centered');
+    card.style.left = '';
+    card.style.top = '';
+    card.style.width = Math.min(vw - 32, 336) + 'px';
   }
 
   function reposition() {
     if (!activeGuide) return;
     var step = activeGuide.steps[activeStep];
     if (!step) return;
-    var scrim = document.getElementById('spot-scrim');
-    var ring = document.getElementById('spot-ring');
+    var dim = document.getElementById('guide-dim');
+    var frame = document.getElementById('spot-frame');
     var hole = document.getElementById('spot-hole');
     var card = document.getElementById('spot-card');
     var arrow = document.getElementById('spot-arrow');
-    if (!ring || !hole || !card || !scrim) return;
+    if (!frame || !hole || !card || !dim) return;
 
+    var vw = document.documentElement.clientWidth || window.innerWidth || 412;
+    var vh = window.innerHeight || document.documentElement.clientHeight || 800;
     var el = findTarget(step.target);
-    var vw = window.innerWidth || 412;
-    var vh = window.innerHeight || 800;
 
     if (!el) {
-      scrim.style.display = 'block';
-      ring.style.display = 'none';
+      dim.style.display = 'block';
+      frame.style.display = 'none';
       hole.style.display = 'none';
       if (arrow) arrow.style.display = 'none';
-      card.classList.add('centered');
-      card.style.left = '';
-      card.style.top = '';
+      centerCard(card, vw);
       return;
     }
 
     var r = el.getBoundingClientRect();
-    var pad = 4;
-    var top = Math.max(4, r.top - pad);
-    var left = Math.max(4, r.left - pad);
-    var width = Math.min(vw - 8, r.width + pad * 2);
-    var height = Math.min(vh - 8, r.height + pad * 2);
+    var pad = 6;
+    var left = Math.max(6, r.left - pad);
+    var right = Math.min(vw - 6, r.right + pad);
+    var top = Math.max(6, r.top - pad);
+    var bottom = Math.min(vh - 6, r.bottom + pad);
+    var width = right - left;
+    var height = bottom - top;
 
-    scrim.style.display = 'none';
-    ring.style.display = 'block';
-    ring.style.top = top + 'px';
-    ring.style.left = left + 'px';
-    ring.style.width = width + 'px';
-    ring.style.height = height + 'px';
+    // While a long smooth scroll is in flight the target can be fully
+    // off-screen; show a clean dim + centred card until it arrives.
+    if (width < 16 || height < 16) {
+      dim.style.display = 'block';
+      frame.style.display = 'none';
+      hole.style.display = 'none';
+      if (arrow) arrow.style.display = 'none';
+      centerCard(card, vw);
+      return;
+    }
 
+    dim.style.display = 'none';
+    frame.style.display = 'block';
     hole.style.display = 'block';
+    frame.style.top = top + 'px';
+    frame.style.left = left + 'px';
+    frame.style.width = width + 'px';
+    frame.style.height = height + 'px';
     hole.style.top = top + 'px';
     hole.style.left = left + 'px';
     hole.style.width = width + 'px';
     hole.style.height = height + 'px';
 
-    card.classList.remove('centered');
-    var cardW = Math.min(vw - 28, 320);
+    card.classList.remove('centered', 'guide-centered');
+    var cardW = Math.min(vw - 24, 336);
     card.style.width = cardW + 'px';
     var targetCenterX = left + width / 2;
-    var cardLeft = Math.max(14, Math.min(vw - cardW - 14, targetCenterX - cardW / 2));
+    var cardLeft = Math.max(12, Math.min(vw - cardW - 12, targetCenterX - cardW / 2));
     card.style.left = cardLeft + 'px';
 
-    var cardH = card.offsetHeight || 140;
-    var spaceBelow = vh - (top + height) - 16;
-    var spaceAbove = top - 16;
-    var placeBelow = spaceBelow >= cardH + 10 || spaceBelow >= spaceAbove;
-    var cardTop = placeBelow
-      ? Math.min(vh - cardH - 12, top + height + 12)
-      : Math.max(12, top - cardH - 12);
+    var cardH = Math.min(card.offsetHeight || 150, vh - 24);
+    var spaceBelow = vh - bottom - 14;
+    var spaceAbove = top - 14;
+    var placeBelow = spaceBelow >= cardH + 8 || spaceBelow >= spaceAbove;
+    var cardTop = placeBelow ? bottom + 10 : top - cardH - 10;
+    cardTop = Math.max(10, Math.min(vh - cardH - 10, cardTop));
     card.style.top = cardTop + 'px';
 
     if (arrow) {
-      var arrowX = Math.max(14, Math.min(cardW - 22, targetCenterX - cardLeft - 6));
+      var arrowX = Math.round(Math.max(16, Math.min(cardW - 16, targetCenterX - cardLeft)));
       arrow.style.display = 'block';
-      arrow.style.left = arrowX + 'px';
-      arrow.className = 'spot-arrow ' + (placeBelow ? 'up' : 'down');
+      arrow.style.left = (arrowX - 7) + 'px';
+      arrow.className = 'guide-arrow ' + (placeBelow ? 'up' : 'down');
     }
   }
 
@@ -218,32 +343,38 @@
     var isFirst = activeStep === 0;
     var isLast = activeStep >= steps.length - 1;
 
-    var el = findTarget(step.target);
-    if (el && typeof el.scrollIntoView === 'function') {
-      var r = el.getBoundingClientRect();
-      var vh = window.innerHeight || 800;
-      if (r.top < 58 || r.bottom > vh - 36) {
-        try { el.scrollIntoView({ behavior: 'auto', block: 'center' }); } catch (e) {}
-      }
+    var progress = '';
+    for (var i = 0; i < steps.length; i++) {
+      progress += '<i class="' + (i === activeStep ? 'on' : '') + '"></i>';
     }
 
     card.innerHTML =
-      '<div id="spot-arrow" class="spot-arrow up"></div>' +
-      '<div class="gb-head">' +
-        '<span class="spot-step-num">' + (activeStep + 1) + ' / ' + steps.length + '</span>' +
-        '<button type="button" class="gb-skip" data-act="guideSkip">跳过</button>' +
+      '<span id="spot-arrow" class="guide-arrow up" aria-hidden="true"></span>' +
+      '<div class="guide-card-head">' +
+        '<span class="guide-step-pill"><b>STEP ' + pad2(activeStep + 1) + '</b><em>/ ' + pad2(steps.length) + '</em></span>' +
+        '<button type="button" class="guide-skip" data-act="guideSkip">跳过</button>' +
       '</div>' +
-      '<div class="spot-title">' + YQ.esc(step.title) + '</div>' +
-      '<div class="spot-desc">' + YQ.esc(step.body) + '</div>' +
-      '<div class="spot-foot">' +
-        (isFirst ? '<span></span>' : '<button type="button" class="btn ghost xs" data-act="guidePrev">上一步</button>') +
-        '<button type="button" class="btn primary xs" data-act="guideNext">' + (isLast ? '知道了' : '下一步 →') + '</button>' +
+      '<div class="guide-progress" aria-hidden="true">' + progress + '</div>' +
+      '<div class="spot-title guide-title">' + YQ.esc(step.title) + '</div>' +
+      '<div class="spot-desc guide-desc">' + YQ.esc(step.body) + '</div>' +
+      '<div class="guide-card-foot">' +
+        '<button type="button" class="btn ghost xs guide-prev" data-act="guidePrev"' + (isFirst ? ' disabled' : '') + '>上一步</button>' +
+        '<button type="button" class="btn primary xs guide-next" data-act="guideNext">' +
+          (isLast ? '开始体验' : '下一步') + ' <b aria-hidden="true">→</b>' +
+        '</button>' +
       '</div>';
 
     layer.classList.add('open');
+    card.classList.remove('step-in');
+    // Restart the brief fade for each step without moving the measured box.
+    void card.offsetWidth;
+    card.classList.add('step-in');
+
+    var target = findTarget(step.target);
+    scrollTargetIntoView(target);
     reposition();
-    if (posTimer) clearTimeout(posTimer);
-    posTimer = setTimeout(reposition, 100);
+    raf(reposition);
+    settle(target ? 1000 : 220);
   }
 
   function nextStep() {
@@ -254,6 +385,14 @@
       renderStep();
     } else {
       close(true);
+    }
+  }
+
+  function prevStep() {
+    if (activeGuide && activeStep > 0) {
+      activeStep--;
+      YQ.haptic(6);
+      renderStep();
     }
   }
 
@@ -274,7 +413,11 @@
       if (YQ.updateChrome) YQ.updateChrome();
     }
     activeGuide = null;
-    if (posTimer) { clearTimeout(posTimer); posTimer = null; }
+    settleToken++;
+    if (posRaf) {
+      caf(posRaf);
+      posRaf = 0;
+    }
     var layer = document.getElementById('spot-layer');
     if (layer) layer.classList.remove('open');
   }
@@ -291,7 +434,7 @@
       var cur = YQ.current ? YQ.current().name : '';
       if (guideIdForRoute(cur) !== id) return;
       open(id);
-    }, 280);
+    }, 320);
   }
 
   function isOpen() {
@@ -350,14 +493,20 @@
     }
   });
   YQ.action('guideNext', nextStep);
-  YQ.action('guidePrev', function () {
-    if (activeGuide && activeStep > 0) { activeStep--; renderStep(); }
-  });
+  YQ.action('guidePrev', prevStep);
   YQ.action('guideSkip', function () { close(true); });
   YQ.action('resetGuides', function () {
+    close(false);
     resetAll();
     YQ.toast('已重置全部引导');
     YQ.render();
+  });
+
+  document.addEventListener('keydown', function (event) {
+    if (!activeGuide) return;
+    if (event.key === 'Escape') { event.preventDefault(); close(true); }
+    else if (event.key === 'ArrowRight') { event.preventDefault(); nextStep(); }
+    else if (event.key === 'ArrowLeft') { event.preventDefault(); prevStep(); }
   });
 
   if (typeof YQ.reset === 'function') {

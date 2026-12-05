@@ -253,13 +253,150 @@
 
   function kanaKey(type, k) { return type + ':' + k; }
 
+  // ---------- 五十音：平片同显 / 训练模式 / 卡拉OK 接线 ----------
+  function toKatakanaStr(str) {
+    var s = String(str || ''), out = '';
+    for (var i = 0; i < s.length; i++) {
+      var code = s.charCodeAt(i);
+      if (code >= 0x3041 && code <= 0x3096) out += String.fromCharCode(code + 0x60);
+      else out += s.charAt(i);
+    }
+    return out;
+  }
+
+  // 新版本默认「平片同显」；老用户若显式选过片假名则保留其选择。
+  function currentKanaType() {
+    var stored = state.settings.kanaType || 'hira';
+    if (state.settings.kanaTypeTouched) {
+      return stored === 'kata' ? 'kata' : (stored === 'both' ? 'both' : 'hira');
+    }
+    return stored === 'kata' ? 'kata' : 'both';
+  }
+
+  var KANA_PAIRS_CACHE = null;
+  var KANA_PAIR_BY_HIRA = {};
+  var KANA_PAIR_BY_KATA = {};
+  // 平假名/片假名按数据表顺序一一配对（两表的清音〜拗音结构完全对齐）。
+  function allKanaPairs() {
+    if (KANA_PAIRS_CACHE) return KANA_PAIRS_CACHE;
+    var hiraList = D.kanaList('hira');
+    var kataList = D.kanaList('kata');
+    var out = [];
+    for (var i = 0; i < hiraList.length; i++) {
+      var h = hiraList[i] || {};
+      if (!h.k) continue;
+      var kt = kataList[i] || {};
+      var pair = {
+        hira: h.k,
+        kata: kt.k || toKatakanaStr(h.k),
+        romaji: h.r || '',
+        r: h.r || '',
+        k: h.k,
+        group: h.group || '',
+        groupName: h.groupName || ''
+      };
+      out.push(pair);
+      KANA_PAIR_BY_HIRA[pair.hira] = pair;
+      KANA_PAIR_BY_KATA[pair.kata] = pair;
+    }
+    KANA_PAIRS_CACHE = out;
+    return out;
+  }
+
+  function kanaPairFor(ch, type) {
+    allKanaPairs();
+    if (type === 'kata' && KANA_PAIR_BY_KATA[ch]) return KANA_PAIR_BY_KATA[ch];
+    if (KANA_PAIR_BY_HIRA[ch]) return KANA_PAIR_BY_HIRA[ch];
+    if (KANA_PAIR_BY_KATA[ch]) return KANA_PAIR_BY_KATA[ch];
+    return {
+      hira: type === 'kata' ? toHiraganaStr(ch) : ch,
+      kata: type === 'kata' ? ch : toKatakanaStr(ch),
+      romaji: '', r: '', k: ch
+    };
+  }
+
+  function kanaLevel(ch) {
+    var kd = global.YQ.KanaDrills;
+    if (kd && typeof kd.masteryLevel === 'function') {
+      try {
+        var lv = Number(kd.masteryLevel(ch));
+        if (isFinite(lv)) return Math.max(0, Math.min(3, Math.round(lv)));
+      } catch (e) {}
+    }
+    return 0;
+  }
+
+  function kanaWeak(ch) {
+    var kd = global.YQ.KanaDrills;
+    if (kd && typeof kd.isWeak === 'function') {
+      try { return !!kd.isWeak(ch); } catch (e) {}
+    }
+    return false;
+  }
+
+  function kanaWeakCount() {
+    var list = allKanaPairs(), n = 0;
+    for (var i = 0; i < list.length; i++) {
+      if (kanaWeak(list[i].hira) || kanaWeak(list[i].kata)) n++;
+    }
+    return n;
+  }
+
+  function openKanaMode(mode, opts) {
+    mode = String(mode || '');
+    var kd = global.YQ.KanaDrills;
+    if (!kd) { YQ.toast('五十音训练模块正在加载，请稍后再试'); return; }
+    var fn = mode === 'sync' ? kd.openSyncDrill
+      : (mode === 'sprint' ? kd.openSprint
+      : (mode === 'pairs' ? kd.openMinimalPairs
+      : (mode === 'weak' ? kd.openWeakDrill : null)));
+    if (typeof fn !== 'function') { YQ.toast('该训练模式暂未就绪'); return; }
+    try { fn.call(kd, opts || {}); } catch (e) { if (global.console) console.error(e); }
+  }
+
+  function currentWordLevel() {
+    return state.settings.wordScope === 'learned' ? 'LEARNED' : (state.settings.wordLevel || 'ALL');
+  }
+
+  function openWordMode(mode, level) {
+    mode = String(mode || '');
+    var wd = global.YQ.WordDrills;
+    if (!wd) { YQ.toast('单词训练模块正在加载，请稍后再试'); return; }
+    var fn = mode === 'tiles' ? wd.openTiles : (mode === 'quick' ? wd.openQuickCards : null);
+    if (typeof fn !== 'function') { YQ.toast('该训练模式暂未就绪'); return; }
+    try { fn.call(wd, { level: level || 'ALL' }); } catch (e) { if (global.console) console.error(e); }
+  }
+
+  function karaokeHtmlFor(text) {
+    var raw = String(text || '');
+    if (global.YQ && typeof global.YQ.karaokeHtml === 'function') {
+      try { return global.YQ.karaokeHtml(raw); } catch (e) {}
+    }
+    return esc(raw);
+  }
+
+  function closestAttr(node, attr) {
+    while (node && node !== document.body) {
+      if (node.getAttribute && node.getAttribute(attr) !== null) return node;
+      node = node.parentNode;
+    }
+    return null;
+  }
+
   function learnKana() {
-    var type = state.settings.kanaType || 'hira';
+    var type = currentKanaType();
     var group = state.settings.kanaGroup || 'seion';
-    var groups = D.kanaGroups(type);
+    var dataType = type === 'kata' ? 'kata' : 'hira';
+    var groups = D.kanaGroups(dataType);
     var cur = groups.filter(function (g) { return g.id === group; })[0] || groups[0];
-    var data = global.YQ_KANA[type];
+    var data = global.YQ_KANA[dataType];
     var mastered = state.kana.mastered;
+    var allKana = allKanaPairs();
+
+    var hero = (global.YQ.KanaDrills && typeof global.YQ.KanaDrills.renderHeroSummary === 'function')
+      ? global.YQ.KanaDrills.renderHeroSummary(allKana) : '';
+    var modeBar = (global.YQ.KanaDrills && typeof global.YQ.KanaDrills.renderModeBar === 'function')
+      ? global.YQ.KanaDrills.renderModeBar() : '';
 
     var groupTabs = '<div class="tabs-scroll">' + groups.map(function (g) {
       return '<button class="tab-chip' + (g.id === cur.id ? ' on' : '') + '" data-act="setKanaGroup" data-v="' + g.id + '">' + g.name + '</button>';
@@ -272,35 +409,77 @@
     var rows = cur.rows.map(function (row) {
       var cells = row.cells.map(function (cell) {
         if (!cell) return '<span class="kana-cell empty"></span>';
+        if (type === 'both') {
+          var pair = KANA_PAIR_BY_HIRA[cell[0]] || kanaPairFor(cell[0], 'hira');
+          var hira = pair.hira, kata = pair.kata, romaji = cell[1] || pair.romaji;
+          var hLevel = kanaLevel(hira), kLevel = kanaLevel(kata);
+          var heat = Math.min(hLevel, kLevel);
+          var bothOn = !!mastered[kanaKey('hira', hira)] && !!mastered[kanaKey('kata', kata)];
+          var weak = kanaWeak(hira) || kanaWeak(kata);
+          var lag = kLevel < hLevel;
+          return '<button class="kana-cell kana-cell-dual kana-heat-' + heat + (bothOn ? ' mastered' : '') +
+            '" data-act="kanaDetail" data-k="' + esc(hira) + '" data-kata="' + esc(kata) +
+            '" data-r="' + esc(romaji) + '" data-type="both">' +
+            '<span class="k">' + esc(hira) + '</span>' +
+            '<span class="kata">' + esc(kata) + '</span>' +
+            '<span class="r">' + esc(romaji) + '</span>' +
+            (weak ? '<span class="kana-dot-weak" title="易错假名"></span>'
+              : (lag ? '<span class="kana-lag-dot" title="片假名落后于平假名"></span>' : '')) +
+            '</button>';
+        }
         var key = kanaKey(type, cell[0]);
         var on = !!mastered[key];
-        return '<button class="kana-cell' + (on ? ' mastered' : '') + '" data-act="kanaDetail" data-k="' + esc(cell[0]) + '" data-r="' + esc(cell[1]) + '">' +
-          '<span class="k">' + esc(cell[0]) + '</span><span class="r">' + esc(cell[1]) + '</span></button>';
+        var level = kanaLevel(cell[0]);
+        return '<button class="kana-cell kana-heat-' + level + (on ? ' mastered' : '') +
+          '" data-act="kanaDetail" data-k="' + esc(cell[0]) + '" data-r="' + esc(cell[1]) +
+          '" data-type="' + type + '">' +
+          '<span class="k">' + esc(cell[0]) + '</span><span class="r">' + esc(cell[1]) + '</span>' +
+          (kanaWeak(cell[0]) ? '<span class="kana-dot-weak" title="易错假名"></span>' : '') +
+          '</button>';
       }).join('');
       return '<div class="kana-row"><span class="kana-label">' + esc(row.label) + '</span>' + cells + '</div>';
     }).join('');
 
-    var done = 0, all = 0;
-    D.kanaList(type).forEach(function (k) { all++; if (mastered[kanaKey(type, k.k)]) done++; });
+    var footText;
+    if (type === 'both') {
+      var allHira = 0, doneHira = 0, doneKata = 0;
+      allKana.forEach(function (p) {
+        allHira++;
+        if (mastered[kanaKey('hira', p.hira)]) doneHira++;
+        if (mastered[kanaKey('kata', p.kata)]) doneKata++;
+      });
+      footText = '平假名 ' + doneHira + ' / ' + allHira + ' · 片假名 ' + doneKata + ' / ' + allHira;
+    } else {
+      var done = 0, all = 0;
+      D.kanaList(type).forEach(function (k) { all++; if (mastered[kanaKey(type, k.k)]) done++; });
+      footText = '已掌握 ' + done + ' / ' + all;
+    }
+
+    var hint = type === 'both'
+      ? '平假名 + 片假名同屏对照，点格子看双字源、口诀、发音要领与易混对比。'
+      : ((data && data.hint) || '');
 
     return '<div class="pad">' +
       learnTabs('/learn') +
+      '<div data-guide="kana-hero">' + hero + '</div>' +
       '<div class="card kana-card">' +
         '<div class="seg small">' +
+          '<button class="seg-btn' + (type === 'both' ? ' on' : '') + '" data-act="setKanaType" data-v="both">平片同显</button>' +
           '<button class="seg-btn' + (type === 'hira' ? ' on' : '') + '" data-act="setKanaType" data-v="hira">平假名</button>' +
           '<button class="seg-btn' + (type === 'kata' ? ' on' : '') + '" data-act="setKanaType" data-v="kata">片假名</button>' +
         '</div>' +
-        '<div class="muted tiny kana-hint">' + esc(data.hint) + '</div>' +
+        '<div class="muted tiny kana-hint">' + esc(hint) + '</div>' +
+        '<div data-guide="kana-modes">' + modeBar + '</div>' +
         groupTabs +
-        '<div class="kana-grid cols-' + cur.cols.length + '">' + head + rows + '</div>' +
-        '<div class="kana-foot"><span class="muted tiny">已掌握 ' + done + ' / ' + all + '</span>' +
+        '<div class="kana-grid cols-' + cur.cols.length + '" data-guide="kana-grid">' + head + rows + '</div>' +
+        '<div class="kana-foot"><span class="muted tiny">' + esc(footText) + '</span>' +
           '<button class="btn ghost xs" data-act="kanaReset">清空标记</button></div>' +
       '</div>' +
       '<div class="row-actions">' +
         '<button class="btn primary" data-act="kanaPractice">假名练习</button>' +
         '<button class="btn ghost" data-act="writePickMode">手写练习</button>' +
       '</div>' +
-      '<div class="foot-note">点击任意假名可以听发音、看例词、练书写</div>' +
+      '<div class="foot-note">点击任意假名可以听发音、看字源口诀、练书写</div>' +
       '</div>';
   }
 
@@ -448,7 +627,7 @@
         srsEnroll(v.w, v.r, meaning, v.lv, ex) +
         '<button class="star-btn' + (saved ? ' on' : '') + '" data-act="toggleWord" data-w="' + esc(v.w) + '" data-r="' + esc(v.r) + '">' + (saved ? '★' : '☆') + '</button>' +
       '</div>' +
-      (ex ? '<div class="word-ex"><span>例：' + esc(ex) + '</span>' +
+      (ex ? '<div class="word-ex" data-kara="1"><span>例：<span class="kara-box" data-kara="1">' + karaokeHtmlFor(ex) + '</span></span>' +
         YQ.speechButton('mini-speak', '朗读例句', ex, { isJa: true }) + '</div>' : '') +
       '</div>';
   }
@@ -460,6 +639,9 @@
     var q = (state.settings.wordQuery || '').trim();
     var qLower = q.toLowerCase();
     var qHira = toHiraganaStr(qLower);
+    var activeLevel = wordScope === 'learned' ? 'LEARNED' : level;
+    var wordModeBar = (global.YQ.WordDrills && typeof global.YQ.WordDrills.renderModeBar === 'function')
+      ? global.YQ.WordDrills.renderModeBar({ level: activeLevel }) : '';
 
     var learnedAll = buildLearnedWordsList();
     var basePool = wordScope === 'learned'
@@ -503,7 +685,7 @@
       rowsHtml += renderWordItem(item, wordScope === 'learned');
     }
 
-    var scopeSeg = '<div class="seg small">' +
+    var scopeSeg = '<div class="seg small" data-guide="word-tabs">' +
       '<button type="button" class="seg-btn' + (wordScope === 'dict' ? ' on' : '') + '" data-act="setWordScope" data-v="dict">五十音词典</button>' +
       '<button type="button" class="seg-btn' + (wordScope === 'learned' ? ' on' : '') + '" data-act="setWordScope" data-v="learned">已学单词 (' + fmt(learnedAll.length) + ')</button>' +
     '</div>';
@@ -526,6 +708,7 @@
 
     return '<div class="pad">' +
       scopeSeg +
+      '<div data-guide="word-modes" data-level="' + esc(activeLevel) + '">' + wordModeBar + '</div>' +
       '<div class="card dict-panel">' +
         '<div class="tabs-scroll" style="margin-bottom:8px">' +
           '<button type="button" class="tab-chip' + (level === 'ALL' ? ' on' : '') + '" data-act="setWordLevel" data-v="ALL">全部</button>' +
@@ -541,7 +724,7 @@
         '<button class="btn primary" data-act="startFlash">' + (wordScope === 'learned' ? '复习已学闪卡' : '记忆模式') + '</button>' +
         '<button class="btn ghost" data-act="startVocabQuiz">' + (wordScope === 'learned' ? '抽测已学单词' : '单词测试') + '</button>' +
       '</div>' +
-      '<div class="word-list">' + (rowsHtml || emptyBlock) + '</div>' +
+      '<div class="word-list" data-guide="word-list">' + (rowsHtml || emptyBlock) + '</div>' +
       (visible.length < total ? '<button class="btn ghost wide" data-act="vocabMore">加载更多（已显 ' + visible.length + ' / ' + total + '）</button>' : '') +
       '</div>';
   }
@@ -750,7 +933,7 @@
       '<section class="card list-card">' +
         '<button class="list-row" data-act="goto" data-to="/guides"><span>新手教程中心</span><em>重看引导</em><i>›</i></button>' +
         '<button class="list-row" data-act="goto" data-to="/settings"><span>设置</span><em>' + state.settings.level + '</em><i>›</i></button>' +
-        '<button class="list-row" data-act="goto" data-to="/about"><span>关于与数据来源</span><em>2.9.01</em><i>›</i></button>' +
+        '<button class="list-row" data-act="goto" data-to="/about"><span>关于与数据来源</span><em>2.8.03</em><i>›</i></button>' +
       '</section>' +
       '<div class="stat-mini">掌握假名 ' + mastered + ' 个 · 会写 ' + Object.keys(state.kana.written || {}).length + ' 个 · 认识单词 ' + known + ' 个</div>' +
       '<div class="foot-note">数据仅保存在本机，不会上传</div>' +
@@ -861,6 +1044,17 @@
         '<div class="muted tiny">日语由手机上的神经语音模型实时合成，断网也可朗读。点击题目与解析里的 ' + YQ.speakerIcon() + ' 可读出其中的日语。</div>' +
       '</section>' +
       '<section class="card">' +
+        '<div class="card-title">诊断与崩溃日志' + (YQ.bridge && YQ.bridge.hasCrashLog && YQ.bridge.hasCrashLog() ? ' <span class="wd-tag bad">检测到上次异常</span>' : '') + '</div>' +
+        '<div class="muted tiny">如果出现播音闪退或异常，点下方复制或导出日志发给开发者即可定位原因。</div>' +
+        '<div class="diag-actions">' +
+          '<button type="button" class="btn primary sm" data-act="diagView">查看日志</button>' +
+          '<button type="button" class="btn ghost sm" data-act="diagCopy">复制日志</button>' +
+          '<button type="button" class="btn ghost sm" data-act="diagShare">导出 / 分享</button>' +
+          '<button type="button" class="btn ghost sm" data-act="diagClear">清空</button>' +
+        '</div>' +
+        '<pre id="diag-log-box" class="diag-log-box" style="display:none"></pre>' +
+      '</section>' +
+      '<section class="card">' +
         '<div class="card-title">数据</div>' +
         '<button class="btn danger wide" data-act="resetAll">清除全部学习数据</button>' +
         '<div class="muted tiny mt8">会清空进度、错题本、单词本和练习记录。</div>' +
@@ -876,10 +1070,10 @@
     var lessonTotal = statNum('lessons', 30);
     return '<div class="pad">' +
       '<button class="back-btn" data-act="back" data-fallback="/me">← 返回' + esc(YQ.prevLabel('我的')) + '</button>' +
-      pageHead('关于', 'YAKIQUIZ iOS // v2.9.01') +
+      pageHead('关于', 'YAKIQUIZ iOS // v2.9.02') +
       '<section class="card">' +
         '<div class="card-title">这是什么</div>' +
-        '<p class="about-p">这是把 Windows 版「YakiQuiz 做题机」移植到 iOS 的应用。v2.0 将它扩展为完整的 N5→N1 学习体系：五十音、' +
+        '<p class="about-p">这是把 Windows 版「YakiQuiz 做题机」移植到安卓的应用。v2.0 将它扩展为完整的 N5→N1 学习体系：五十音、' +
           fmt(vocabTotal) + ' 个单词、' + fmt(kanjiTotal) + ' 个常用汉字、' + fmt(lessonTotal) +
           ' 节系统课，以及 FSRS-lite 每日遗忘曲线复习与「自写词朗读实验室」。</p>' +
         '<p class="about-p">题库包含 <b>' + fmt(questionTotal) + '</b> 道语法题（<b>' + fmt(grammarTotal) +
@@ -1054,7 +1248,9 @@
   });
 
   YQ.action('setKanaType', function (el) {
-    state.settings.kanaType = el.getAttribute('data-v');
+    var v = el.getAttribute('data-v') || 'both';
+    state.settings.kanaType = (v === 'kata' || v === 'hira') ? v : 'both';
+    state.settings.kanaTypeTouched = 1;
     YQ.save();
     YQ.render();
   });
@@ -1066,32 +1262,48 @@
   });
 
   YQ.action('kanaDetail', function (el) {
-    var type = state.settings.kanaType || 'hira';
-    var k = el.getAttribute('data-k'), r = el.getAttribute('data-r');
-    var key = kanaKey(type, k);
+    var dataType = el.getAttribute('data-type') || currentKanaType();
+    if (dataType !== 'kata' && dataType !== 'hira' && dataType !== 'both') dataType = 'hira';
+    var clicked = el.getAttribute('data-k') || '';
+    var r = el.getAttribute('data-r') || '';
+    var pair = kanaPairFor(clicked, dataType);
+    var hiraChar = pair.hira, kataChar = pair.kata;
+    var displayChar = dataType === 'kata' ? kataChar : (dataType === 'both' ? hiraChar : clicked);
+    var displayRomaji = pair.romaji || r;
+    var markType = dataType === 'kata' ? 'kata' : 'hira';
+    var markChar = markType === 'kata' ? kataChar : hiraChar;
+    var key = kanaKey(markType, markChar);
     var mastered = !!state.kana.mastered[key];
-    var ex = D.examplesForKana(type, k, 3);
+    var ex = D.examplesForKana(markType, markChar, 3);
     var examples = ex.map(function (v) {
       return '<button class="ex-row" data-act="speak" data-text="' + esc(v.w) + '" data-reading="' + esc(v.r) + '">' +
-        '<b>' + esc(v.w) + '</b><span>' + esc(v.r) + '</span><em>' + esc(v.m.split('；')[0]) + '</em></button>';
+        '<b>' + esc(v.w) + '</b><span>' + esc(v.r) + '</span><em>' + esc(String(v.m || '').split('；')[0]) + '</em></button>';
     }).join('');
+    var kanaObj = { hira: hiraChar, kata: kataChar, romaji: displayRomaji, r: displayRomaji, k: displayChar, group: pair.group || '' };
+    var detailAid = (global.YQ.KanaDrills && typeof global.YQ.KanaDrills.renderDetailAid === 'function')
+      ? global.YQ.KanaDrills.renderDetailAid(kanaObj) : '';
     YQ.sheet(
       '<div class="kana-sheet">' +
-        '<div class="ks-main"><span class="ks-kana">' + esc(k) + '</span>' +
-          '<span class="ks-romaji">' + esc(r) + '</span>' +
-          '<button class="speak-btn big" data-act="speak" data-kana="1" data-text="' + esc(k) + '">' + YQ.speakerIcon() + '</button>' +
+        '<div class="ks-main"><span class="ks-kana">' + esc(displayChar) + '</span>' +
+          '<span class="ks-romaji">' + esc(displayRomaji) + '</span>' +
+          '<button class="speak-btn big" data-act="speak" data-kana="1" data-text="' + esc(displayChar) + '">' + YQ.speakerIcon() + '</button>' +
         '</div>' +
+        (dataType === 'both'
+          ? '<div class="muted tiny ks-pair-line">' + esc(hiraChar) + ' ⇄ ' + esc(kataChar) + ' · ' + esc(displayRomaji) + '</div>'
+          : '') +
+        (detailAid ? '<div class="kana-aid-wrap" data-guide="kana-detail-aid">' + detailAid + '</div>' : '') +
         (examples ? '<div class="ks-label">包含这个假名的单词</div>' + examples : '') +
-        '<button class="btn ghost wide" data-act="writeFromKana" data-k="' + esc(k) + '" data-r="' + esc(r) + '">练习书写</button>' +
-        '<button class="btn ' + (mastered ? 'ghost' : 'primary') + ' wide mt8" data-act="kanaMaster" data-k="' + esc(k) + '">' +
+        '<button class="btn ghost wide" data-act="writeFromKana" data-k="' + esc(markChar) + '" data-r="' + esc(displayRomaji) + '">练习书写</button>' +
+        '<button class="btn ' + (mastered ? 'ghost' : 'primary') + ' wide mt8" data-act="kanaMaster" data-k="' + esc(markChar) + '" data-type="' + markType + '">' +
           (mastered ? '取消「已掌握」' : '标记为已掌握') + '</button>' +
       '</div>',
-      { after: function () { YQ.speak(k, { isKana: true, el: document.querySelector('#sheet .speak-btn') || el, user: true }); } }
+      { after: function () { YQ.speak(displayChar, { isKana: true, el: document.querySelector('#sheet .speak-btn') || el, user: true }); } }
     );
   });
 
   YQ.action('kanaMaster', function (el) {
-    var type = state.settings.kanaType || 'hira';
+    var type = el.getAttribute('data-type') || currentKanaType();
+    type = type === 'kata' ? 'kata' : 'hira';
     var k = el.getAttribute('data-k');
     var key = kanaKey(type, k);
     if (state.kana.mastered[key]) delete state.kana.mastered[key];
@@ -1111,7 +1323,8 @@
   });
 
   YQ.action('kanaPractice', function () {
-    var type = state.settings.kanaType || 'hira';
+    var type = currentKanaType();
+    if (type !== 'kata') type = 'hira';
     YQ.sheet(
       '<div class="sheet-title">假名练习</div>' +
       '<div class="muted tiny">选择一种练习方式，每次 10 题</div>' +
@@ -1160,6 +1373,9 @@
         '</div>' +
         '<div class="ks-label">中文意思</div>' +
         '<div class="word-meaning">' + esc(v.m) + '</div>' +
+        (v.ex ? '<div class="ks-label">例句</div>' +
+          '<div class="word-ex" data-kara="1"><span class="kara-box" data-kara="1">' + karaokeHtmlFor(v.ex) + '</span>' +
+          YQ.speechButton('mini-speak', '朗读例句', v.ex, { isJa: true }) + '</div>' : '') +
         '<div class="ks-label">词性 / 级别</div>' +
         '<div class="muted small">' + esc(v.p) + ' · ' + esc(v.l) + '</div>' +
         '<button class="btn ' + (known ? 'ghost' : 'primary') + ' wide mt12" data-act="toggleKnownWord" data-w="' + esc(v.w) + '" data-r="' + esc(v.r) + '">' +
@@ -1500,6 +1716,52 @@
     YQ.render();
   });
 
+  YQ.action('diagView', function () {
+    var box = document.getElementById('diag-log-box');
+    if (!box) return;
+    var text = '';
+    if (YQ.bridge && YQ.bridge.getDiagnosticsLog) {
+      try { text = String(YQ.bridge.getDiagnosticsLog() || ''); } catch (e) { text = '读取日志失败：' + e.message; }
+    } else {
+      text = '=== Browser Preview Diagnostics ===\nUA: ' + navigator.userAgent + '\n(原生崩溃与系统退出日志仅在安卓 APK 内可用)';
+    }
+    box.textContent = text || '(暂无日志)';
+    box.style.display = 'block';
+    box.scrollTop = box.scrollHeight;
+  });
+
+  YQ.action('diagCopy', function () {
+    if (YQ.bridge && YQ.bridge.copyDiagnosticsLog) {
+      var ok = false;
+      try { ok = !!YQ.bridge.copyDiagnosticsLog(); } catch (e) {}
+      YQ.toast(ok ? '已复制诊断日志，可直接粘贴发送' : '复制失败，请点「查看日志」手动复制', 2600);
+      return;
+    }
+    var box = document.getElementById('diag-log-box');
+    if (box && navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(box.textContent || '').then(function () { YQ.toast('已复制诊断日志'); });
+    } else {
+      YQ.toast('请在安卓端使用复制或分享功能');
+    }
+  });
+
+  YQ.action('diagShare', function () {
+    if (YQ.bridge && YQ.bridge.shareDiagnosticsLog) {
+      try { YQ.bridge.shareDiagnosticsLog(); } catch (e) { YQ.toast('分享失败，请使用「复制日志」'); }
+    } else {
+      YQ.toast('导出分享仅在安卓 APK 内可用');
+    }
+  });
+
+  YQ.action('diagClear', function () {
+    if (YQ.bridge && YQ.bridge.clearDiagnosticsLog) {
+      try { YQ.bridge.clearDiagnosticsLog(); } catch (e) {}
+    }
+    var box = document.getElementById('diag-log-box');
+    if (box) { box.textContent = '(日志已清空)'; }
+    YQ.toast('诊断日志已清空');
+  });
+
   YQ.action('resetAll', function () {
     YQ.confirm('清除全部学习数据？', '进度、错题本、单词本、练习记录都会被清空，且无法恢复。', '清除').then(function (ok) {
       if (!ok) return;
@@ -1545,11 +1807,69 @@
     }
   }
 
+  // ---- 训练模式 / 英雄卡 CTA 事件委托（新模块按钮可能只带 data-kana-mode / data-word-mode） ----
+  document.addEventListener('click', function (e) {
+    var target = e.target;
+    if (!target) return;
+
+    var kanaModeEl = closestAttr(target, 'data-kana-mode');
+    if (kanaModeEl) {
+      var kanaMode = kanaModeEl.getAttribute('data-kana-mode');
+      if (kanaMode === 'sync' || kanaMode === 'sprint' || kanaMode === 'pairs' || kanaMode === 'weak') {
+        e.preventDefault();
+        e.stopPropagation();
+        openKanaMode(kanaMode);
+        return;
+      }
+    }
+
+    var wordModeEl = closestAttr(target, 'data-word-mode');
+    if (wordModeEl) {
+      var wordMode = wordModeEl.getAttribute('data-word-mode');
+      if (wordMode === 'tiles' || wordMode === 'quick') {
+        e.preventDefault();
+        e.stopPropagation();
+        openWordMode(wordMode, currentWordLevel());
+        return;
+      }
+    }
+
+    // 英雄卡 CTA：优先读取 data-kana-cta，否则按薄弱数量智能推荐
+    var hero = null, node = target;
+    while (node && node !== document.body) {
+      if (node.getAttribute && node.getAttribute('data-guide') === 'kana-hero') { hero = node; break; }
+      node = node.parentNode;
+    }
+    if (!hero) return;
+    var btn = target;
+    while (btn && btn !== hero && btn.nodeType === 1 && btn.tagName !== 'BUTTON' && btn.getAttribute('role') !== 'button') {
+      btn = btn.parentNode;
+    }
+    if (!btn || btn === hero || btn.nodeType !== 1) return;
+    if (btn.tagName !== 'BUTTON' && btn.getAttribute('role') !== 'button') return;
+    var ctaMode = btn.getAttribute('data-kana-cta') || btn.getAttribute('data-mode') || '';
+    if (!ctaMode) {
+      var dual = null;
+      try {
+        if (global.YQ.KanaDrills && typeof global.YQ.KanaDrills.getDualProgress === 'function') {
+          dual = global.YQ.KanaDrills.getDualProgress(allKanaPairs());
+        }
+      } catch (e2) {}
+      if (dual && dual.weakCount > 0) ctaMode = 'weak';
+      else if (dual && dual.kataLagCount > 0) ctaMode = 'sync';
+      else ctaMode = kanaWeakCount() > 0 ? 'weak' : 'sprint';
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    openKanaMode(ctaMode);
+  }, true);
+
   global.YQ_SCREENS = { bindInputs: bindInputs, home: home, flash: flashScreen };
 
   YQ.route('/home', home);
   YQ.route('/daily', dailyScreen);
   YQ.route('/learn', learnKana);
+  YQ.route('/learn/kana', learnKana); // alias: drill 返回 / guide 深链兼容
   YQ.route('/learn/words', learnWords);
   YQ.route('/learn/lessons', learnLessons);
   YQ.route('/lesson/:id', lessonDetail);

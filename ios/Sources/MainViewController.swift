@@ -248,7 +248,16 @@ final class MainViewController: UIViewController, WKScriptMessageHandler, WKNavi
             let rate = (body["rate"] as? Double) ?? 1.0
             let isKana = (body["isKana"] as? Bool) ?? false
             let id = (body["id"] as? String) ?? ""
-            ttsEngine.speak(text: text, rate: rate, isKana: isKana, id: id) { [weak self] doneId, ok in
+            ttsEngine.speak(
+                text: text, rate: rate, isKana: isKana, id: id,
+                onTimings: { [weak self] timingsId, timingsJson in
+                    // The engine invokes this on the main thread as AVAudioPlayer starts.
+                    let escaped = timingsId
+                        .replacingOccurrences(of: "\\", with: "\\\\")
+                        .replacingOccurrences(of: "\"", with: "\\\"")
+                    self?.evalJS("window.__onTtsTimings && window.__onTtsTimings(\"\(escaped)\", \(timingsJson));")
+                }
+            ) { [weak self] doneId, ok in
                 let escaped = doneId.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
                 self?.evalJS("window.__onNativeTtsDone && window.__onNativeTtsDone(\"\(escaped)\", \(ok ? "true" : "false"));")
             }

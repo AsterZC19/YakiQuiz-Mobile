@@ -456,6 +456,9 @@
   var nextUtterance = 0;
 
   function onNativeTtsDone(id, ok) {
+    // Native voices finish at a different moment than the final mora; always
+    // tear the karaoke sweep down so no stale highlight survives playback.
+    if (!id || !kara.id || String(id) === String(kara.id)) karaStop();
     if (!pending || pending.id !== id) return;
     var utterance = pending;
     pending = null;
@@ -471,6 +474,7 @@
   function stopSpeak() {
     speechToken++;
     clearSpeaking();
+    karaStop();
     if (pending) onNativeTtsDone(pending.id, false);
     try {
       if (bridge && bridge.stopSpeak) bridge.stopSpeak();
@@ -478,9 +482,27 @@
     } catch (e) {}
   }
 
+  function failUtterance(id) {
+    // In a desktop browser with no Japanese voice the engine fails instantly.
+    // Keep the estimated karaoke sweep alive long enough to preview, then let
+    // the normal onNativeTtsDone teardown clear it.
+    if (kara.el && !kara.native && kara.spans.length) {
+      var token = kara.token;
+      var wait = 180 + kara.spans.length * 165 + 500;
+      setTimeout(function () {
+        if (token !== kara.token) return;
+        if (kara.el && kara.native) return;
+        onNativeTtsDone(id, false);
+      }, wait);
+      return;
+    }
+    onNativeTtsDone(id, false);
+  }
+
   function startUtterance(text, opts) {
     return new Promise(function (resolve) {
       var id = 'ja-' + (++nextUtterance);
+      if (kara.el) kara.id = id;
       var rate = opts.rate || state.settings.rate || 0.92;
       pending = {
         id: id, resolve: resolve,
@@ -491,7 +513,7 @@
         else if (!bridge && global.speechSynthesis) {
           var voices = global.speechSynthesis.getVoices();
           var voice = voices.find(function (v) { return /^ja(?:-|_|\b)/i.test(v.lang); });
-          if (!voice) return onNativeTtsDone(id, false);
+          if (!voice) return failUtterance(id);
           var utterance = new SpeechSynthesisUtterance(text);
           utterance.voice = voice;
           utterance.lang = 'ja-JP';
@@ -499,8 +521,8 @@
           utterance.onend = function () { onNativeTtsDone(id, true); };
           utterance.onerror = function () { onNativeTtsDone(id, false); };
           global.speechSynthesis.speak(utterance);
-        } else onNativeTtsDone(id, false);
-      } catch (e) { onNativeTtsDone(id, false); }
+        } else failUtterance(id);
+      } catch (e) { failUtterance(id); }
     });
   }
 
@@ -509,17 +531,23 @@
     try { return JSON.parse(bridge.ttsCaps()); } catch (e) { return null; }
   }
 
-  var ttsLoadingNotified = false;
+  var ttsNotice = '';
+  function showTtsNotice(kind) {
+    if (ttsNotice === kind) return;
+    // A definitively failed engine must never fall back to the "preparing" hint.
+    if (kind === 'loading' && ttsNotice === 'failed') return;
+    ttsNotice = kind;
+    if (kind === 'failed') toast('离线语音初始化失败，请到「设置 → 诊断与崩溃日志」导出日志', 3200);
+    else toast('语音引擎准备中…', 1600);
+  }
+
   function notifyTtsLoading(opts) {
     if (!opts || !opts.user || !opts.el) return;
     if (!bridge) {
       var voices = global.speechSynthesis && global.speechSynthesis.getVoices
         ? global.speechSynthesis.getVoices() : [];
-      if (!voices || !voices.length) {
-        if (!ttsLoadingNotified) { ttsLoadingNotified = true; toast('语音引擎准备中…', 1600); }
-      } else {
-        ttsLoadingNotified = false;
-      }
+      if (!voices || !voices.length) showTtsNotice('loading');
+      else ttsNotice = '';
       return;
     }
     var caps = ttsCapsInfo();
@@ -528,9 +556,309 @@
     else {
       try { ready = !!(bridge.ttsAvailable && bridge.ttsAvailable()); } catch (e) { ready = false; }
     }
-    if (ready) { ttsLoadingNotified = false; return; }
-    if (!ttsLoadingNotified) { ttsLoadingNotified = true; toast('语音引擎准备中…', 1600); }
+    if (ready) { ttsNotice = ''; return; }
+    if (!caps || caps.loading || caps.state === 'loading' || caps.state === 'idle') {
+      showTtsNotice('loading');
+      return;
+    }
+    if (caps.state === 'failed' && !caps.local && !caps.sysJa) showTtsNotice('failed');
+    else showTtsNotice('loading');
   }
+
+  // ---------- real-time karaoke highlight ----------
+  // One `.mo` span is one spoken unit. Small yoon / vowel kana merge into the
+  // preceding kana so a span never splits a single mora (きょ / ふぁ / ウィ).
+  var KARA_SMALL = 'ゃゅょぁぃぅぇぉャュョァィゥェォ';
+  var KARA_MOJI = /[ぁ-ゖァ-ヺｦ-ﾟーｰ一-龯㐀-䶿々〆〇]/;
+
+  function karaokeHtml(text) {
+    var value = String(text == null ? '' : text);
+    var html = '';
+    var buffer = '';
+    var mora = 0;
+    function flush() {
+      if (!buffer) return;
+      html += '<span class="mo" data-m="' + mora + '">' + esc(buffer) + '</span>';
+      mora++;
+      buffer = '';
+    }
+    for (var i = 0; i < value.length; i++) {
+      var ch = value.charAt(i);
+      if (KARA_MOJI.test(ch)) {
+        // ゃゅょ / ぁぃぅぇぉ and their katakana forms ride on the previous unit.
+        if (buffer && KARA_SMALL.indexOf(ch) < 0) flush();
+        buffer += ch;
+      } else {
+        flush();
+        html += esc(ch);
+      }
+    }
+    flush();
+    return html;
+  }
+
+  var kara = {
+    el: null, spans: [], starts: [], ends: [],
+    raf: 0, fallback: 0, startMs: 0, token: 0,
+    active: -1, doneUpTo: -1, finished: false, native: false, id: ''
+  };
+
+  function karaNow() {
+    return (global.performance && global.performance.now) ? global.performance.now() : Date.now();
+  }
+
+  function karaRequest(fn) {
+    if (global.requestAnimationFrame) return global.requestAnimationFrame(fn);
+    return setTimeout(function () { fn(karaNow()); }, 16);
+  }
+
+  function karaCancelFrame() {
+    if (kara.raf) {
+      if (global.cancelAnimationFrame) global.cancelAnimationFrame(kara.raf);
+      else clearTimeout(kara.raf);
+      kara.raf = 0;
+    }
+    if (kara.fallback) { clearTimeout(kara.fallback); kara.fallback = 0; }
+  }
+
+  function karaClearMarks(el) {
+    var root = el || kara.el;
+    if (!root || !root.querySelectorAll) return;
+    var lit = root.querySelectorAll('.mo.kara, .mo.kara-done');
+    for (var i = 0; i < lit.length; i++) {
+      lit[i].classList.remove('kara');
+      lit[i].classList.remove('kara-done');
+    }
+  }
+
+  function karaStop() {
+    kara.token++;
+    karaCancelFrame();
+    karaClearMarks(kara.el);
+    kara.el = null;
+    kara.spans = [];
+    kara.starts = [];
+    kara.ends = [];
+    kara.active = -1;
+    kara.doneUpTo = -1;
+    kara.finished = false;
+    kara.native = false;
+    kara.id = '';
+  }
+
+  function karaResolveEl(opts) {
+    var el = opts && opts.karaokeEl;
+    if (typeof el === 'string') {
+      try { el = document.querySelector(el); } catch (e) { el = null; }
+    }
+    if (!el && opts && opts.el && opts.el.closest) {
+      el = opts.el.closest('.kara-box, [data-kara]');
+      // Some cards place the speak button beside the lyrics box rather than
+      // inside it; check the immediate wrapper as a last convenience.
+      if (!el && opts.el.parentNode && opts.el.parentNode.querySelector) {
+        el = opts.el.parentNode.querySelector('.kara-box, [data-kara]');
+      }
+    }
+    return el && el.nodeType === 1 ? el : null;
+  }
+
+  function karaPrepare(el, spans) {
+    karaStop();
+    kara.el = el;
+    kara.spans = spans;
+    kara.startMs = 0;
+    karaClearMarks(el);
+    var token = kara.token;
+    // Native VOICEVOX calls __onTtsTimings immediately. Browsers and fallback
+    // system voices never do, so after 180ms we run an estimated 165ms / mora
+    // sweep to keep the desktop preview alive.
+    kara.fallback = setTimeout(function () {
+      kara.fallback = 0;
+      if (token !== kara.token || kara.native || !kara.el) return;
+      karaEstimate(token);
+    }, 180);
+  }
+
+  function karaStart(opts) {
+    var el = karaResolveEl(opts);
+    if (!el) return;
+    var spans = el.querySelectorAll ? el.querySelectorAll('.mo') : [];
+    if (!spans.length) return;
+    karaPrepare(el, Array.prototype.slice.call(spans));
+  }
+
+  function karaDiscover() {
+    var list = document.querySelectorAll('.kara-box, [data-kara]');
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i].getBoundingClientRect();
+      if (r.width > 8 && r.height > 8 && list[i].querySelector('.mo')) return list[i];
+    }
+    return null;
+  }
+
+  function karaTimings(list) {
+    var out = [];
+    if (!list || !list.length) return out;
+    for (var i = 0; i < list.length; i++) {
+      var item = list[i] || {};
+      var s = Number(item.s != null ? item.s : item.start);
+      var e = Number(item.e != null ? item.e : item.end);
+      if (!isFinite(s) || !isFinite(e)) continue;
+      if (e < s) { var swap = s; s = e; e = swap; }
+      out.push({ s: s, e: e });
+    }
+    if (!out.length) return out;
+    var max = 0;
+    for (var j = 0; j < out.length; j++) if (out[j].e > max) max = out[j].e;
+    // Android / iOS report milliseconds; tolerate second-based payloads.
+    if (max > 0 && max < 20) {
+      for (var k = 0; k < out.length; k++) { out[k].s *= 1000; out[k].e *= 1000; }
+    }
+    out.sort(function (a, b) { return a.s - b.s; });
+    return out;
+  }
+
+  // Kanji tokens can make the span count differ from the mora count. Sample
+  // the timing curve proportionally so a 2-kanji / 5-mora word still sweeps
+  // evenly instead of racing ahead or stalling on the last token.
+  function karaBoundary(list, pos, isEnd) {
+    var n = list.length;
+    if (pos <= 0) return list[0].s;
+    if (pos >= n) return list[n - 1].e;
+    var i = Math.floor(pos);
+    var frac = pos - i;
+    if (frac < 0.0001) return isEnd ? list[i - 1].e : list[i].s;
+    return list[i].s + (list[i].e - list[i].s) * frac;
+  }
+
+  function karaMap(list) {
+    var n = kara.spans.length;
+    var m = list.length;
+    if (!n || !m) return false;
+    var starts = new Array(n);
+    var ends = new Array(n);
+    for (var i = 0; i < n; i++) {
+      starts[i] = karaBoundary(list, i * m / n, false);
+      ends[i] = karaBoundary(list, (i + 1) * m / n, true);
+      if (ends[i] < starts[i]) ends[i] = starts[i];
+    }
+    kara.starts = starts;
+    kara.ends = ends;
+    return true;
+  }
+
+  function karaPaint(elapsed, token) {
+    if (token !== kara.token) return true;
+    var spans = kara.spans;
+    var count = spans.length;
+    if (!count) return true;
+    var active = -1;
+    var done = -1;
+    for (var i = 0; i < count; i++) {
+      if (elapsed >= kara.ends[i]) done = i;
+      else if (elapsed >= kara.starts[i]) { active = i; break; }
+      else break;
+    }
+    if (done > kara.doneUpTo) {
+      for (var d = Math.max(0, kara.doneUpTo + 1); d <= done; d++) {
+        if (!spans[d]) continue;
+        spans[d].classList.remove('kara');
+        spans[d].classList.add('kara-done');
+      }
+      kara.doneUpTo = done;
+    }
+    if (active !== kara.active) {
+      var prev = kara.active;
+      if (prev >= 0 && spans[prev]) {
+        spans[prev].classList.remove('kara');
+        if (prev !== active) spans[prev].classList.add('kara-done');
+      }
+      if (active >= 0 && spans[active]) {
+        spans[active].classList.add('kara');
+        spans[active].classList.remove('kara-done');
+      }
+      kara.active = active;
+    }
+    if (elapsed > kara.ends[count - 1] + 220) {
+      kara.finished = true;
+      return true;
+    }
+    return false;
+  }
+
+  function karaLoop(token) {
+    if (token !== kara.token) return;
+    karaCancelFrame();
+    function tick(now) {
+      kara.raf = 0;
+      if (token !== kara.token) return;
+      var elapsed = Math.max(0, now - kara.startMs);
+      var ended = karaPaint(elapsed, token);
+      if (!ended && token === kara.token) kara.raf = karaRequest(tick);
+    }
+    kara.raf = karaRequest(tick);
+  }
+
+  function karaEstimate(token) {
+    if (token !== kara.token || !kara.spans.length) return;
+    var per = 165;
+    var n = kara.spans.length;
+    var starts = new Array(n);
+    var ends = new Array(n);
+    for (var i = 0; i < n; i++) {
+      starts[i] = i * per;
+      ends[i] = (i + 1) * per;
+    }
+    kara.starts = starts;
+    kara.ends = ends;
+    kara.native = false;
+    kara.finished = false;
+    kara.active = -1;
+    kara.doneUpTo = -1;
+    kara.startMs = karaNow();
+    karaPaint(0, token);
+    karaLoop(token);
+  }
+
+  function onTtsTimings(id, timings) {
+    if (arguments.length === 1 && Array.isArray(id)) { timings = id; id = ''; }
+    if (typeof timings === 'string') {
+      try { timings = JSON.parse(timings); } catch (e) { return; }
+    }
+    var list = karaTimings(timings);
+    if (!list.length) return;
+    if (!pending && !kara.el) return;
+    var targetId = id == null ? '' : String(id);
+    if (targetId && pending && pending.id && targetId !== pending.id) return;
+    if (targetId && kara.id && targetId !== kara.id) return;
+
+    if (!kara.el || !document.body.contains(kara.el)) {
+      var found = karaDiscover();
+      if (!found) return;
+      var spans = found.querySelectorAll('.mo');
+      if (!spans.length) return;
+      karaPrepare(found, Array.prototype.slice.call(spans));
+    } else {
+      // A live re-render may have replaced the spans while the container
+      // itself stayed mounted; always re-query before painting.
+      var live = kara.el.querySelectorAll('.mo');
+      if (live.length) kara.spans = Array.prototype.slice.call(live);
+    }
+    if (!kara.el) return;
+    karaCancelFrame();
+    kara.native = true;
+    kara.finished = false;
+    kara.active = -1;
+    kara.doneUpTo = -1;
+    karaClearMarks(kara.el);
+    if (!karaMap(list)) return;
+    kara.startMs = karaNow();
+    var token = kara.token;
+    karaPaint(0, token);
+    karaLoop(token);
+  }
+
+  global.__onTtsTimings = function () { return onTtsTimings.apply(null, arguments); };
 
   async function speakQueue(runs, opts) {
     opts = opts || {};
@@ -542,6 +870,7 @@
     var toggled = opts.el && opts.el === activeElement;
     stopSpeak();
     if (toggled) return;
+    karaStart(opts);
     var token = speechToken;
     activeElement = opts.el || null;
     if (activeElement && activeElement.classList) activeElement.classList.add('speaking');
@@ -599,6 +928,24 @@
   function haptic(ms) {
     if (bridge && bridge.vibrate) { try { bridge.vibrate(ms || 12); } catch (e) {} }
   }
+
+  // Forward JS runtime errors into Android AppLogger when running in native shell
+  var jsErrors = [];
+  function recordJsError(msg) {
+    var line = new Date().toISOString().slice(11, 23) + ' [JS] ' + String(msg || '');
+    jsErrors.push(line);
+    if (jsErrors.length > 40) jsErrors.shift();
+    if (bridge && bridge.logEvent) {
+      try { bridge.logEvent('JS', String(msg || '')); } catch (e) {}
+    }
+  }
+  global.addEventListener('error', function (ev) {
+    recordJsError((ev.message || 'error') + ' @' + (ev.filename || '') + ':' + (ev.lineno || 0));
+  });
+  global.addEventListener('unhandledrejection', function (ev) {
+    var r = ev && ev.reason;
+    recordJsError('unhandledrejection: ' + (r && r.stack ? r.stack : String(r)));
+  });
 
   // ---------- router + spatial directional transitions ("从哪来回哪去") ----------
   var routes = {};
@@ -1064,6 +1411,8 @@
     updateChrome: updateChrome,
     confirm: confirmBox,
     speak: speak,
+    karaokeHtml: karaokeHtml,
+    onTtsTimings: onTtsTimings,
     canSpeak: canSpeak,
     speakQueue: speakQueue,
     speakJapaneseIn: speakJapaneseIn,

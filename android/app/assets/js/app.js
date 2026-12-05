@@ -5,6 +5,7 @@
   var YQ = global.YQ;
   var DATA = [
     'data/kana.js',
+    'data/kana_aid.js',
     'data/lessons.js',
     'data/vocab.js',
     'data/kanji.js',
@@ -12,7 +13,7 @@
     'data/questions.js',
     'data/stats.js'
   ];
-  var CODE = ['js/data.js', 'js/srs.js', 'js/guide.js', 'js/lab.js', 'js/quiz.js', 'js/write.js', 'js/screens.js'];
+  var CODE = ['js/data.js', 'js/srs.js', 'js/guide.js', 'js/lab.js', 'js/quiz.js', 'js/write.js', 'js/kana_drills.js', 'js/word_drills.js', 'js/screens.js'];
   var ALL = DATA.concat(CODE);
 
   var loaded = 0;
@@ -101,6 +102,18 @@
       else YQ.back('/home');
       return true;
     }
+    if (name === '/kana-drill') {
+      var kdExit = document.querySelector('[data-act="kanaDrillExit"], [data-drill-exit="kana"]');
+      if (kdExit) kdExit.click();
+      else YQ.back('/learn/kana');
+      return true;
+    }
+    if (name === '/word-drill') {
+      var wdDrillExit = document.querySelector('[data-act="wordDrillExit"], [data-drill-exit="word"]');
+      if (wdDrillExit) wdDrillExit.click();
+      else YQ.back('/learn/words');
+      return true;
+    }
     if (YQ.canBack && YQ.canBack()) { YQ.back(); return true; }
     if (name !== '/home') { YQ.back('/home'); return true; }
     return false;
@@ -112,6 +125,7 @@
   };
 
   global.__onNativeTtsDone = YQ.onNativeTtsDone;
+  global.__onTtsTimings = YQ.onTtsTimings;
   global.__onSystemThemeChanged = YQ.onSystemThemeChanged;
   if (YQ.bridge && YQ.bridge.ttsAvailable && YQ.bridge.ttsAvailable()) global.__ttsReady();
   loadAll(ALL, 0, boot);

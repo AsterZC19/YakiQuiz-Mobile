@@ -1,6 +1,13 @@
 import Foundation
 import AVFoundation
+import CryptoKit
 import voicevox_core
+
+/// One synthesized clip: WAV bytes plus the optional karaoke timeline for that clip.
+private struct TtsCachedClip {
+    let wav: Data
+    let timings: String?
+}
 
 /// Dedicated serial worker backed by Foundation.Thread with an 8 MB stack.
 /// iOS GCD worker threads only provide 512 KB stack, which can overflow during
@@ -83,10 +90,18 @@ final class JaTtsEngine: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDel
     private var generation: Int = 0
     private var activePlayer: AVAudioPlayer?
 
-    // 64-entry LRU cache for synthesized WAV bytes (worker thread only)
-    private var cache: [String: Data] = [:]
+    // 64-entry RAM cache for synthesized WAV bytes + timings (worker thread only)
+    private var cache: [String: TtsCachedClip] = [:]
     private var cacheOrder: [String] = []
     private let cacheMax = 64
+
+    // Persistent disk cache (Caches/tts_wav_cache_v1; worker thread only)
+    private let diskCacheFolder = "tts_wav_cache_v1"
+    private let diskCacheMaxBytes: Int64 = 24 * 1024 * 1024
+    private let diskEvictEveryWrites = 20
+    private let diskWavMaxBytes = 8 * 1024 * 1024
+    private let diskJsonMaxBytes = 512 * 1024
+    private var diskWriteCount = 0
 
     // iOS system fallback synthesizer (main thread only)
     private let sysSynth = AVSpeechSynthesizer()
@@ -293,7 +308,9 @@ final class JaTtsEngine: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDel
         }
     }
 
-    func speak(text: String, rate: Double, isKana: Bool, id: String, completion: @escaping (String, Bool) -> Void) {
+    func speak(text: String, rate: Double, isKana: Bool, id: String,
+               onTimings: ((String, String) -> Void)? = nil,
+               completion: @escaping (String, Bool) -> Void) {
         let cleaned = JaG2p.cleanJapanese(text)
         guard !cleaned.isEmpty else {
             DispatchQueue.main.async { completion(id, false) }
@@ -334,7 +351,8 @@ final class JaTtsEngine: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDel
                 self.speakSystemFallback(cleaned: cleaned, rate: clampedRate, id: id, completion: completion)
                 return
             }
-            let ok = self.synthesizeAndPlay(cleaned: cleaned, rate: clampedRate, isKana: isKana, gen: myGen)
+            let ok = self.synthesizeAndPlay(cleaned: cleaned, rate: clampedRate, isKana: isKana,
+                                            id: id, gen: myGen, onTimings: onTimings)
             if !ok && self.isCurrent(myGen) {
                 self.speakSystemFallback(cleaned: cleaned, rate: clampedRate, id: id, completion: completion)
                 return
@@ -348,17 +366,20 @@ final class JaTtsEngine: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDel
         return generation == gen
     }
 
-    private func synthesizeAndPlay(cleaned: String, rate: Double, isKana: Bool, gen: Int) -> Bool {
+    private func synthesizeAndPlay(cleaned: String, rate: Double, isKana: Bool, id: String, gen: Int,
+                                   onTimings: ((String, String) -> Void)?) -> Bool {
         guard let synth = synthesizer else { return false }
         let rateBucket = Int((rate * 20.0).rounded())
         let singleMora = isKana || (JaG2p.toAquesTalkKana(cleaned) != nil)
 
         if singleMora {
             let key = "K:\(rateBucket):\(cleaned)"
-            guard let wav = cachedOrSynth(key: key, synth: synth, chunk: cleaned, rate: rate, isKana: true) else {
+            let diskKey = persistentCacheKey(text: cleaned, rateBucket: rateBucket, isKana: true)
+            guard let clip = cachedOrSynth(key: key, diskKey: diskKey, synth: synth, chunk: cleaned,
+                                           rate: rate, isKana: true) else {
                 return false
             }
-            return playWavSync(wav, gen: gen)
+            return playWavSync(clip.wav, timings: clip.timings, id: id, gen: gen, onTimings: onTimings)
         }
 
         let chunks = JaG2p.splitChunks(cleaned, maxChars: 90)
@@ -368,17 +389,30 @@ final class JaTtsEngine: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDel
             if !isCurrent(gen) { return false }
             let chunkSingle = JaG2p.toAquesTalkKana(chunk) != nil
             let key = (chunkSingle ? "K:" : "T:") + "\(rateBucket):\(chunk)"
-            guard let wav = cachedOrSynth(key: key, synth: synth, chunk: chunk, rate: rate, isKana: chunkSingle) else {
+            let diskKey = persistentCacheKey(text: chunk, rateBucket: rateBucket, isKana: chunkSingle)
+            guard let clip = cachedOrSynth(key: key, diskKey: diskKey, synth: synth, chunk: chunk,
+                                           rate: rate, isKana: chunkSingle) else {
                 return false
             }
-            if !playWavSync(wav, gen: gen) { return false }
+            if !playWavSync(clip.wav, timings: clip.timings, id: id, gen: gen, onTimings: onTimings) {
+                return false
+            }
         }
         return isCurrent(gen)
     }
 
-    private func cachedOrSynth(key: String, synth: OpaquePointer, chunk: String, rate: Double, isKana: Bool) -> Data? {
+    private func cachedOrSynth(key: String, diskKey: String, synth: OpaquePointer, chunk: String,
+                               rate: Double, isKana: Bool) -> TtsCachedClip? {
+        // 1. RAM cache.
         if let hit = cache[key] { return hit }
 
+        // 2. Persistent disk cache from an earlier app run.
+        if let disk = loadDiskClip(diskKey) {
+            storeInMemory(key: key, clip: disk)
+            return disk
+        }
+
+        // 3. Synthesize, then publish to both caches.
         var queryJsonPtr: UnsafeMutablePointer<CChar>?
         var res = VoicevoxResultCode(-1)
 
@@ -397,7 +431,8 @@ final class JaTtsEngine: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDel
         let rawQuery = String(cString: rawQueryPtr)
         voicevox_json_free(rawQueryPtr)
 
-        let tunedQuery = tuneAudioQuery(rawQuery, rate: rate, isKana: isKana)
+        let tuned = tuneAudioQuery(rawQuery, rate: rate, isKana: isKana)
+        let tunedQuery = tuned.json
 
         var synthOpts = voicevox_make_default_synthesis_options()
         synthOpts.enable_interrogative_upspeak = !isKana
@@ -414,19 +449,27 @@ final class JaTtsEngine: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDel
         let data = Data(bytes: validWav, count: Int(wavLen))
         voicevox_wav_free(validWav)
 
-        cache[key] = data
-        cacheOrder.append(key)
-        if cacheOrder.count > cacheMax {
+        let clip = TtsCachedClip(wav: data, timings: tuned.timings)
+        storeInMemory(key: key, clip: clip)
+        writeDiskClip(diskKey, clip: clip)
+        return clip
+    }
+
+    private func storeInMemory(key: String, clip: TtsCachedClip) {
+        if cache[key] == nil {
+            cacheOrder.append(key)
+        }
+        cache[key] = clip
+        while cacheOrder.count > cacheMax {
             let old = cacheOrder.removeFirst()
             cache.removeValue(forKey: old)
         }
-        return data
     }
 
-    private func tuneAudioQuery(_ json: String, rate: Double, isKana: Bool) -> String {
+    private func tuneAudioQuery(_ json: String, rate: Double, isKana: Bool) -> (json: String, timings: String?) {
         guard let data = json.data(using: .utf8),
               var obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
-            return json
+            return (json, nil)
         }
         obj["speedScale"] = isKana ? min(rate, 0.90) : rate
         obj["volumeScale"] = 1.15
@@ -455,15 +498,176 @@ final class JaTtsEngine: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDel
             obj["accent_phrases"] = phrases
         }
 
+        // Built from the already-tuned query, so it mirrors the clamps above exactly.
+        let timings = Self.extractTimings(from: obj)
         guard let out = try? JSONSerialization.data(withJSONObject: obj),
               let str = String(data: out, encoding: .utf8) else {
-            return json
+            return (json, nil)
         }
-        return str
+        return (str, timings)
+    }
+
+    /// Extracts `[{"t","s","e"}, …]` from a tuned AudioQuery dictionary. Never throws.
+    private static func extractTimings(from obj: [String: Any]) -> String? {
+        guard let phrases = obj["accent_phrases"] as? [[String: Any]] else { return nil }
+        let rawScale = (obj["speedScale"] as? NSNumber)?.doubleValue ?? 1.0
+        let scale = (rawScale.isFinite && rawScale > 0) ? rawScale : 1.0
+        let rawPre = (obj["prePhonemeLength"] as? NSNumber)?.doubleValue ?? 0.0
+        let pre = (rawPre.isFinite && rawPre > 0) ? min(rawPre, 60.0) : 0.0
+        var cursorMs = (pre / scale) * 1000.0
+        var entries: [[String: Any]] = []
+
+        for phrase in phrases {
+            guard let moras = phrase["moras"] as? [[String: Any]] else { continue }
+            for mora in moras {
+                let text = (mora["text"] as? String) ?? ""
+                let rawConsonant = (mora["consonant_length"] as? NSNumber)?.doubleValue ?? 0.0
+                let rawVowel = (mora["vowel_length"] as? NSNumber)?.doubleValue ?? 0.0
+                let consonant = (rawConsonant.isFinite && rawConsonant > 0) ? rawConsonant : 0.0
+                let vowel = (rawVowel.isFinite && rawVowel > 0) ? rawVowel : 0.0
+                let durationMs = ((consonant + vowel) / scale) * 1000.0
+                let safeDuration = durationMs.isFinite ? max(0.0, durationMs) : 0.0
+                entries.append([
+                    "t": text,
+                    "s": timingMilliseconds(cursorMs),
+                    "e": timingMilliseconds(cursorMs + safeDuration)
+                ])
+                cursorMs += safeDuration
+            }
+            if let pause = phrase["pause_mora"] as? [String: Any] {
+                let rawPause = (pause["vowel_length"] as? NSNumber)?.doubleValue ?? 0.0
+                if rawPause.isFinite && rawPause > 0 {
+                    cursorMs += (rawPause / scale) * 1000.0
+                }
+            }
+        }
+
+        guard !entries.isEmpty,
+              let data = try? JSONSerialization.data(withJSONObject: entries, options: []),
+              let json = String(data: data, encoding: .utf8) else {
+            return nil
+        }
+        return json
+    }
+
+    private static func timingMilliseconds(_ value: Double) -> Int {
+        guard value.isFinite else { return 0 }
+        let clamped = max(0.0, min(value, 86_400_000.0))
+        return Int(clamped.rounded())
+    }
+
+    // MARK: - Persistent WAV + timings cache
+
+    private var diskCacheDirectory: URL? {
+        let fm = FileManager.default
+        guard let base = fm.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
+        let dir = base.appendingPathComponent(diskCacheFolder, isDirectory: true)
+        if !fm.fileExists(atPath: dir.path) {
+            do {
+                try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: nil)
+            } catch {
+                return nil
+            }
+        }
+        return dir
+    }
+
+    /// SHA-256 of the synthesis inputs, matching the Android cache-key layout.
+    private func persistentCacheKey(text: String, rateBucket: Int, isKana: Bool) -> String {
+        let raw = text + "|" + String(rateBucket) + "|" + (isKana ? "k" : "t")
+            + "|s" + String(styleId)
+        let digest = SHA256.hash(data: Data(raw.utf8))
+        return digest.map { byte -> String in
+            let hex = String(byte, radix: 16)
+            return hex.count == 1 ? "0" + hex : hex
+        }.joined()
+    }
+
+    private func loadDiskClip(_ key: String) -> TtsCachedClip? {
+        guard let dir = diskCacheDirectory else { return nil }
+        let fm = FileManager.default
+        let wavURL = dir.appendingPathComponent(key + ".wav")
+        guard let wav = try? Data(contentsOf: wavURL),
+              wav.count > 44, wav.count <= diskWavMaxBytes,
+              wav.starts(with: Data("RIFF".utf8)) else {
+            return nil
+        }
+
+        var timings: String?
+        let jsonURL = dir.appendingPathComponent(key + ".json")
+        if let jsonData = try? Data(contentsOf: jsonURL),
+           jsonData.count > 2, jsonData.count <= diskJsonMaxBytes,
+           let text = String(data: jsonData, encoding: .utf8) {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.hasPrefix("[") && trimmed.hasSuffix("]") {
+                timings = trimmed
+            }
+        }
+
+        // LRU: a read refreshes the modification date used by eviction.
+        let now = Date()
+        try? fm.setAttributes([.modificationDate: now], ofItemAtPath: wavURL.path)
+        if timings != nil {
+            try? fm.setAttributes([.modificationDate: now], ofItemAtPath: jsonURL.path)
+        }
+        return TtsCachedClip(wav: wav, timings: timings)
+    }
+
+    private func writeDiskClip(_ key: String, clip: TtsCachedClip) {
+        guard let dir = diskCacheDirectory else { return }
+        let wavURL = dir.appendingPathComponent(key + ".wav")
+        let jsonURL = dir.appendingPathComponent(key + ".json")
+        do {
+            // Data.write(options: .atomic) writes a sibling temporary file and renames it.
+            try clip.wav.write(to: wavURL, options: .atomic)
+            if let timings = clip.timings, !timings.isEmpty,
+               timings.utf8.count <= diskJsonMaxBytes {
+                try Data(timings.utf8).write(to: jsonURL, options: .atomic)
+            } else {
+                try? FileManager.default.removeItem(at: jsonURL)
+            }
+            diskWriteCount += 1
+            if diskWriteCount % diskEvictEveryWrites == 0 {
+                evictDiskCacheIfNeeded(in: dir)
+            }
+        } catch {
+            // The disk cache is an optimisation only; synthesis remains authoritative.
+        }
+    }
+
+    /// Evicts least-recently-used WAV/JSON pairs until the folder is back under 24 MB.
+    private func evictDiskCacheIfNeeded(in dir: URL) {
+        let fm = FileManager.default
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]
+        guard let files = try? fm.contentsOfDirectory(at: dir,
+                                                      includingPropertiesForKeys: Array(keys),
+                                                      options: [.skipsHiddenFiles]) else {
+            return
+        }
+        var entries: [(url: URL, bytes: Int64, modified: Date)] = []
+        var total: Int64 = 0
+        for file in files {
+            let ext = file.pathExtension.lowercased()
+            guard ext == "wav" || ext == "json" else { continue }
+            guard let values = try? file.resourceValues(forKeys: keys),
+                  values.isRegularFile == true else { continue }
+            let bytes = Int64(values.fileSize ?? 0)
+            total += bytes
+            entries.append((url: file, bytes: bytes, modified: values.contentModificationDate ?? .distantPast))
+        }
+        guard total > diskCacheMaxBytes else { return }
+        entries.sort { $0.modified < $1.modified }
+        for entry in entries {
+            if total <= diskCacheMaxBytes { break }
+            if (try? fm.removeItem(at: entry.url)) != nil {
+                total -= entry.bytes
+            }
+        }
     }
 
     /// Starts AVAudioPlayer on the Main RunLoop and waits safely via NSCondition (zero DispatchSemaphore traps).
-    private func playWavSync(_ wav: Data, gen: Int) -> Bool {
+    private func playWavSync(_ wav: Data, timings: String?, id: String, gen: Int,
+                             onTimings: ((String, String) -> Void)?) -> Bool {
         guard isCurrent(gen) else { return false }
 
         playCond.lock()
@@ -485,6 +689,9 @@ final class JaTtsEngine: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDel
                 if !player.play() {
                     self.activePlayer = nil
                     self.signalPlayFinished()
+                } else if let timings, let onTimings {
+                    // Already on the main thread, immediately after play() starts.
+                    onTimings(id, timings)
                 }
             } catch {
                 self.activePlayer = nil

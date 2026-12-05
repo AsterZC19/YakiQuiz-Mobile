@@ -71,6 +71,15 @@ public class MainActivity extends Activity {
             AppLogger.w("TTS", "Local Japanese TTS error (id=" + id + "): " + reason);
             finishLocalUtterance(id, false);
         }
+
+        @Override
+        public void onTimings(int id, String timingsJson) {
+            String jsId;
+            synchronized (ttsPending) {
+                jsId = ttsPending.get(id);
+            }
+            if (jsId != null) MainActivity.this.onTimings(jsId, timingsJson);
+        }
     };
     private SharedPreferences preferences;
     private TextToSpeech tts;
@@ -210,6 +219,18 @@ public class MainActivity extends Activity {
 
     private void notifyTtsDone(String id, boolean ok) {
         evaluate("window.__onNativeTtsDone && window.__onNativeTtsDone(" + JSONObject.quote(id) + "," + ok + ")");
+    }
+
+    /**
+     * Karaoke timings hook: called by the engine right when AudioTrack playback starts.
+     * {@code timingsJson} is already-encoded JSON, so it is inserted verbatim as an argument.
+     */
+    private void onTimings(String id, String timingsJson) {
+        if (id == null || timingsJson == null) return;
+        String json = timingsJson.trim();
+        if (!json.startsWith("[") || !json.endsWith("]")) return;
+        evaluate("window.__onTtsTimings && window.__onTtsTimings("
+                + JSONObject.quote(id) + "," + json + ");");
     }
 
     /** Resolves one engine utterance back to its JavaScript id and reports completion. */
