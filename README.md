@@ -5,8 +5,8 @@
 ## 直接下载安装
 
 前往本仓库的 **[Releases 页面](https://github.com/Rensama808/YakiQuiz-Mobile/releases)** 直接下载成品安装包：
-- **Android**：`YakiQuiz-Android-2.8.07.apk`（已签名，Android 8.0–17 / `arm64-v8a`，采用官方 `voicevox_onnxruntime 1.17.3`：既支持 VOICEVOX `vv-bin` 的 `.vvm` 声库格式，又完全不含 KleidiAI/SME2 指令，避免 Android 17 / 骁龙 8 Elite Gen 2（Snapdragon 8 Elite Gen 2）上的 `SIGILL` 崩溃，下载即可安装）
-- **iOS**：`YakiQuiz-iOS-2.9.04-unsigned.ipa`（未签名包，Xcode 26 + iOS 26 SDK 编译，原生满屏适配含 iPhone Air 在内的所有机型；可用 AltStore / SideStore / Sideloadly / 巨魔自签安装）
+- **Android**：`YakiQuiz-Android-3.0.0.apk`（已签名，Android 8.0–17 / `arm64-v8a`，采用官方 `voicevox_onnxruntime 1.17.3`：既支持 VOICEVOX `vv-bin` 的 `.vvm` 声库格式，又完全不含 KleidiAI/SME2 指令，避免 Android 17 / 骁龙 8 Elite Gen 2（Snapdragon 8 Elite Gen 2）上的 `SIGILL` 崩溃，下载即可安装）
+- **iOS**：`YakiQuiz-iOS-3.0.0-unsigned.ipa`（未签名包，Xcode 26 + iOS 26 SDK 编译，原生满屏适配含 iPhone Air 在内的所有机型；可用 AltStore / SideStore / Sideloadly / 巨魔自签安装）
 
 ---
 
@@ -50,7 +50,7 @@ YakiQuiz-Mobile/
 ### 1. 编译 iOS 未签名 `.ipa`（推荐：Fork 后一键云端编译）
 1. Fork 本仓库，进入 GitHub 仓库的 **Actions** 标签页；
 2. 选择 **Build Unsigned iOS IPA (VOICEVOX Nemo)** → 点击 **Run workflow**；
-3. 云端 `macos-26`（Xcode 26）会自动拉取 VOICEVOX Core 0.17.1、ONNX Runtime 1.17.3、VOICEVOX Nemo `n0.vvm` 与 OpenJTalk 词典，约 2 分钟产出 `YakiQuiz-iOS-2.9.04-unsigned-ipa` 下载包。
+3. 云端 `macos-26`（Xcode 26）会自动拉取 VOICEVOX Core 0.17.1、ONNX Runtime 1.17.3、VOICEVOX Nemo `n0.vvm` 与 OpenJTalk 词典，约 2 分钟产出 `YakiQuiz-iOS-3.0.0-unsigned-ipa` 下载包。
 
 ### 2. 编译 Android `.apk`（Windows PowerShell，零 Gradle）
 1. 准备 JDK 17 与 Android SDK Build-Tools 34 / Platform 34；

@@ -1508,7 +1508,7 @@
     var lessonTotal = statNum('lessons', 30);
     return '<div class="pad">' +
       '<button class="back-btn" data-act="back" data-fallback="/me">← 返回' + esc(YQ.prevLabel('我的')) + '</button>' +
-      pageHead('关于', 'YAKIQUIZ ANDROID // v2.8.03') +
+      pageHead('关于', 'YAKIQUIZ ANDROID // v3.0.0') +
       '<section class="card">' +
         '<div class="card-title">这是什么</div>' +
         '<p class="about-p">这是把 Windows 版「YakiQuiz 做题机」移植到安卓的应用。v2.0 将它扩展为完整的 N5→N1 学习体系：五十音、' +
