@@ -1,5 +1,5 @@
 /* YakiQuiz Android — interactive word drills
- *  /word-drill?mode=tiles|quick&level=ALL|N5..N1|LEARNED
+ *  /word-drill?mode=tiles|quick&level=UNLOCKED|ALL|N5..N1|LEARNED
  *
  *  Tiles: hear/read a prompt, reassemble the reading with mora tiles.
  *  Quick: 15-card FSRS triage with a 3D flip card and thumb grades.
@@ -437,6 +437,7 @@
 
   function normalizeScope(level) {
     var value = String(level == null ? '' : level).trim().toUpperCase();
+    if (value === 'UNLOCKED' || value === '当前可学') return 'UNLOCKED';
     if (value === 'LEARNED' || value === 'LEARN' || value === 'KNOWN' || value === '已学') return 'LEARNED';
     if (value === 'ALL' || value === '全部' || value === '') return 'ALL';
     if (/^N[1-5]$/.test(value)) return value;
@@ -456,6 +457,7 @@
 
   function scopeLabel(level) {
     level = normalizeScope(level);
+    if (level === 'UNLOCKED') return '当前可学';
     if (level === 'ALL') return '全部';
     if (level === 'LEARNED') return '已学';
     return level;
@@ -600,8 +602,27 @@
     return out;
   }
 
+  function unlockedCandidates(limit) {
+    var progress = YQ && YQ.Progress;
+    if (!progress || typeof progress.getUnlockedWords !== 'function') return [];
+    try {
+      var words = progress.getUnlockedWords(limit);
+      return Array.isArray(words) ? words : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
   function scopePool(level) {
     level = normalizeScope(level);
+    if (level === 'UNLOCKED') {
+      // Inherited scope: use everything the learner has unlocked.  Never let
+      // an empty progress list turn into an empty drill screen.
+      var unlocked = unlockedCandidates(80);
+      if (unlocked.length) return unlocked;
+      var fallback = scopePool('N5');
+      return fallback && fallback.length ? fallback : allVocab();
+    }
     if (level === 'LEARNED') return learnedPool();
     if (level === 'ALL') return allVocab();
 
@@ -717,7 +738,7 @@
       return true;
     }
 
-    var priority = priorityWords(level);
+    var priority = level === 'UNLOCKED' ? [] : priorityWords(level);
     for (var i = 0; i < priority.length && picked.length < count; i++) add(priority[i]);
 
     if (picked.length < count) {
@@ -827,6 +848,7 @@
 
   // ------------------------------------------------------------ session data
   var SCOPES = [
+    { id: 'UNLOCKED', label: '当前可学' },
     { id: 'ALL', label: '全部' },
     { id: 'LEARNED', label: '已学' },
     { id: 'N5', label: 'N5' },
@@ -863,9 +885,12 @@
     level = normalizeScope(level);
     var words = presetWords && presetWords.length
       ? normalizePreset(presetWords, mode)
-      : (mode === 'quick'
+      : [];
+    if (!words.length) {
+      words = mode === 'quick'
         ? composeWords(level, 15, 1, 99)
-        : composeWords(level, 12, 2, 8));
+        : composeWords(level, 12, 2, 8);
+    }
 
     var s = {
       uid: ++UID,
@@ -938,6 +963,8 @@
     '.drill-mode-card.wd-mode-quick em{color:#141416;}',
     '.drill-mode-card.wd-mode-quick .drill-mode-badge{background:#141416;color:var(--hg-volt);border-color:#141416;}',
     '.wd-mode-note{margin:-3px 0 13px;font-family:var(--font-mono);font-size:9.5px;letter-spacing:.08em;color:var(--ink3);}',
+    '.wd-inherit-badge{display:inline-block;margin-left:6px;padding:2px 7px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink2);letter-spacing:.03em;}',
+    '.wd-title-badge{display:inline-block;margin-left:7px;padding:2px 7px;border:1px solid var(--line-strong);background:var(--surface-2);color:var(--ink2);font:700 9.5px/1.4 var(--font-mono);letter-spacing:.04em;vertical-align:middle;}',
     '.wd-play{padding:12px;overflow:hidden;}',
     '.wd-play.wd-correct{animation:wdOkFlash .68s ease both;}',
     '.wd-play.wd-wrong{animation:wdShake .4s ease both;}',
@@ -1119,8 +1146,15 @@
     ensureStyles();
     if (typeof opts === 'string') opts = { level: opts };
     opts = opts || {};
-    var level = normalizeScope(opts.level || defaultLevel());
+    var requested = opts.level == null || opts.level === '' ? '' : normalizeScope(opts.level);
+    var explicitGrade = /^(N[1-5]|LEARNED)$/.test(requested);
+    var unlocked = explicitGrade ? [] : unlockedCandidates(80);
+    var inherited = !explicitGrade && unlocked.length > 0;
+    var level = inherited ? 'UNLOCKED' : normalizeScope(opts.level || defaultLevel());
     var label = scopeLabel(level);
+    var inheritBadge = inherited
+      ? '<span class="wd-inherit-badge">已继承 ' + unlocked.length + ' 个可拼词</span>'
+      : '';
     return '<section class="wd-mode-bar" aria-label="单词训练模式">' +
       '<div class="drill-modes wd-mode-grid">' +
         '<a class="drill-mode-card wd-mode-card wd-mode-tiles" data-word-mode="tiles" data-level="' + esc(level) + '" href="' + esc(modeBarHref('tiles', level)) + '" aria-label="字块拼词，范围' + esc(label) + '">' +
@@ -1136,7 +1170,7 @@
           '<em>RAPID TRIAGE // 启动</em>' +
         '</a>' +
       '</div>' +
-      '<div class="wd-mode-note">WORD DRILL // 当前范围 ' + esc(label) + '</div>' +
+      '<div class="wd-mode-note">WORD DRILL // 当前范围 ' + esc(label) + inheritBadge + '</div>' +
     '</section>';
   }
 
@@ -1157,11 +1191,14 @@
   function renderTopbar() {
     var info = progressInfo();
     var quick = session.mode === 'quick';
+    var titleBadge = session.title
+      ? '<span class="wd-title-badge">' + esc(session.title) + '</span>'
+      : '';
     return '<div class="wd-topbar">' +
       '<button type="button" class="wd-back" data-wd-act="back" data-drill-exit="word" aria-label="返回单词页">‹ 返回</button>' +
       '<div class="wd-topmain">' +
         '<div class="wd-eyebrow">' + (quick ? 'WORD DRILL // QUICK TRIAGE' : 'WORD DRILL // MORA ASSEMBLY') + '</div>' +
-        '<div class="wd-title">' + (quick ? '⚡ 卡片快刷' : '🧩 字块拼词') + '</div>' +
+        '<div class="wd-title">' + (quick ? '⚡ 卡片快刷' : '🧩 字块拼词') + titleBadge + '</div>' +
       '</div>' +
       '<div class="wd-progress"><b>' + info.current + ' / ' + info.total + '</b><span>' + esc(info.label) + '</span></div>' +
     '</div>';
@@ -1453,6 +1490,7 @@
           '<button type="button" class="btn ghost" data-wd-act="retryMissed"' + (again ? '' : ' disabled') + '>重练不会的词' + (again ? ' (' + again + ')' : '') + '</button>' +
           '<button type="button" class="btn ghost" data-wd-act="back">返回单词页</button>' +
         '</div>' +
+        (YQ.Progress && YQ.Progress.renderHandoffCard ? YQ.Progress.renderHandoffCard('words', { mode: session.mode, count: session.words.length }) : '') +
       '</div>';
     }
 
@@ -1474,6 +1512,7 @@
         '<button type="button" class="btn ghost" data-wd-act="retryMissed"' + (stats.wrongWords.length ? '' : ' disabled') + '>重练错词' + (stats.wrongWords.length ? ' (' + stats.wrongWords.length + ')' : '') + '</button>' +
         '<button type="button" class="btn ghost" data-wd-act="back">返回单词页</button>' +
       '</div>' +
+      (YQ.Progress && YQ.Progress.renderHandoffCard ? YQ.Progress.renderHandoffCard('words', { mode: session.mode, count: session.words.length }) : '') +
     '</div>';
   }
 
@@ -1860,11 +1899,16 @@
         if (level === 'LEARNED') settings.wordScope = 'learned';
         else {
           settings.wordScope = 'dict';
-          settings.wordLevel = level;
+          // The shared word browser only understands ALL/LEARNED/N1–N5;
+          // the drill can still reopen directly in the inherited scope.
+          settings.wordLevel = level === 'UNLOCKED' ? 'ALL' : level;
         }
         if (typeof YQ.save === 'function') YQ.save();
       }
     } catch (e0) { /* ignore */ }
+    // Leaving a lesson preset deck: drop its words so a scope switch drills
+    // the chosen library instead of re-inheriting the old lesson list.
+    rememberDrill({ mode: session.mode, level: level, prompt: session.prompt });
     var path = drillPath(session.mode, level);
     if (YQ && typeof YQ.go === 'function') {
       try { YQ.go(path, true); scheduleDrillFallback(); return; } catch (e) { /* fall through */ }
@@ -2026,29 +2070,30 @@
       '&level=' + encodeURIComponent(normalizeScope(level));
   }
 
+  function historyDrillInfo(source) {
+    var out = {
+      mode: normalizeMode(source.mode),
+      level: normalizeScope(source.level),
+      prompt: source.prompt === 'meaning' ? 'meaning' : 'audio'
+    };
+    if (Array.isArray(source.words) && source.words.length) {
+      out.words = source.words;
+      if (source.title) out.title = String(source.title);
+    }
+    return out;
+  }
+
   function readHistoryDrill() {
     try {
       var state = global.history && global.history.state;
       var info = state && state.wordDrill;
-      if (info && typeof info === 'object') {
-        return {
-          mode: normalizeMode(info.mode),
-          level: normalizeScope(info.level),
-          prompt: info.prompt === 'meaning' ? 'meaning' : 'audio'
-        };
-      }
+      if (info && typeof info === 'object') return historyDrillInfo(info);
     } catch (e) { /* ignore */ }
     try {
       var raw = global.sessionStorage && global.sessionStorage.getItem('yq.wordDrill.last');
       if (raw) {
         var saved = JSON.parse(raw);
-        if (saved && typeof saved === 'object') {
-          return {
-            mode: normalizeMode(saved.mode),
-            level: normalizeScope(saved.level),
-            prompt: saved.prompt === 'meaning' ? 'meaning' : 'audio'
-          };
-        }
+        if (saved && typeof saved === 'object') return historyDrillInfo(saved);
       }
     } catch (e2) { /* ignore */ }
     return null;
@@ -2077,6 +2122,10 @@
       level: query.level ? normalizeScope(query.level) : normalizeScope(previous.level || defaultLevel()),
       prompt: query.prompt === 'meaning' ? 'meaning' : (query.prompt === 'audio' ? 'audio' : (previous.prompt || 'audio'))
     };
+    if (Array.isArray(previous.words) && previous.words.length) {
+      info.words = previous.words;
+      if (previous.title) info.title = String(previous.title);
+    }
     rememberDrill(info);
 
     var base = global.location.href.split('#')[0];
@@ -2132,8 +2181,15 @@
       : (params.prompt === 'meaning' || params.prompt === 'audio'
         ? params.prompt
         : (saved.prompt === 'meaning' ? 'meaning' : 'audio'));
+    var presetWords = Array.isArray(saved.words) && saved.words.length ? saved.words : null;
+    var title = presetWords && saved.title ? String(saved.title) : '';
     pendingDrill = { mode: mode, level: level, prompt: prompt };
-    session = createSession(mode, level);
+    if (presetWords) {
+      pendingDrill.words = presetWords;
+      if (title) pendingDrill.title = title;
+    }
+    session = createSession(mode, level, presetWords);
+    session.title = title;
     session.prompt = prompt;
     return {
       html: renderPage(),
@@ -2142,14 +2198,19 @@
     };
   }
 
-  function navigateDrill(mode, level) {
+  function navigateDrill(mode, level, preset) {
     mode = normalizeMode(mode);
     level = normalizeScope(level);
     var path = drillPath(mode, level);
     var now = Date.now();
     if (lastNavigation.path === path && now - lastNavigation.at < 180) return path;
     lastNavigation = { path: path, at: now };
-    rememberDrill({ mode: mode, level: level, prompt: 'audio' });
+    var info = { mode: mode, level: level, prompt: 'audio' };
+    if (preset && Array.isArray(preset.words) && preset.words.length) {
+      info.words = preset.words.slice();
+      if (preset.title) info.title = String(preset.title);
+    }
+    rememberDrill(info);
     var current = String(global.location && global.location.hash || '').replace(/^#/, '');
     if (current === path) {
       // YQ.go(path) would call render() directly and miss the query route.
@@ -2174,13 +2235,21 @@
   }
 
   function openTiles(opts) {
-    var level = typeof opts === 'string' ? opts : (opts && (opts.level || opts.scope)) || defaultLevel();
-    return navigateDrill('tiles', level);
+    var isOpts = !!opts && typeof opts === 'object';
+    var level = typeof opts === 'string' ? opts : (isOpts && (opts.level || opts.scope)) || defaultLevel();
+    var preset = isOpts && Array.isArray(opts.words) && opts.words.length
+      ? { words: opts.words, title: opts.title }
+      : null;
+    return navigateDrill('tiles', level, preset);
   }
 
   function openQuickCards(opts) {
-    var level = typeof opts === 'string' ? opts : (opts && (opts.level || opts.scope)) || defaultLevel();
-    return navigateDrill('quick', level);
+    var isOpts = !!opts && typeof opts === 'object';
+    var level = typeof opts === 'string' ? opts : (isOpts && (opts.level || opts.scope)) || defaultLevel();
+    var preset = isOpts && Array.isArray(opts.words) && opts.words.length
+      ? { words: opts.words, title: opts.title }
+      : null;
+    return navigateDrill('quick', level, preset);
   }
 
   // ----------------------------------------------------------------- exports

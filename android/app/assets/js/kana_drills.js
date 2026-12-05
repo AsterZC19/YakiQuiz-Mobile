@@ -776,6 +776,29 @@
     return masteryFromStats(getStats(), ch);
   }
 
+  // Every unique hiragana/katakana the learner has actually started (level >= 1).
+  // YQ.Progress consumes this to unlock real words built from known kana.
+  function getLearnedChars() {
+    var stats = getStats();
+    var seen = {};
+    var out = [];
+    function add(ch) {
+      if (!ch || typeof ch !== 'string') return;
+      if (seen[ch]) return;
+      if (!KANA_ONLY.test(ch)) return;
+      if (masteryFromStats(stats, ch) < 1) return;
+      seen[ch] = 1;
+      out.push(ch);
+    }
+    kanaPairs().forEach(function (p) {
+      if (!p) return;
+      add(p.hira);
+      add(p.kata);
+    });
+    Object.keys(stats.items || {}).forEach(add);
+    return out;
+  }
+
   function weakFromStats(stats, ch) {
     var it = itemOf(stats, ch);
     if (!it) return false;
@@ -1969,6 +1992,17 @@
     setRoot(sprintResultHtml(pb, oldBest), 'kdr-result-mode');
   }
 
+  // Cross-feature handoff: invite the learner to use freshly learned kana
+  // to build real Japanese words (字块拼词). Safe when Progress is absent.
+  function handoffCard(mode) {
+    if (!YQ || !YQ.Progress || typeof YQ.Progress.renderHandoffCard !== 'function') return '';
+    try {
+      return YQ.Progress.renderHandoffCard('kana', { mode: mode }) || '';
+    } catch (e) {
+      return '';
+    }
+  }
+
   function sprintResultHtml(pb, oldBest) {
     var accuracy = S.answeredCount ? Math.round((S.score / S.answeredCount) * 100) : 0;
     var missed = S.missed.map(function (m) {
@@ -2003,6 +2037,7 @@
               (S.missed.length ? '' : ' disabled') + '>专练错字</button>' +
             '<button type="button" class="btn ghost" data-act="kdExit">返回五十音</button>' +
           '</div>' +
+          handoffCard('sprint') +
         '</div>' +
       '</div>';
   }
@@ -2739,6 +2774,7 @@
               (S.missed.length ? '' : ' disabled') + '>专练错字</button>' +
             '<button type="button" class="btn ghost" data-act="kdExit">返回五十音</button>' +
           '</div>' +
+          handoffCard(mode) +
         '</div>' +
       '</div>';
   }
@@ -2935,6 +2971,7 @@
     getStats: getStats,
     recordResult: recordResult,
     masteryLevel: masteryLevel,
+    getLearnedChars: getLearnedChars,
     isWeak: isWeak,
     getDualProgress: getDualProgress,
     renderHeroSummary: renderHeroSummary,

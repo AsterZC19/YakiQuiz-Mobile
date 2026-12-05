@@ -156,6 +156,7 @@
     var lessonTitle = plan.lesson ? (plan.lesson.lv + ' · ' + plan.lesson.t) : '课程已全部学完';
 
     return '<div class="pad home">' +
+      (YQ.Progress && YQ.Progress.renderHomeSpine ? YQ.Progress.renderHomeSpine() : '') +
       '<div class="home-meta">' +
         '<div class="home-meta-left">' +
           '<span class="hg-dot-matrix" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span>' +
@@ -244,6 +245,7 @@
     var items = [
       { id: '/learn', label: '五十音' },
       { id: '/learn/words', label: '单词' },
+      { id: '/learn/kanji', label: '汉字' },
       { id: '/learn/lessons', label: '入门课' }
     ];
     return '<div class="seg">' + items.map(function (t) {
@@ -729,6 +731,98 @@
       '</div>';
   }
 
+  // ---------- 入门：汉字（优先呈现已学词中出现过的汉字） ----------
+  var kanjiFilter = 'INHERITED';
+  var kanjiShown = 120;
+
+  function inheritedKanjiData() {
+    var progress = global.YQ && global.YQ.Progress;
+    if (!progress || typeof progress.getInheritedKanji !== 'function') {
+      return { list: [], sources: {} };
+    }
+    try {
+      var data = progress.getInheritedKanji() || {};
+      return {
+        list: Array.isArray(data.list) ? data.list : [],
+        sources: data.sources && typeof data.sources === 'object' ? data.sources : {}
+      };
+    } catch (e) {
+      return { list: [], sources: {} };
+    }
+  }
+
+  function kanjiReading(k) {
+    var on = Array.isArray(k.on) ? k.on.slice(0, 2).join('・') : '';
+    var kun = Array.isArray(k.kun) ? k.kun.slice(0, 1).join('・') : '';
+    return [on, kun].filter(Boolean).join(' · ');
+  }
+
+  function kanjiSourceBadge(k, inherited) {
+    var source = inherited.sources ? inherited.sources[k.c] : '';
+    var word = Array.isArray(source) ? (source.filter(Boolean)[0] || '') : (source || '');
+    return word ? '<div class="kanji-from-word">出自：' + esc(word) + '</div>' : '';
+  }
+
+  function learnKanji() {
+    var inherited = inheritedKanjiData();
+    var all = Array.isArray(global.YQ_KANJI) ? global.YQ_KANJI : [];
+    var inheritedCount = inherited.list.length;
+    var levels = ['N5', 'N4', 'N3', 'N2', 'N1'];
+    var counts = {};
+
+    all.forEach(function (k) {
+      var lv = k && k.lv ? k.lv : 'N5';
+      counts[lv] = (counts[lv] || 0) + 1;
+    });
+
+    var list;
+    if (kanjiFilter === 'INHERITED') {
+      list = inherited.list.slice();
+    } else {
+      list = all.filter(function (k) { return kanjiFilter === 'ALL' || (k.lv || 'N5') === kanjiFilter; });
+      // Characters already seen in learned words surface first.
+      list.sort(function (a, b) {
+        return (inherited.sources[b.c] ? 1 : 0) - (inherited.sources[a.c] ? 1 : 0);
+      });
+    }
+
+    var total = list.length;
+    var visible = list.slice(0, kanjiShown);
+    var tiles = visible.map(function (k) {
+      if (!k || !k.c) return '';
+      var reading = kanjiReading(k);
+      return '<div class="v2-card v2-kanji">' +
+        '<span class="v2-icon">' + esc(k.lv || 'KANJI') + (k.s ? ' · ' + k.s + '画' : '') + '</span>' +
+        '<b class="v2-name" style="font-size:30px;line-height:1.15">' + esc(k.c) + '</b>' +
+        (reading ? '<span class="v2-desc">' + esc(reading) + '</span>' : '') +
+        kanjiSourceBadge(k, inherited) +
+      '</div>';
+    }).join('');
+
+    var filterBar = '<div class="tabs-scroll" role="tablist" aria-label="汉字级别筛选">' +
+      '<button type="button" class="tab-chip' + (kanjiFilter === 'INHERITED' ? ' on' : '') + '" data-act="setKanjiFilter" data-v="INHERITED">已学词中出现 (' + inheritedCount + ')</button>' +
+      '<button type="button" class="tab-chip' + (kanjiFilter === 'ALL' ? ' on' : '') + '" data-act="setKanjiFilter" data-v="ALL">全部 (' + all.length + ')</button>' +
+      levels.map(function (lv) {
+        return '<button type="button" class="tab-chip' + (kanjiFilter === lv ? ' on' : '') + '" data-act="setKanjiFilter" data-v="' + lv + '">' + lv + ' (' + (counts[lv] || 0) + ')</button>';
+      }).join('') +
+    '</div>';
+
+    var emptyBlock = kanjiFilter === 'INHERITED'
+      ? empty('还没有从已学词中继承汉字', '先完成一课或背几个单词，这里会自动收拢它们出现过的汉字')
+      : empty('没有找到汉字', '换一个级别看看吧');
+
+    return '<div class="pad">' +
+      learnTabs('/learn/kanji') +
+      pageHead('汉字', 'N5–N1 常用汉字 · 已学词中出现 ' + inheritedCount + ' 个') +
+      '<div class="card dict-panel">' + filterBar +
+        '<div class="muted tiny" style="margin-top:8px">命中 <b>' + fmt(total) + '</b> 个汉字' +
+          (kanjiFilter === 'ALL' ? ' · 已学词来源优先' : '') + '</div>' +
+      '</div>' +
+      (tiles ? '<div class="v2-grid">' + tiles + '</div>' : emptyBlock) +
+      (visible.length < total ? '<button class="btn ghost wide" data-act="kanjiMore">加载更多（已显 ' + visible.length + ' / ' + total + '）</button>' : '') +
+      '</div>';
+  }
+
   // ---------- 入门：课程 ----------
   function learnLessons() {
     var lessons = global.YQ_LESSONS || [];
@@ -846,6 +940,7 @@
         '<button class="btn primary" data-act="lessonQuiz" data-id="' + l.i + '">做本课练习</button>' +
         '<button class="btn ghost" data-act="lessonDone" data-id="' + l.i + '">' + (done ? '已完成 ✓' : '标记为已学') + '</button>' +
       '</div>' +
+      (YQ.Progress && YQ.Progress.renderHandoffCard ? YQ.Progress.renderHandoffCard('lesson', { lesson: l, done: done }) : '') +
       '</div>';
   }
 
@@ -1070,7 +1165,7 @@
     var lessonTotal = statNum('lessons', 30);
     return '<div class="pad">' +
       '<button class="back-btn" data-act="back" data-fallback="/me">← 返回' + esc(YQ.prevLabel('我的')) + '</button>' +
-      pageHead('关于', 'YAKIQUIZ iOS // v2.9.02') +
+      pageHead('关于', 'YAKIQUIZ iOS // v2.9.03') +
       '<section class="card">' +
         '<div class="card-title">这是什么</div>' +
         '<p class="about-p">这是把 Windows 版「YakiQuiz 做题机」移植到安卓的应用。v2.0 将它扩展为完整的 N5→N1 学习体系：五十音、' +
@@ -1216,6 +1311,17 @@
     state.settings.wordKanaRow = el.getAttribute('data-v') || 'all';
     vocabShown = 60;
     YQ.save();
+    YQ.render();
+  });
+
+  YQ.action('setKanjiFilter', function (el) {
+    kanjiFilter = el.getAttribute('data-v') || 'INHERITED';
+    kanjiShown = 120;
+    YQ.render();
+  });
+
+  YQ.action('kanjiMore', function () {
+    kanjiShown += 120;
     YQ.render();
   });
 
@@ -1504,10 +1610,18 @@
 
   YQ.action('lessonDone', function (el) {
     var id = el.getAttribute('data-id');
+    var res = null;
     if (state.lessons[id]) delete state.lessons[id];
-    else { state.lessons[id] = 1; YQ.recordStudy(1, 1); }
+    else {
+      state.lessons[id] = 1;
+      YQ.recordStudy(1, 1);
+      res = YQ.Progress && YQ.Progress.enrollLesson ? YQ.Progress.enrollLesson(id) : null;
+    }
     YQ.save();
     YQ.render();
+    if (res) {
+      YQ.toast('已完成本课！已自动继承 ' + (res.wordsAdded || 0) + ' 个本课词到拼词与复习池');
+    }
   });
 
   YQ.action('lessonQuiz', function (el) {
@@ -1871,6 +1985,8 @@
   YQ.route('/learn', learnKana);
   YQ.route('/learn/kana', learnKana); // alias: drill 返回 / guide 深链兼容
   YQ.route('/learn/words', learnWords);
+  YQ.route('/learn/kanji', learnKanji);
+  YQ.route('/kanji', learnKanji); // alias: progress.js deep links
   YQ.route('/learn/lessons', learnLessons);
   YQ.route('/lesson/:id', lessonDetail);
   YQ.route('/practice', practice);

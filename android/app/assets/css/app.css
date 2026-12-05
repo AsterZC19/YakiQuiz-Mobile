@@ -4090,3 +4090,441 @@ body.immersive .sprint-hud { top: 0; }
   .spot-card.guide-card,
   .qcard-inner { transition: none !important; }
 }
+
+/* -------------------------------------------------------------------------
+   13. Unified progression spine — top hub, stage ladder, mastery funnel,
+       chain, primary CTA, session handoff, stage picker
+   0px geometry · tokens only · light + [data-theme="dark"] parity
+   ------------------------------------------------------------------------- */
+
+/* Top progression hub card */
+.spine-card {
+  position: relative;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--signal);
+  padding: 13px 14px 12px;
+  margin-bottom: 12px;
+  box-shadow: var(--shadow);
+}
+.spine-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.spine-head-main { flex: 1 1 auto; min-width: 0; }
+.spine-head b,
+.spine-head strong { font-size: 13.5px; font-weight: 800; letter-spacing: .05em; color: var(--ink); }
+.spine-kicker {
+  display: block;
+  margin-bottom: 2px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--ink3);
+}
+.spine-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.spine-head-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.spine-stage-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 1px solid var(--signal-border);
+  background: var(--signal-tint);
+  color: var(--ink2);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.spine-stage-badge b { color: var(--ink); font-size: 10px; font-weight: 800; }
+.spine-stage-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--ink2);
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .05em;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.spine-stage-btn:active,
+.spine-stage-btn.on {
+  border-color: var(--signal);
+  background: var(--signal-tint);
+  color: var(--ink);
+}
+
+/* 6-column connected step ladder (S0 .. N1) */
+.spine-ladder {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+  padding: 4px 0 2px;
+  margin: 10px 0 4px;
+}
+.spine-ladder::before {
+  content: "";
+  position: absolute;
+  left: 3%;
+  right: 3%;
+  top: 26px;
+  height: 1px;
+  background: var(--line-strong);
+  z-index: 0;
+}
+.spine-node {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 5px 2px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink3);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  line-height: 1.25;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.spine-node b { font-size: 10px; font-weight: 800; letter-spacing: .04em; color: var(--ink2); }
+.spine-node span { font-size: 8px; font-weight: 500; letter-spacing: 0; color: var(--ink3); }
+.spine-node.done { border-color: var(--green-border); background: var(--green-bg); }
+.spine-node.done,
+.spine-node.done b,
+.spine-node.done span { color: var(--ok); }
+.spine-node.cur {
+  border-color: var(--signal);
+  background: var(--signal-tint);
+  color: var(--ink);
+  box-shadow: inset 0 2px 0 var(--signal);
+}
+.spine-node.cur b,
+.spine-node.cur span { color: var(--ink); }
+.spine-node.locked {
+  border-color: var(--line);
+  background: var(--surface-2);
+  color: var(--ink3);
+  opacity: .62;
+}
+
+/* 6-segment mastery funnel: 不会 → 新学 → 练习 → 不熟 → 熟悉 → 巩固 */
+.spine-funnel { margin: 12px 0 2px; }
+.funnel-bar { display: flex; gap: 2px; height: 10px; }
+.funnel-seg-0,
+.funnel-seg-1,
+.funnel-seg-2,
+.funnel-seg-3,
+.funnel-seg-4,
+.funnel-seg-5 { flex: 1 1 0; min-width: 0; height: 100%; }
+.funnel-seg-0 { background: var(--bad); opacity: .34; }
+.funnel-seg-1 { background: var(--bad); opacity: .58; }
+.funnel-seg-2 { background: var(--signal-border); }
+.funnel-seg-3 { background: var(--signal-tint); box-shadow: inset 0 0 0 1px var(--signal-border); }
+.funnel-seg-4 { background: var(--signal); }
+.funnel-seg-5 { background: var(--ok); }
+.funnel-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 5px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: .02em;
+  line-height: 1.4;
+  color: var(--ink3);
+}
+.funnel-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.funnel-legend b { font-weight: 600; color: var(--ink2); }
+.funnel-legend i { display: inline-block; flex: none; width: 5px; height: 5px; background: var(--signal); }
+.funnel-legend > span:nth-child(1) i { background: var(--bad); opacity: .5; }
+.funnel-legend > span:nth-child(2) i { background: var(--bad); opacity: .75; }
+.funnel-legend > span:nth-child(3) i { background: var(--signal-border); }
+.funnel-legend > span:nth-child(4) i { background: var(--signal-tint); box-shadow: inset 0 0 0 1px var(--signal-border); }
+.funnel-legend > span:nth-child(5) i { background: var(--signal); }
+.funnel-legend > span:nth-child(6) i { background: var(--ok); }
+
+/* Progression chain pills: 假名 → 词 → 字 → 语法 */
+.spine-chain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 10px;
+}
+.chain-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--ink2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.chain-pill b { font-weight: 800; color: var(--ink); }
+.chain-pill.on,
+.chain-pill.active {
+  border-color: var(--signal-border);
+  background: var(--signal-tint);
+  color: var(--ink);
+}
+.spine-chain .chain-sep,
+.spine-chain > i,
+.spine-chain > em {
+  flex: none;
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1;
+  color: var(--ink3);
+  opacity: .8;
+}
+.spine-chain .chain-sep:empty::before,
+.spine-chain > i:empty::before,
+.spine-chain > em:empty::before { content: "→"; }
+
+/* Full-width primary CTA: bold yellow action + minutes pill + crisp reason */
+.spine-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+  width: 100%;
+  margin-top: 12px;
+  padding: 12px 13px 11px;
+  border: 1px solid var(--signal);
+  background: var(--signal);
+  color: var(--signal-ink);
+  text-align: left;
+}
+.spine-cta .cta-title,
+.spine-cta > b {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: block;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: .05em;
+  line-height: 1.3;
+}
+.spine-cta .cta-min {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 1px solid var(--signal-ink);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  line-height: 1.6;
+  white-space: nowrap;
+  opacity: .8;
+}
+.spine-cta .cta-sub,
+.spine-cta > small {
+  flex: 1 1 100%;
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .02em;
+  line-height: 1.4;
+  opacity: .74;
+}
+.spine-cta:active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--card);
+}
+.spine-cta:active .cta-min { border-color: currentColor; }
+
+/* Post-session inheritance banner */
+.handoff-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--signal);
+  padding: 12px 13px;
+  margin: 12px 0;
+  box-shadow: var(--shadow);
+}
+.handoff-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 3px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: .05em;
+  line-height: 1.35;
+  color: var(--ink);
+}
+.handoff-title::before { content: ""; flex: none; width: 5px; height: 12px; background: var(--signal); }
+.handoff-sub {
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: .01em;
+  line-height: 1.5;
+  color: var(--ink2);
+}
+.handoff-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.handoff-actions .btn,
+.handoff-actions > button {
+  flex: 0 1 auto;
+  min-height: 32px;
+  padding: 6px 11px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .05em;
+}
+.handoff-actions .btn.primary,
+.handoff-actions > button.primary {
+  background: var(--signal);
+  border-color: var(--signal);
+  color: var(--signal-ink);
+  box-shadow: none;
+}
+.handoff-actions .btn.ghost { background: var(--card); }
+
+/* Kanji word-origin tag */
+.kanji-from-word {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  margin-top: 4px;
+  padding: 1px 5px;
+  border-left: 2px solid var(--signal-border);
+  background: var(--surface-2);
+  color: var(--ink3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: .03em;
+  line-height: 1.6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Starting-level selector */
+.stage-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 10px;
+}
+.stage-pick-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink2);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .03em;
+  line-height: 1.35;
+  text-align: left;
+}
+.stage-pick-item b { font-size: 12.5px; font-weight: 800; letter-spacing: .05em; color: var(--ink); }
+.stage-pick-item span,
+.stage-pick-item small { font-size: 10.5px; font-weight: 500; letter-spacing: .01em; color: var(--ink3); }
+.stage-pick-item.active {
+  border-color: var(--signal);
+  background: var(--signal-tint);
+  color: var(--ink);
+  box-shadow: inset 2px 0 0 var(--signal);
+}
+.stage-pick-item.active span,
+.stage-pick-item.active small { color: var(--ink2); }
+.stage-pick-item:active { border-color: var(--signal-border); }
+
+/* Keyboard focus */
+.spine-stage-btn:focus-visible,
+.spine-node:focus-visible,
+.chain-pill:focus-visible,
+.spine-cta:focus-visible,
+.stage-pick-item:focus-visible {
+  outline: 1px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Dark theme parity */
+:root[data-theme="dark"] .spine-card { box-shadow: var(--shadow); }
+:root[data-theme="dark"] .spine-node.locked { opacity: .5; }
+:root[data-theme="dark"] .spine-node.cur {
+  box-shadow: inset 0 2px 0 var(--signal), inset 0 0 0 1px var(--signal-border);
+}
+:root[data-theme="dark"] .funnel-seg-0 { opacity: .46; }
+:root[data-theme="dark"] .funnel-seg-1 { opacity: .66; }
+:root[data-theme="dark"] .funnel-legend i { opacity: .92; }
+:root[data-theme="dark"] .spine-cta:active {
+  background: var(--signal-tint);
+  border-color: var(--signal);
+  color: var(--ink);
+}
+:root[data-theme="dark"] .stage-pick-item.active { box-shadow: inset 2px 0 0 var(--signal); }
+
+@media (min-width: 420px) {
+  .stage-pick-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 359px) {
+  .spine-card { padding: 11px 11px 10px; }
+  .spine-ladder { gap: 3px; }
+  .spine-node { min-height: 38px; font-size: 8px; }
+  .spine-node b { font-size: 9px; }
+  .funnel-legend { font-size: 8px; letter-spacing: 0; gap: 2px; }
+  .funnel-legend i { display: none; }
+  .spine-cta { padding: 11px; }
+  .spine-cta .cta-title,
+  .spine-cta > b { font-size: 13px; }
+  .handoff-card { padding: 11px; }
+  .stage-pick-grid { gap: 6px; }
+  .stage-pick-item { padding: 8px; }
+}

@@ -16,7 +16,11 @@
     {
       id: 'home', code: '01', name: '今日首页',
       steps: [
-        { target: '[data-guide="start-daily"]', title: '开始今日学习', body: '点这里按顺序完成：系统课 → 10 新词 → 5 题 → 复习。' },
+        {
+          target: '[data-guide="home-spine"], .spine-card, .hero-card',
+          title: '统一进阶脊柱 S0 → N1',
+          body: '不会 → 巩固 统一成一条主线：自动继承上一步成果，右上角「切换起点」可随时切到零基础或 N5~N1。'
+        },
         { target: '[data-guide="preview-words"]', title: '点词直接发声', body: '今日新词可直接点读试听 VOICEVOX 发音。' },
         { target: '.tb-menu', title: '全部功能菜单', body: '五十音、词库、汉字、系统课、自写朗读都在这里。' },
         { target: '.tb-guide', title: '随时重看引导', body: '首次自动弹一次，以后随时点这里重看。' }
