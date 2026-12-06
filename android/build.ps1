@@ -12,7 +12,7 @@ $BUILD    = "$ROOT\build"
 $DIST     = "$ROOT\dist"
 $KS       = if ($env:YQ_KEYSTORE_PATH) { $env:YQ_KEYSTORE_PATH } else { "$ROOT\keystore\debug.jks" }
 $KS_PASS  = if ($env:YQ_KEYSTORE_PASS) { $env:YQ_KEYSTORE_PASS } else { "changeit" }
-$APK_NAME = "YakiQuiz-Android-3.0.3.apk"
+$APK_NAME = "YakiQuiz-Android-3.0.8.apk"
 
 $env:JAVA_HOME = $JDK
 foreach ($p in @($JDK, $BT, $AJAR)) { if (-not (Test-Path $p)) { throw "missing tool: $p" } }
@@ -33,6 +33,15 @@ $extra = "$BUILD\apk_extra"
 New-Item -ItemType Directory -Force -Path "$BUILD\gen", "$BUILD\classes", "$BUILD\dex", $DIST, $assets, $extra | Out-Null
 Get-ChildItem -LiteralPath "$APP\assets" | Where-Object Name -NotIn @("audio", "data") |
     Copy-Item -Destination $assets -Recurse
+# v3.0.7 ships only the studio kana pack (assets/audio/kana/*.mp3). The legacy v1.x
+# assets/audio/{k,l,w}/*.m4a trees stay out of the APK, as does data/audio.js below.
+$kanaAudioSrc = "$APP\assets\audio\kana"
+if (-not (Test-Path -LiteralPath $kanaAudioSrc)) { throw "missing kana audio directory: $kanaAudioSrc" }
+$kanaAudio = @(Get-ChildItem -LiteralPath $kanaAudioSrc -Filter "*.mp3" -File)
+if ($kanaAudio.Count -eq 0) { throw "no *.mp3 files found in $kanaAudioSrc" }
+New-Item -ItemType Directory -Force -Path "$assets\audio\kana" | Out-Null
+$kanaAudio | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination "$assets\audio\kana" }
+Write-Host "kana audio: $($kanaAudio.Count) MP3s -> assets\audio\kana"
 New-Item -ItemType Directory -Path "$assets\data" | Out-Null
 Get-ChildItem -LiteralPath "$APP\assets\data" -File | Where-Object Name -ne "audio.js" |
     Copy-Item -Destination "$assets\data"
@@ -69,8 +78,8 @@ Run "$BT\aapt2.exe" @(
     "--java", "$BUILD\gen",
     "--min-sdk-version", "26",
     "--target-sdk-version", "34",
-    "--version-code", "24",
-    "--version-name", "3.0.1",
+    "--version-code", "31",
+    "--version-name", "3.0.8",
     "-0", "vvm",
     "--auto-add-overlay",
     "$BUILD\res.zip"

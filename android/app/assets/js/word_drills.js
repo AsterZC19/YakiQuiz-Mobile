@@ -209,7 +209,7 @@
   var readingCacheCount = 0;
 
   function normalizedReading(item) {
-    var raw = String(item && (item.r || item.w) || '');
+    var raw = String(item && (item.kana || item.r || item.w) || '');
     var cached = readingCache[raw];
     if (cached !== undefined) return cached;
     var value = /^[\u3041-\u3096\u30FC]+$/.test(raw) ? raw : toHiragana(raw);
@@ -420,7 +420,10 @@
     if (!item) return null;
     var word = String(item.w || item.word || '');
     if (!word) return null;
-    var reading = String(item.r || item.reading || '');
+    // Word items expose their kana reading as `kana` in lesson packs and as
+    // `r` / `reading` in the shared vocab table. Keep all three in play so a
+    // spoken tile always resolves to an exact kana reading.
+    var reading = String(item.kana || item.r || item.reading || '');
     var lookup = vocabLookup();
     var hit = lookup[word + '|' + reading] || lookup[word] || null;
     var type = item.type === 'u' ? 'u' : (item.type === 'v' ? 'v' : (item.lv === '自建' ? 'u' : 'v'));
@@ -946,7 +949,9 @@
   var CSS = [
     '.wd-page{padding-top:12px;padding-bottom:28px;}',
     '.wd-page.wd-with-dock{padding-bottom:calc(158px + env(safe-area-inset-bottom));}',
-    '.wd-topbar{display:flex;align-items:center;gap:8px;margin:0 0 2px;}',
+    '.wd-page.wd-with-dock .wd-stage{padding-bottom:6px;}',
+    '.wd-page.wd-with-dock .wd-play{padding-bottom:20px;}',
+    '.wd-topbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:8px;margin:0 0 2px;background:var(--bg);padding-top:calc(8px + env(safe-area-inset-top));border-bottom:1px solid var(--line);}',
     '.wd-back{flex:none;height:34px;padding:0 10px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink);font:700 13px/1 var(--font-sans);letter-spacing:.04em;}',
     '.wd-back:active{background:var(--ink);color:var(--card);}',
     '.wd-topbar .wd-guide-btn{flex:none;min-height:34px;padding:0 11px;font-size:13px;font-weight:700;white-space:nowrap;}',
@@ -959,7 +964,7 @@
     '.tile-tray{min-height:62px;}',
     '.tile-slot{min-width:44px;height:48px;font-size:20px;}',
     '.tile-bank{margin-top:14px;gap:8px;}',
-    '.tile-chip{min-height:54px;min-width:54px;font-size:24px;}',
+    '.tile-chip{min-height: 54px;min-width:54px;height:auto;padding:8px 10px;font-size:24px;}',
     '.wd-topmain{flex:1;min-width:0;}',
     '.wd-eyebrow{font-family:var(--font-mono);font-size:9.5px;font-weight:700;letter-spacing:.16em;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
     '.wd-title{margin-top:3px;font-size:18px;font-weight:800;line-height:1.2;letter-spacing:.01em;color:var(--ink);}',
@@ -987,24 +992,31 @@
     '.wd-mode-note{margin:-3px 0 13px;font-family:var(--font-mono);font-size:9.5px;letter-spacing:.08em;color:var(--ink3);}',
     '.wd-inherit-badge{display:inline-block;margin-left:6px;padding:2px 7px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink2);letter-spacing:.03em;}',
     '.wd-title-badge{display:inline-block;margin-left:7px;padding:2px 7px;border:1px solid var(--line-strong);background:var(--surface-2);color:var(--ink2);font:700 9.5px/1.4 var(--font-mono);letter-spacing:.04em;vertical-align:middle;}',
-    '.wd-play{padding:12px;overflow:hidden;}',
+    '.wd-play{padding:14px 14px 18px;overflow:hidden;}',
     '.wd-play.wd-correct{animation:wdOkFlash .68s ease both;}',
     '.wd-play.wd-wrong{animation:wdShake .4s ease both;}',
     '@keyframes wdOkFlash{0%{box-shadow:inset 0 0 0 2px var(--green),0 0 0 0 rgba(24,121,78,.28)}100%{box-shadow:var(--shadow)}}',
     '@keyframes wdShake{0%,100%{transform:translateX(0)}18%{transform:translateX(-5px)}36%{transform:translateX(5px)}54%{transform:translateX(-3px)}72%{transform:translateX(3px)}}',
+    /* Flatten inner chrome so the play card is one surface, not a stack of boxes. */
+    '.wd-play .tile-tray{border:0;border-bottom:1px solid var(--line-strong);background:transparent;padding:0 0 10px;}',
+    '.wd-play .tile-bank{margin-top:16px;padding-bottom:4px;}',
+    '.wd-play .wd-feedback{border:0;border-left:3px solid var(--line-strong);background:transparent;padding:10px 0 2px 11px;margin-top:14px;}',
+    '.wd-play .wd-feedback.ok{border-color:transparent;border-left-color:var(--green);background:transparent;}',
+    '.wd-play .wd-feedback.bad{border-color:transparent;border-left-color:var(--red);background:transparent;}',
+    '.wd-play .wd-word-card{border:0;border-top:1px solid var(--line);background:transparent;box-shadow:none;padding:12px 2px 0;}',
     '.wd-prompt-tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:10px;}',
     '.wd-prompt-tab{height:34px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink2);font-size:13px;font-weight:700;letter-spacing:.03em;}',
     '.wd-prompt-tab.on{background:var(--ink);border-color:var(--ink);color:var(--card);}',
     '.wd-prompt-tab:active{transform:translateY(1px);}',
-    '.wd-prompt-body{display:flex;align-items:center;gap:12px;min-height:88px;padding:7px 2px 10px;}',
+    '.wd-prompt-body{display:flex;align-items:center;gap:14px;min-height:104px;padding: 22px 18px;background:transparent;border:0;}',
     '.wd-audio-orb{flex:none;width:58px;height:58px;display:grid;place-items:center;padding:0;border:1px solid var(--ink);background:var(--surface-2);color:var(--ink);}',
     '.wd-audio-orb .px-spk{width:27px;height:27px;}',
     '.wd-audio-orb:active{background:var(--signal-tint);border-color:var(--signal);}',
     '.wd-prompt-main{flex:1;min-width:0;}',
     '.wd-prompt-kicker{font-family:var(--font-mono);font-size:9px;font-weight:700;letter-spacing:.14em;color:var(--ink3);text-transform:uppercase;}',
-    '.wd-prompt-word{margin-top:3px;font-family:var(--font-jp);font-size:33px;font-weight:800;line-height:1.15;color:var(--ink);word-break:break-all;}',
-    '.wd-prompt-meaning{margin-top:6px;font-size:18px;line-height:1.6;color:var(--ink2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;}',
-    '.wd-mora-count{margin-top:6px;font-family:var(--font-mono);font-size:11px;letter-spacing:.04em;color:var(--ink3);}',
+    '.wd-prompt-word{margin-top:4px;font-family:var(--font-jp);font-size:33px;font-weight:700;line-height:1.15;color:var(--ink);word-break:break-all;letter-spacing:.01em;}',
+    '.wd-prompt-meaning{margin-top:7px;font-size:17px;line-height:1.65;color:var(--ink2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;}',
+    '.wd-mora-count{margin-top:7px;font-family:var(--font-mono);font-size:11px;letter-spacing:.04em;color:var(--ink2);}',
     '.tile-slot.bad{border-color:var(--red);background:var(--red-bg);color:var(--red);}',
     '.tile-slot.good{border-color:var(--green);background:var(--green-bg);color:var(--green);}',
     '.tile-chip.hint{outline:2px solid var(--signal);outline-offset:1px;animation:wdPulse .8s ease 2;}',
@@ -1023,7 +1035,7 @@
     '.wd-feedback-actions .btn{padding:11px 6px;font-size:13px;}',
     '.wd-word-card{margin-top:10px;padding:12px;border:1px solid var(--line-strong);background:var(--card);}',
     '.wd-word-main{display:flex;align-items:center;flex-wrap:wrap;gap:8px;}',
-    '.wd-word-kanji{font-family:var(--font-jp);font-size:28px;font-weight:800;line-height:1.1;color:var(--ink);}',
+    '.wd-word-kanji{font-family:var(--font-jp);font-size:28px;font-weight:700;line-height:1.1;color:var(--ink);}',
     '.wd-word-reading{font-family:var(--font-jp);font-size:16px;font-weight:700;line-height:1;color:var(--ink2);border-bottom:1px solid var(--line-strong);padding-bottom:2px;}',
     '.wd-word-srs{margin-left:auto;font-family:var(--font-mono);font-size:10px;line-height:1.4;letter-spacing:.03em;color:var(--ink3);text-align:right;}',
     '.wd-word-meaning{margin-top:8px;font-size:14.5px;line-height:1.65;color:var(--ink2);}',
@@ -1036,11 +1048,11 @@
     '.wd-quick-card.flipped .qcard-inner{transform:rotateY(180deg);}',
     '.wd-quick-card .qcard-flip{justify-content:flex-start;align-items:stretch;text-align:left;padding:15px;overflow:auto;}',
     '.wd-quick-card .wd-quick-front{align-items:center;justify-content:center;text-align:center;}',
-    '.wd-quick-card .qcard-word{font-size:clamp(40px,12vw,62px);word-break:break-word;overflow-wrap:anywhere;}',
+    '.wd-quick-card .qcard-word{font-size:clamp(40px,12vw,62px);font-weight:700;word-break:break-word;overflow-wrap:anywhere;}',
     '.wd-quick-top{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;}',
     '.wd-card-index{font-family:var(--font-mono);font-size:9.5px;font-weight:700;letter-spacing:.1em;color:var(--ink3);}',
     '.wd-quick-front-main{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;flex:1;min-height:0;width:100%;padding:10px 0;}',
-    '.wd-front-hint{max-width:270px;font-family:var(--font-sans);font-size:13px;font-weight:500;letter-spacing:.02em;line-height:1.5;color:var(--ink3);text-transform:none;}',
+    '.wd-front-hint{max-width:270px;font-family:var(--font-sans);font-size:13px;font-weight:500;letter-spacing:.02em;line-height:1.5;color:var(--ink2);text-transform:none;}',
     '.wd-quick-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;margin-top:auto;padding-top:9px;border-top:1px solid var(--line);}',
     '.wd-flip-btn{height:34px;padding:0 13px;border:1px solid var(--line-strong);background:var(--surface-2);color:var(--ink);font-size:13px;font-weight:700;letter-spacing:.03em;}',
     '.wd-flip-btn:active{background:var(--ink);color:var(--card);}',
@@ -1087,7 +1099,7 @@
     '.wd-empty h2{margin:8px 0 4px;font-size:18px;font-weight:800;color:var(--ink);}',
     '.wd-empty p{margin:0 auto;max-width:290px;font-size:13px;line-height:1.7;color:var(--ink2);}',
     '.wd-empty .wd-summary-actions{margin-top:15px;}',
-    '@media (max-width:360px){.drill-mode-card.wd-mode-card{min-height:128px;padding:11px 10px 10px;}.drill-mode-card.wd-mode-card b{font-size:14px;}.drill-mode-card.wd-mode-card span{font-size:12px;}.wd-prompt-word{font-size:29px;}.tile-chip{min-height:50px;min-width:50px;font-size:22px;}.wd-quick-actions .qcard-btn-bad,.wd-quick-actions .qcard-btn-hard,.wd-quick-actions .qcard-btn-ok{font-size:15px;min-height:54px;}}',
+    '@media (max-width:360px){.drill-mode-card.wd-mode-card{min-height:128px;padding:11px 10px 10px;}.drill-mode-card.wd-mode-card b{font-size:14px;}.drill-mode-card.wd-mode-card span{font-size:12px;}.wd-prompt-word{font-size:29px;}.tile-chip{min-height:54px;min-width:50px;font-size:22px;}.wd-quick-actions .qcard-btn-bad,.wd-quick-actions .qcard-btn-hard,.wd-quick-actions .qcard-btn-ok{font-size:15px;min-height:54px;}}',
     '@media (prefers-reduced-motion:reduce){.wd-play.wd-correct,.wd-play.wd-wrong,.wd-quick-card,.wd-quick-card .qcard-inner,.wd-quick-card.wd-out-left,.wd-quick-card.wd-out-right,.wd-quick-card.wd-out-up,.wd-quick-card.flipped .wd-reading-row .kara-box .mo,.tile-chip.hint{animation:none!important;transition:none!important;}}'
   ].join('\n');
 
@@ -1103,6 +1115,15 @@
   }
 
   // ---------------------------------------------------------------- speakers
+  /** The exact kana reading for a word, whatever field it arrived in. */
+  function wordReading(word) {
+    if (!word) return '';
+    if (word.kana) return String(word.kana);
+    if (word.r) return String(word.r);
+    if (word.reading) return String(word.reading);
+    return '';
+  }
+
   function speakerBtn(text, label, opts) {
     opts = opts || {};
     var value = String(text == null ? '' : text);
@@ -1132,7 +1153,7 @@
   }
 
   function readingKara(word) {
-    var reading = String(word && (word.r || word.w) || '');
+    var reading = wordReading(word) || String(word && word.w || '');
     var moras = splitMoras(reading);
     if (!moras.length) return karaokeFor(reading);
     return moras.map(function (mora, index) {
@@ -1157,15 +1178,14 @@
 
   function speakWord(word, slow, el) {
     if (!word || !YQ || typeof YQ.speak !== 'function') return;
-    var reading = String(word.r || '');
+    var reading = wordReading(word);
     var text = reading || String(word.w || '');
     if (!text) return;
-    var opts = { isJa: true, user: true };
-    if (reading) {
-      opts.reading = reading;
-      opts.isKana = true;
-    }
-    if (slow) opts.rate = 0.72;
+    // Vocabulary is always spoken from its exact kana reading. A completed
+    // word uses a clear learner pace (0.88x) so adjacent vowels such as
+    // あお / あう keep their two mora; the slow control still drops to 0.72x.
+    var opts = { isJa: true, user: true, reading: reading };
+    opts.rate = slow ? 0.72 : 0.88;
     var btn = visibleSpeakerEl() || (el && el.classList ? el : null);
     if (btn) opts.el = btn;
     try {
@@ -1351,8 +1371,13 @@
       tile.bank.map(function (item) {
         var cls = 'tile-chip' + (item.used ? ' used' : '');
         if (tile.hint && !item.used && item.mora === tile.target[0]) cls += ' hint';
-        return '<button type="button" class="' + cls + '" data-wd-act="tile" data-id="' + esc(item.id) +
-          '" data-decoy="' + (item.decoy ? '1' : '0') + '"' + (item.used || locked ? ' disabled' : '') + '>' +
+        // The tile is also a native `speak` target: data-kana makes the
+        // shared handler call YQ.speak(mora, { isKana: true }) for this one
+        // mora, never for the whole word.
+        return '<button type="button" class="' + cls + '" data-wd-act="tile" data-act="speak" data-kana="1" data-text="' +
+          esc(item.mora) + '" data-id="' + esc(item.id) +
+          '" data-decoy="' + (item.decoy ? '1' : '0') + '"' + (item.used || locked ? ' disabled' : '') +
+          ' aria-label="朗读假名 ' + esc(item.mora) + '，点击拼入">' +
           esc(item.mora) + '</button>';
       }).join('') +
     '</div>';
@@ -1370,7 +1395,7 @@
       '<div class="wd-word-main">' +
         '<span class="wd-word-kanji">' + esc(word.w) + '</span>' +
         '<span class="wd-word-reading">' + esc(word.r) + '</span>' +
-        speakerBtn(word.w, '朗读单词', { isJa: true, reading: word.r }) +
+        speakerBtn(wordReading(word) || word.w, '朗读单词', { isJa: true, reading: wordReading(word) }) +
         '<span class="wd-word-srs">' + srsNote + '</span>' +
       '</div>' +
       '<div class="wd-word-meaning">' + esc(word.m || '（暂无释义）') + '</div>' +
@@ -1499,7 +1524,7 @@
         '<div class="qcard-hint wd-front-hint">轻触卡片翻面看释义与例句</div>' +
       '</div>' +
       '<div class="wd-quick-foot">' +
-        speakerBtn(word.w, '朗读单词', { isJa: true, reading: word.r }) +
+        speakerBtn(wordReading(word) || word.w, '朗读单词', { isJa: true, reading: wordReading(word) }) +
         '<button type="button" class="wd-flip-btn" data-wd-act="flip">翻面</button>' +
       '</div>' +
     '</div>';
@@ -1512,7 +1537,7 @@
       '<div class="qcard-word">' + esc(word.w) + '</div>' +
       '<div class="wd-reading-row" data-kara="1">' +
         '<div class="kara-box" data-kara="1" aria-label="' + esc(word.r) + '">' + readingKara(word) + '</div>' +
-        speakerBtn(word.r || word.w, '朗读读音', { isJa: true, isKana: true }) +
+        speakerBtn(wordReading(word) || word.w, '朗读读音', { isJa: true, reading: wordReading(word) }) +
       '</div>' +
       '<div class="qcard-mean">' + esc(word.m || '（暂无释义）') + '</div>' +
       (example
@@ -1523,7 +1548,7 @@
           '</div>'
         : '') +
       '<div class="wd-quick-foot">' +
-        speakerBtn(word.w, '朗读单词', { isJa: true, reading: word.r }) +
+        speakerBtn(wordReading(word) || word.w, '朗读单词', { isJa: true, reading: wordReading(word) }) +
         '<button type="button" class="wd-flip-btn" data-wd-act="flip">收起</button>' +
       '</div>' +
     '</div>';

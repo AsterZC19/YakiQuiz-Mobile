@@ -1,75 +1,90 @@
 /* =========================================================================
-   YakiQuiz Android — Hypergryph (鹰角网络) Design System
-   Based on Dembrandt v0.44.0 tokens extracted from https://www.hypergryph.com/
+   YakiQuiz Android — Hypergryph Volt Yellow (鹰角 Volt) Study Design System
    - Strict 0px border-radius architectural geometry
-   - Monochrome surface hierarchy (#000000 / #101010 / rgba(51,51,51,0.88) / #FFFFFF / #D9D9D9)
-   - Single high-chroma signal accent: Electric Volt Yellow (#F3FF00)
-   - Black ambient halo elevation (0 0 15px 0 #000000)
+   - Clean warm-paper surface hierarchy (#F4F4F2 / #ECECE8 / #FFFFFF / #E4E4DF)
+   - Iconic Hypergryph Volt Yellow accent (#D4E100 light / #DCE846 dark)
+   - No pitch-black slabs in light mode; low-glare AAA text contrast
    - Crisp 0.3s ease micro-interactions & bilingual uppercase indexing
    ========================================================================= */
 
+/* Genshin-style rounded gothic: 寒蝉圆黑体 / Chill Round Gothic (SIL OFL 1.1)
+   Medium (500) is the base UI weight so every stroke has the solid, friendly
+   HYWenHei-like thickness; Bold (700) carries headings, labels and emphasis.
+   Both files cover Simplified Chinese, Japanese kana and CJK kanji. */
 @font-face {
-  font-family: "LXGW Neo XiHei";
-  src: url("../fonts/LXGWNeoXiHeiPlus.woff2") format("woff2");
-  font-weight: 100 900;
+  font-family: "YQ Sans";
+  src: url("../fonts/ChillRoundGothic-Medium.woff2") format("woff2");
+  font-weight: 400 600;
   font-style: normal;
   font-display: swap;
 }
 
-:root {
+@font-face {
+  font-family: "YQ Sans";
+  src: url("../fonts/ChillRoundGothic-Bold.woff2") format("woff2");
+  font-weight: 700 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root,
+[data-theme="light"] {
   color-scheme: light;
-  /* Calm, Content-First Hypergryph Architectural Blueprint (90% neutral / 9% ink / 1% restrained signal) */
+  /* Hypergryph Blueprint: clean warm paper, crisp ink, iconic Volt Yellow accent */
   --hg-volt: #D4E100;
-  --hg-volt-soft: #E9EF8A;
+  --hg-volt-d: #9EA800;
+  --hg-volt-bg: rgba(212, 225, 0, 0.14);
+  --hg-volt-soft: #C6D200;
   --hg-black: #141416;
   --hg-white: #FFFFFF;
   --fz: 1;
-  --font-sans: "LXGW Neo XiHei", "Source Han Sans SC", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-sans: "YQ Sans", "Chill Round Gothic Medium", "Source Han Sans SC", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   --font-display: "Bahnschrift", "DIN Alternate", "Roboto Condensed", "Arial Narrow", "Consolas", sans-serif;
   --font-mono: "Consolas", "SFMono-Regular", "Roboto Mono", monospace;
-  --font-jp: "LXGW Neo XiHei", "Noto Sans CJK JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+  --font-jp: "YQ Sans", "Chill Round Gothic Medium", "Noto Sans CJK JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
 
   --bg: #F4F4F2;
-  --grid-line: rgba(0, 0, 0, 0.025);
+  --bg2: #ECECE8;
+  --grid-line: rgba(24, 24, 27, 0.025);
   --card: #FFFFFF;
   --ink: #18181B;
-  --ink2: #52525B;
-  --ink3: #86868E;
+  --ink2: #55585F;
+  --ink3: #7A7C83;
 
-  /* Restrained accent: Deep Charcoal CTA + Soft Muted Signal Tint (NEVER glaring neon floods!) */
-  --pink: #18181B;
-  --pink-d: #18181B;
-  --pink-l: #ECECE8;
-  --pink-xl: #F6F6F3;
-  --accent-ink: #FFFFFF;
-  --pink-border: #D4D4CE;
-  --pink-shadow: 0 2px 8px rgba(0, 0, 0, 0.10);
+  /* Hypergryph Volt CTA: crisp #D4E100 fills + dark ink (never a black slab) */
+  --pink: #C5D100;
+  --pink-d: #8A9300;
+  --pink-l: #F3F6C8;
+  --pink-xl: #F9FBE6;
+  --accent-ink: #141416;
+  --pink-border: #DFE66A;
+  --pink-shadow: 0 2px 8px rgba(158, 168, 0, 0.16);
 
-  --signal: #C4D000;
-  --signal-ink: #18181B;
-  --signal-tint: #F4F6DC;
-  --signal-border: #CDD55A;
+  --signal: #D4E100;
+  --signal-ink: #141416;
+  --signal-tint: #F5F8D4;
+  --signal-border: #DFE66A;
 
   --line: #E4E4DF;
-  --line-strong: #C8C8C2;
-  --outline: #18181B;
+  --line-strong: #CFCFC8;
+  --outline: #9EA800;
   --radius: 0px;
   --shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
   --nav-h: 62px;
 
-  --surface-2: #F8F8F6;
+  --surface-2: #F0F0EC;
   --surface-muted: #ECECE8;
-  --surface-soft: #F5F5F2;
-  --surface-tint: #FAFAFA;
-  --surface-bar: rgba(255, 255, 255, 0.94);
-  --surface-bar-alpha: rgba(255, 255, 255, 0.96);
-  --surface-floating: rgba(255, 255, 255, 0.94);
-  --surface-hover: #EFEFEB;
+  --surface-soft: #F0F0ED;
+  --surface-tint: #F7F7F4;
+  --surface-bar: rgba(250, 250, 248, 0.94);
+  --surface-bar-alpha: rgba(250, 250, 248, 0.96);
+  --surface-floating: rgba(255, 255, 255, 0.95);
+  --surface-hover: #EDEDE9;
 
-  --ink-body: #27272A;
-  --ink-explain: #3F3F46;
-  --ink-warm: #52525B;
-  --ink-note: #71717A;
+  --ink-body: #2A2A2E;
+  --ink-explain: #414146;
+  --ink-warm: #525257;
+  --ink-note: #6F7177;
 
   --green: #18794E;
   --green-bg: #ECF7F1;
@@ -84,32 +99,32 @@
   --splash-top: #F4F4F2;
   --splash-bottom: #ECECE8;
   --splash-track: #DCDCD6;
-  --track: #E5E5E0;
-  --track-accent: #18181B;
-  --switch-track: #D0D0CA;
+  --track: #E5E5DF;
+  --track-accent: #D4E100;
+  --switch-track: #CFCFC9;
 
-  --purple-bg: #18181B;
-  --purple-ink: #FFFFFF;
+  --purple-bg: #F5F8D4;
+  --purple-ink: #3F4400;
   --mint-bg: #ECECE8;
-  --mint-ink: #3F3F46;
+  --mint-ink: #414146;
 
-  --shade: rgba(12, 12, 14, 0.56);
-  --modal-shade: rgba(12, 12, 14, 0.68);
-  --toast-bg: #18181B;
-  --toast-ink: #FFFFFF;
+  --shade: rgba(20, 20, 24, 0.50);
+  --modal-shade: rgba(20, 20, 24, 0.60);
+  --toast-bg: #1B1B1F;
+  --toast-ink: #F4F4F2;
 
   --seg-shadow: none;
   --knob-shadow: none;
   --slider-shadow: none;
 
-  --result-start: #18181B;
-  --result-end: #232328;
-  --result-outline: #18181B;
+  --result-start: #232326;
+  --result-end: #2C2C30;
+  --result-outline: #232326;
   --result-ink: #FFFFFF;
 
-  --pad-grid-outer: #A0A09A;
-  --pad-grid-inner: #E6E6E0;
-  --pad-ref: #B4B4AE;
+  --pad-grid-outer: #9A9A96;
+  --pad-grid-inner: #E4E4DF;
+  --pad-ref: #B0B0AC;
   --pad-stroke: #18181B;
 }
 
@@ -120,83 +135,87 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  /* Calm, Eye-Friendly Hypergryph Obsidian Dark Mode (Softened Volt #DCE846, never harsh neon) */
+  /* Hypergryph Volt on refined charcoal (iconic #DCE846, never a neon flood) */
   --hg-volt: #DCE846;
+  --hg-volt-d: #DCE846;
+  --hg-volt-bg: rgba(220, 232, 70, 0.14);
+  --hg-volt-soft: #C9D53C;
   --bg: #111113;
-  --grid-line: rgba(255, 255, 255, 0.024);
-  --card: #17171A;
-  --ink: #F2F2F4;
-  --ink2: #B4B4BC;
-  --ink3: #7E7E88;
+  --bg2: #17171A;
+  --grid-line: rgba(255, 255, 255, 0.022);
+  --card: #1A1A1E;
+  --ink: #EAEAEE;
+  --ink2: #ABABB4;
+  --ink3: #7D7D86;
 
   --pink: #DCE846;
   --pink-d: #DCE846;
-  --pink-l: rgba(220, 232, 70, 0.11);
-  --pink-xl: rgba(220, 232, 70, 0.06);
-  --accent-ink: #111113;
-  --pink-border: rgba(220, 232, 70, 0.36);
+  --pink-l: rgba(220, 232, 70, 0.14);
+  --pink-xl: rgba(220, 232, 70, 0.07);
+  --accent-ink: #141416;
+  --pink-border: rgba(220, 232, 70, 0.38);
   --pink-shadow: 0 2px 10px rgba(0, 0, 0, 0.32);
 
   --signal: #DCE846;
-  --signal-ink: #111113;
-  --signal-tint: rgba(220, 232, 70, 0.10);
-  --signal-border: rgba(220, 232, 70, 0.36);
+  --signal-ink: #141416;
+  --signal-tint: rgba(220, 232, 70, 0.12);
+  --signal-border: rgba(220, 232, 70, 0.38);
 
-  --line: rgba(255, 255, 255, 0.09);
-  --line-strong: rgba(255, 255, 255, 0.20);
+  --line: #2B2C32;
+  --line-strong: #3A3B42;
   --outline: #DCE846;
   --shadow: 0 2px 12px rgba(0, 0, 0, 0.36);
 
-  --surface-2: #1D1D21;
-  --surface-muted: #222227;
-  --surface-soft: #141417;
-  --surface-tint: #1B1B1F;
-  --surface-bar: rgba(23, 23, 26, 0.92);
-  --surface-bar-alpha: rgba(23, 23, 26, 0.96);
+  --surface-2: #17171A;
+  --surface-muted: #202024;
+  --surface-soft: #151517;
+  --surface-tint: #17171A;
+  --surface-bar: rgba(17, 17, 19, 0.92);
+  --surface-bar-alpha: rgba(17, 17, 19, 0.96);
   --surface-floating: rgba(26, 26, 30, 0.94);
   --surface-hover: #24242A;
 
-  --ink-body: #DCDCE2;
-  --ink-explain: #D2D2D8;
-  --ink-warm: #A8A8B2;
-  --ink-note: #84848E;
+  --ink-body: #DEDEE3;
+  --ink-explain: #D3D3D8;
+  --ink-warm: #A9A9B0;
+  --ink-note: #85858E;
 
-  --green: #4ADE80;
-  --green-bg: rgba(74, 222, 128, 0.10);
-  --green-border: rgba(74, 222, 128, 0.36);
-  --green-active: rgba(74, 222, 128, 0.18);
-  --red: #F87171;
-  --red-bg: rgba(248, 113, 113, 0.10);
-  --red-border: rgba(248, 113, 113, 0.36);
-  --red-active: rgba(248, 113, 113, 0.18);
-  --gold: #DCE846;
+  --green: #86C9A0;
+  --green-bg: rgba(134, 201, 160, 0.12);
+  --green-border: rgba(134, 201, 160, 0.34);
+  --green-active: rgba(134, 201, 160, 0.20);
+  --red: #E79A9A;
+  --red-bg: rgba(231, 154, 154, 0.12);
+  --red-border: rgba(231, 154, 154, 0.34);
+  --red-active: rgba(231, 154, 154, 0.20);
+  --gold: #D6E35A;
 
   --splash-top: #111113;
-  --splash-bottom: #161619;
-  --splash-track: #27272C;
-  --track: #26262C;
+  --splash-bottom: #151517;
+  --splash-track: #2B2C32;
+  --track: #2B2C32;
   --track-accent: #DCE846;
-  --switch-track: #34343B;
+  --switch-track: #3A3B42;
 
-  --purple-bg: #222227;
-  --purple-ink: #DCE846;
-  --mint-bg: #222227;
-  --mint-ink: #D4D4DC;
+  --purple-bg: rgba(220, 232, 70, 0.13);
+  --purple-ink: #E6F06A;
+  --mint-bg: #202024;
+  --mint-ink: #DEDEE3;
 
   --shade: rgba(0, 0, 0, 0.72);
   --modal-shade: rgba(0, 0, 0, 0.80);
-  --toast-bg: #F2F2F4;
-  --toast-ink: #111113;
+  --toast-bg: #EAEAEE;
+  --toast-ink: #141416;
 
-  --result-start: #17171A;
-  --result-end: #1E1E22;
-  --result-outline: rgba(255, 255, 255, 0.16);
-  --result-ink: #F2F2F4;
+  --result-start: #1A1A1E;
+  --result-end: #232328;
+  --result-outline: rgba(255, 255, 255, 0.14);
+  --result-ink: #EAEAEE;
 
-  --pad-grid-outer: #52525B;
-  --pad-grid-inner: #27272C;
+  --pad-grid-outer: #55555D;
+  --pad-grid-inner: #2B2C32;
   --pad-ref: rgba(220, 232, 70, 0.38);
-  --pad-stroke: #F2F2F4;
+  --pad-stroke: #EAEAEE;
 }
 
 /* STRICT HYPERGRYPH 0px ARCHITECTURAL GEOMETRY */
@@ -225,7 +244,9 @@ html { font-size: calc(16px * var(--fz)); }
 
 body {
   font-size: calc(15.5px * var(--fz));
+  font-weight: 500;
   line-height: 1.62;
+  letter-spacing: 0.01em;
 }
 
 body { min-height: 100vh; }
@@ -234,7 +255,7 @@ button { cursor: pointer; transition: color .3s ease, border-color .3s ease, bac
 h1, h2, h3 { margin: 0; }
 
 #view {
-  padding-top: 52px;
+  padding-top: 50px;
   padding-bottom: calc(24px + env(safe-area-inset-bottom));
   min-height: 100vh;
 }
@@ -242,7 +263,15 @@ h1, h2, h3 { margin: 0; }
 body.immersive #view { padding-top: 0; padding-bottom: 0; }
 body.immersive #topbar { display: none; }
 
-.pad { padding: 14px 15px 26px; }
+.pad { padding: 16px 18px 26px; }
+
+/* The /home shell injects its own .home.hm-home padding (14px top). Keep the
+   shared 16px breathing room while leaving its 18px sides and the 8px bottom
+   clearance for #thumb-nav untouched. */
+body[data-route="/home"] .pad.home.hm-home,
+body.is-home-minimal .pad.home.hm-home {
+  padding-top: 16px;
+}
 .mt8 { margin-top: 8px; }
 .mt12 { margin-top: 12px; }
 .muted { color: var(--ink2); }
@@ -439,7 +468,7 @@ body.loaded #splash { display: none; }
 .card {
   background: var(--card);
   border: 1px solid var(--line);
-  padding: 15px;
+  padding: 16px 18px;
   margin-bottom: 12px;
   box-shadow: var(--shadow);
   position: relative;
@@ -576,9 +605,9 @@ body.loaded #splash { display: none; }
   box-shadow: var(--pink-shadow);
 }
 .btn.primary:active {
-  background: var(--ink);
-  color: var(--card);
-  border-color: var(--ink);
+  background: var(--hg-volt-soft);
+  color: #141416;
+  border-color: var(--hg-volt-soft);
 }
 .btn.ghost {
   background: var(--card);
@@ -1247,14 +1276,15 @@ body.writing .write-top, body.writing .quiz-top, body.writing .write-foot { flex
   left: 0;
   right: 0;
   z-index: 40;
-  height: calc(52px + env(safe-area-inset-top));
-  padding: env(safe-area-inset-top) 12px 0;
+  height: calc(50px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 16px 0;
   background: var(--surface-bar);
-  backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--line-strong);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 .tb-menu {
   display: inline-flex;
@@ -1298,6 +1328,30 @@ body.writing .write-top, body.writing .quiz-top, body.writing .write-foot { flex
   text-overflow: ellipsis;
 }
 .tb-right { display: flex; align-items: center; gap: 6px; flex: none; }
+
+/* Home minimal chrome: drop the 字号 / 引导 / 深色 utility boxes so the top
+   bar keeps its airy hierarchy. Triggered by body.is-home-minimal or the
+   route attribute set by the app shell. */
+body.is-home-minimal #topbar .tb-right,
+body.is-home-minimal #topbar .top-actions,
+body.is-home-minimal #topbar .tb-fz,
+body.is-home-minimal #topbar .tb-guide,
+body.is-home-minimal #topbar .tb-theme,
+body[data-route="/home"] #topbar .tb-right,
+body[data-route="/home"] #topbar .top-actions,
+body[data-route="/home"] #topbar .tb-fz,
+body[data-route="/home"] #topbar .tb-guide,
+body[data-route="/home"] #topbar .tb-theme,
+body.is-home-minimal .top-actions,
+body[data-route="/home"] .top-actions {
+  display: none !important;
+}
+
+/* With the utility cluster gone, the breadcrumb owns the full bar. */
+body.is-home-minimal #topbar .tb-crumb,
+body[data-route="/home"] #topbar .tb-crumb {
+  padding-right: 4px;
+}
 .tb-guide {
   position: relative;
   height: 32px;
@@ -1326,6 +1380,12 @@ body.writing .write-top, body.writing .quiz-top, body.writing .write-foot { flex
   height: 32px;
   padding: 0 8px;
 }
+
+/* Declutter every top bar: reading size and theme now live in the ≡ Drawer
+   quick bar (and /settings), so only ≡ + page title stay on the left and
+   at most the quiet ? / 引导 guide button stays on the right. */
+.topbar .tb-fz,
+.topbar .tb-theme { display: none !important; }
 
 .drawer-mask {
   position: fixed;
@@ -1737,7 +1797,7 @@ body.writing .write-top, body.writing .quiz-top, body.writing .write-foot { flex
 
 .daily-task-card {
   border-left: 3px solid var(--line-strong);
-  padding: 14px 15px;
+  padding: 16px 18px;
 }
 .daily-task-card.next { border-left-color: var(--signal); }
 .daily-task-card.done { border-left-color: var(--green); opacity: .9; }
@@ -1765,14 +1825,14 @@ body.writing .write-top, body.writing .quiz-top, body.writing .write-foot { flex
   position: fixed;
   z-index: 96;
   border: 2px solid var(--signal);
-  box-shadow: 0 0 0 9999px rgba(8, 8, 10, 0.72), 0 0 18px rgba(220, 232, 70, 0.35);
+  box-shadow: 0 0 0 9999px rgba(8, 8, 10, 0.72), 0 0 18px rgba(212, 225, 0, 0.35);
   pointer-events: none;
   transition: top .25s ease, left .25s ease, width .25s ease, height .25s ease;
   animation: spotPulse 1.8s ease-in-out infinite;
 }
 @keyframes spotPulse {
-  0%, 100% { box-shadow: 0 0 0 9999px rgba(8, 8, 10, 0.72), 0 0 0 0 rgba(220, 232, 70, 0.45); }
-  50%      { box-shadow: 0 0 0 9999px rgba(8, 8, 10, 0.72), 0 0 0 6px rgba(220, 232, 70, 0.08); }
+  0%, 100% { box-shadow: 0 0 0 9999px rgba(8, 8, 10, 0.72), 0 0 0 0 rgba(212, 225, 0, 0.45); }
+  50%      { box-shadow: 0 0 0 9999px rgba(8, 8, 10, 0.72), 0 0 0 6px rgba(212, 225, 0, 0.10); }
 }
 .spot-click-hole {
   position: fixed;
@@ -2461,8 +2521,8 @@ body.writing .write-top, body.writing .quiz-top, body.writing .write-foot { flex
 }
 
 /* Pixel-art 5-frame speaker animation (idle = frame 1 without wave; playing = frames 2-5 loop) */
-:root { --spk-wave: #D9C300; }
-:root[data-theme="dark"] { --spk-wave: #F3FF00; }
+:root { --spk-wave: #9EA800; }
+:root[data-theme="dark"] { --spk-wave: #DCE846; }
 
 .px-spk {
   display: inline-block;
@@ -2824,7 +2884,7 @@ body.writing .write-top, body.writing .quiz-top, body.writing .write-foot { flex
   will-change: top, left, width, height;
 }
 
-/* Hypergryph yellow corner brackets. The outer pair lives on the frame
+/* Hypergryph Volt Yellow corner brackets. The outer pair lives on the frame
    pseudo-elements, the inner pair on .guide-corner so both layers stay crisp. */
 .guide-spot-frame::before,
 .guide-spot-frame::after {
@@ -2870,7 +2930,7 @@ body.writing .write-top, body.writing .quiz-top, body.writing .write-foot { flex
   width: 7px;
   height: 7px;
   background: var(--hg-volt);
-  box-shadow: 0 0 0 3px rgba(212, 225, 0, 0.16), 0 0 10px rgba(212, 225, 0, 0.55);
+  box-shadow: 0 0 0 3px rgba(158, 168, 0, 0.18), 0 0 10px rgba(158, 168, 0, 0.40);
   animation: guideBeacon 2.2s ease-in-out infinite;
 }
 @keyframes guideBeacon {
@@ -3356,7 +3416,7 @@ body.writing .write-top, body.writing .quiz-top, body.writing .write-foot { flex
    ------------------------------------------------------------------------- */
 .sprint-hud {
   position: sticky;
-  top: calc(52px + env(safe-area-inset-top));
+  top: calc(50px + env(safe-area-inset-top));
   z-index: 9;
   display: flex;
   align-items: center;
@@ -4705,10 +4765,7 @@ body.immersive .sprint-hud { top: 0; }
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
-  padding-top: 12px;
-  padding-right: 14px;
-  padding-bottom: 10px;
-  padding-left: 14px;
+  padding: 12px 14px calc(16px + env(safe-area-inset-bottom));
   margin-top: auto;
   border-top: 1px solid var(--line);
 }
@@ -4718,14 +4775,14 @@ body.immersive .sprint-hud { top: 0; }
   justify-content: center;
   gap: 4px;
   min-width: 0;
-  min-height: 30px;
+  min-height: 40px;
   padding: 6px 4px;
   background: var(--surface-2);
   border: 1px solid var(--line-strong);
   border-radius: 0;
-  color: var(--ink2);
+  color: var(--ink);
   font-family: var(--font-display);
-  font-size: 10px;
+  font-size: 12.5px;
   font-weight: 700;
   letter-spacing: .06em;
   line-height: 1.2;
@@ -5083,7 +5140,7 @@ body.immersive .sprint-hud { top: 0; }
    ------------------------------------------------------------------------- */
 .gain-toast-host {
   position: fixed;
-  top: calc(env(safe-area-inset-top, 0px) + 52px) !important;
+  top: calc(env(safe-area-inset-top, 0px) + 50px) !important;
   bottom: auto !important;
   right: 12px !important;
   left: auto !important;
@@ -5805,9 +5862,9 @@ body.immersive .sprint-hud { top: 0; }
 }
 
 .kdr-teach-cta.ready {
-  background: var(--signal) !important;
-  border: 1px solid var(--signal) !important;
-  color: var(--signal-ink, #111317) !important;
+  background: var(--hg-volt) !important;
+  border: 1px solid var(--hg-volt) !important;
+  color: #141416 !important;
   font-weight: 800;
 }
 
@@ -5905,7 +5962,8 @@ body.immersive .sprint-hud { top: 0; }
   min-height: 32px;
 }
 
-/* Top-bar reading controls: 34px thumbs, always visible, never neon. */
+/* Reading-size / guide / theme quick buttons: 34px thumbs, never neon.
+   Size and theme are hidden from .topbar (they live in the Drawer quick bar). */
 .tb-fz, .tb-guide, .theme-quick-btn {
   height: 34px;
   padding: 0 9px;
@@ -5931,13 +5989,13 @@ body.immersive .sprint-hud { top: 0; }
 .kdr-audio-btn.speaking,
 .wd-audio-orb.speaking {
   border-color: var(--signal) !important;
-  box-shadow: 0 0 0 3px rgba(212, 225, 0, 0.28);
+  box-shadow: 0 0 0 3px rgba(212, 225, 0, 0.26);
   transform: scale(1.04);
 }
 
 .htd-tool.speaking {
   border-color: var(--signal) !important;
-  box-shadow: 0 0 0 3px rgba(212, 225, 0, 0.28);
+  box-shadow: 0 0 0 3px rgba(212, 225, 0, 0.26);
 }
 
 .kdr-speak-inline.speaking .px-spk .spk-w1,
@@ -5961,22 +6019,29 @@ body.immersive .sprint-hud { top: 0; }
 .wd-audio-orb.speaking .px-spk .spk-w4 { animation: pxSpkW4 .64s steps(1, end) infinite; }
 
 /* -------------------------------------------------------------------------
-   7.3 One-handed bottom navigation (5 hub tabs)
+   7.3 One-handed bottom navigation (4 hub tabs)
+   -------------------------------------------------------------------------
+   Tabs: 01 今日 | 02 五十音 | 03 词库 | 04 复习. The legacy 5th 菜单 column
+   is hidden here (its drawer is reachable from the top-left ≡ button).
    ------------------------------------------------------------------------- */
 #thumb-nav.thumb-nav {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 90;
+  z-index: 40;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: 4px;
   background: var(--surface-bar-alpha);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   border-top: 1px solid var(--line-strong);
-  padding: 4px max(6px, env(safe-area-inset-left)) calc(8px + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-right));
+  padding: 4px max(10px, env(safe-area-inset-left)) calc(8px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-right));
 }
+
+/* The 5th "菜单" tab is redundant with the top-left ≡ drawer button. */
+.tn-btn[data-act="toggleDrawer"] { display: none !important; }
 
 body.immersive #thumb-nav,
 body.writing #thumb-nav { display: none !important; }
@@ -5984,15 +6049,17 @@ body.writing #thumb-nav { display: none !important; }
 body:not(.immersive):not(.writing) .view,
 body:not(.immersive):not(.writing) #view { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
 
+/* Bottom-anchored stack: reserves the top strip for .tn-badge, so even a
+   long "12/15" badge can never sit on top of the 01/02/03/04 code. */
 .tn-btn {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   gap: 2px;
-  min-height: 50px;
-  padding: 5px 2px;
+  min-height: 54px;
+  padding: 4px 2px 2px;
   border: none;
   border-top: 2px solid transparent;
   background: transparent;
@@ -6001,14 +6068,15 @@ body:not(.immersive):not(.writing) #view { padding-bottom: calc(78px + env(safe-
 }
 
 .tn-btn.on {
-  color: var(--ink);
-  border-top-color: var(--signal);
-  background: var(--signal-tint);
+  color: #18181B;
+  border-top-color: var(--hg-volt);
+  background: rgba(212, 225, 0, 0.12);
 }
 
 :root[data-theme="dark"] .tn-btn.on {
-  color: var(--signal);
-  background: rgba(220, 232, 70, 0.09);
+  color: var(--hg-volt);
+  border-top-color: var(--hg-volt);
+  background: var(--hg-volt-bg);
 }
 
 .tn-code {
@@ -6026,24 +6094,37 @@ body:not(.immersive):not(.writing) #view { padding-bottom: calc(78px + env(safe-
   white-space: nowrap;
 }
 
+/* Corner badge: pinned to the tab's top-right, above the 01/02/03/04 lane.
+   The tab stack is bottom-anchored so badge, code and label never overlap. */
 .tn-badge {
   position: absolute;
-  top: 3px;
-  right: 6px;
+  top: 4px;
+  right: 8px;
+  left: auto;
+  transform: none;
   font-style: normal;
   font-family: var(--font-display);
   font-size: 10px;
   font-weight: 800;
+  line-height: 1.2;
   padding: 1px 4px;
-  background: var(--surface-muted);
-  border: 1px solid var(--line-strong);
-  color: var(--ink);
-  line-height: 1.1;
+  background: #D4E100;
+  border: 1px solid #9EA800;
+  color: #141416;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 2;
 }
 .tn-badge.on {
-  background: var(--signal);
-  border-color: var(--signal);
-  color: var(--signal-ink);
+  background: #D4E100;
+  border-color: #9EA800;
+  color: #141416;
+}
+:root[data-theme="dark"] .tn-badge,
+:root[data-theme="dark"] .tn-badge.on {
+  background: #DCE846;
+  border-color: #DCE846;
+  color: #141416;
 }
 .tn-badge.done {
   background: var(--green-bg);
@@ -6110,10 +6191,10 @@ body .htd-primary {
   cursor: pointer;
 }
 body .htd-primary.ready {
-  background: var(--signal) !important;
-  border-color: var(--signal) !important;
-  color: var(--signal-ink, #141416) !important;
-  box-shadow: 0 3px 12px rgba(196, 208, 0, 0.28);
+  background: var(--hg-volt) !important;
+  border-color: var(--hg-volt) !important;
+  color: #141416 !important;
+  box-shadow: 0 3px 12px rgba(158, 168, 0, 0.20);
 }
 body .htd-primary.pending {
   background: var(--surface-soft) !important;
@@ -6135,9 +6216,9 @@ body .htd-primary[hidden] { display: none !important; }
   font-weight: 700;
 }
 .quiz-foot.hg-quiz-foot .btn.primary.is-ready {
-  background: var(--signal) !important;
-  border-color: var(--signal) !important;
-  color: var(--signal-ink) !important;
+  background: var(--hg-volt) !important;
+  border-color: var(--hg-volt) !important;
+  color: #141416 !important;
 }
 
 /* Options live in the lower thumb arc, never under the chin of the phone. */
@@ -6340,10 +6421,10 @@ body .wd-page { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
   min-height: 54px;
   font-size: calc(16.5px * var(--fz));
   font-weight: 800;
-  background: var(--signal) !important;
-  border-color: var(--signal) !important;
-  color: var(--signal-ink, #141416) !important;
-  box-shadow: 0 4px 14px rgba(196, 208, 0, 0.25);
+  background: var(--hg-volt) !important;
+  border-color: var(--hg-volt) !important;
+  color: #141416 !important;
+  box-shadow: 0 4px 14px rgba(158, 168, 0, 0.18);
 }
 
 .home-more-fold {
@@ -6383,36 +6464,36 @@ body .wd-page { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 :root[data-theme="dark"] #guide-dim.spot-scrim { background: rgba(0, 0, 0, 0.82) !important; }
 
 #spot-frame.spot-ring {
-  border: 2px solid #F3FF00 !important;
+  border: 2px solid var(--hg-volt) !important;
   box-shadow:
-    0 0 0 3px rgba(243, 255, 0, 0.28),
+    0 0 0 3px rgba(212, 225, 0, 0.32),
     0 0 24px rgba(0, 0, 0, 0.45),
     0 0 0 9999px var(--guide-scrim) !important;
 }
 
-/* Light mode: obsidian callout against paper-white cards. */
+/* Light mode: crisp ink callout against paper-white cards, volt ring. */
 :root:not([data-theme="dark"]) #spot-card {
-  background: #18181B !important;
-  color: #F4F4F6 !important;
-  border: 2px solid #D4E100 !important;
+  background: #202024 !important;
+  color: #F4F4F2 !important;
+  border: 2px solid var(--hg-volt) !important;
   border-top-width: 4px !important;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42) !important;
+  box-shadow: 0 14px 36px rgba(20, 20, 24, 0.34) !important;
 }
 
-/* Dark mode: bright slate callout with a full volt frame. */
+/* Dark mode: refined charcoal callout with a volt frame. */
 :root[data-theme="dark"] #spot-card {
-  background: #24262E !important;
-  color: #FFFFFF !important;
-  border: 2px solid #DCE846 !important;
+  background: #242428 !important;
+  color: #F4F4F2 !important;
+  border: 2px solid var(--hg-volt) !important;
   border-top-width: 4px !important;
-  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.78) !important;
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.72) !important;
 }
 
 #spot-card .spot-title,
 #spot-card .guide-title,
 #spot-card h3,
 #spot-card b {
-  color: #FFFFFF !important;
+  color: #F4F4F2 !important;
 }
 #spot-card .spot-title,
 #spot-card .guide-title,
@@ -6425,46 +6506,44 @@ body .wd-page { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 #spot-card .spot-body,
 #spot-card .guide-desc,
 #spot-card p {
-  color: #E4E4E7 !important;
+  color: #DEDEE3 !important;
   font-size: 14.5px !important;
   line-height: 1.6 !important;
 }
 #spot-card .spot-step {
-  color: #E4E4E7 !important;
+  color: #DEDEE3 !important;
   font-size: 13px !important;
 }
 
 #spot-card::before {
-  background: #D4E100 !important;
+  background: var(--hg-volt) !important;
   width: 52px !important;
   height: 3px !important;
 }
-:root[data-theme="dark"] #spot-card::before { background: #DCE846 !important; }
 
 #spot-card .guide-step-pill {
-  background: #D4E100 !important;
-  border: 1px solid #D4E100 !important;
+  background: var(--hg-volt) !important;
+  border: 1px solid var(--hg-volt) !important;
   color: #141416 !important;
 }
 #spot-card .guide-step-pill b,
 #spot-card .guide-step-pill em { color: #141416 !important; }
 
 #spot-card .guide-skip {
-  border: 1px solid rgba(255, 255, 255, 0.32) !important;
+  border: 1px solid rgba(244, 244, 242, 0.30) !important;
   background: transparent !important;
-  color: #E4E4E7 !important;
+  color: #DEDEE3 !important;
 }
 
 #spot-card .guide-progress { margin: 9px 0 11px; }
-#spot-card .guide-progress i { background: rgba(255, 255, 255, 0.18); }
-#spot-card .guide-progress i.on { background: #D4E100; }
-:root[data-theme="dark"] #spot-card .guide-progress i.on { background: #DCE846; }
+#spot-card .guide-progress i { background: rgba(244, 244, 242, 0.16); }
+#spot-card .guide-progress i.on { background: var(--hg-volt); }
 
 #spot-card .guide-link-tag {
   margin-top: 10px !important;
   background: rgba(212, 225, 0, 0.14) !important;
-  color: #F0F68A !important;
-  border-left: 3px solid #D4E100 !important;
+  color: var(--hg-volt) !important;
+  border-left: 3px solid var(--hg-volt) !important;
   font-size: 13px !important;
   line-height: 1.55 !important;
 }
@@ -6472,7 +6551,7 @@ body .wd-page { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 #spot-card .guide-card-foot {
   margin-top: 12px;
   padding-top: 11px;
-  border-top: 1px solid rgba(255, 255, 255, 0.16) !important;
+  border-top: 1px solid rgba(244, 244, 242, 0.14) !important;
 }
 #spot-card .guide-card-foot .btn {
   min-height: 44px !important;
@@ -6480,16 +6559,16 @@ body .wd-page { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 }
 #spot-card .guide-card-foot .btn.ghost {
   background: transparent !important;
-  border: 1px solid rgba(255, 255, 255, 0.32) !important;
-  color: #F4F4F6 !important;
+  border: 1px solid rgba(244, 244, 242, 0.30) !important;
+  color: #F4F4F2 !important;
   font-weight: 700 !important;
 }
 #spot-card .guide-card-foot .btn.ghost[disabled] { opacity: .38 !important; }
 
 #spot-card .guide-card-foot .btn.primary,
 #spot-card .guide-card-foot .btn.primary.is-ready {
-  background: #D4E100 !important;
-  border-color: #D4E100 !important;
+  background: var(--hg-volt) !important;
+  border-color: var(--hg-volt) !important;
   color: #141416 !important;
   font-weight: 800 !important;
   min-height: 44px !important;
@@ -6497,14 +6576,6 @@ body .wd-page { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
   font-size: 14.5px !important;
 }
 #spot-card .guide-card-foot .btn.primary b { color: #141416 !important; }
-
-:root[data-theme="dark"] #spot-card .guide-card-foot .btn.primary,
-:root[data-theme="dark"] #spot-card .guide-card-foot .btn.primary.is-ready {
-  background: #DCE846 !important;
-  border-color: #DCE846 !important;
-  color: #111113 !important;
-}
-:root[data-theme="dark"] #spot-card .guide-card-foot .btn.primary b { color: #111113 !important; }
 
 /* =========================================================================
    End of section 7.

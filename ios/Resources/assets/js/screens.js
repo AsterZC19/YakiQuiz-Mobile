@@ -13,6 +13,12 @@
   var flash = null;
   var picked = {};
 
+  // The app shell ships a generic sheet primitive (YQ.sheet). Expose the
+  // explicit openSheet name used by the calm /home goal + progress sheets.
+  if (typeof YQ.openSheet !== 'function' && typeof YQ.sheet === 'function') {
+    YQ.openSheet = function (html, opts) { return YQ.sheet(html, opts); };
+  }
+
   function esc(s) { return YQ.esc(s); }
 
   var STAGES = [
@@ -75,6 +81,521 @@
       '<span class="progress ' + (tone || '') + '"><i style="width:' + pct + '%"></i></span>' +
       '<b class="pr-num">' + value + '<small>/' + max + '</small></b>' +
       '</div>';
+  }
+
+  // =====================================================================
+  // 3-minute micro-learning layer (styles + shared helpers)
+  // Everything below is injected from this file so the rest of the app keeps
+  // its strict 0px Hypergryph geometry and existing design tokens.
+  // =====================================================================
+  var practiceFoldOpen = false;
+  var kanaScreenTab = 'drill';
+  var wordsScreenTab = 'drill';
+  var wordsGuideTried = false;
+  var practiceMicroLevel = '';
+  var lessonMicro = { id: null, index: 0, answers: {}, view: 'micro', deck: null, guideTried: false };
+  var s0Drill = { index: 0, done: false, timer: null };
+
+  var MICRO_CSS = [
+    '.hg-micro-hero,.hg-hero-drill{position:relative;margin:0 0 14px;padding:20px 18px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-left:3px solid var(--hg-volt-d, #9EA800);box-shadow:0 2px 10px rgba(0,0,0,0.03);}',
+    '.hg-micro-kicker{position:relative;z-index:1;display:block;font-family:var(--font-display);font-size:11.5px;font-weight:600;letter-spacing:.06em;color:var(--ink2);}',
+    '.hg-micro-title{position:relative;z-index:1;margin:6px 0 5px;font-size:20px;line-height:1.35;font-weight:700;letter-spacing:.01em;color:var(--ink);}',
+    '.hg-micro-sub{position:relative;z-index:1;margin:0 0 12px;font-size:13.5px;line-height:1.6;color:var(--ink2);}',
+    '.hg-micro-levelrow{position:relative;z-index:1;display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 12px;}',
+    '.hg-lvl-pill{flex:none;padding:3px 8px;border:1px solid var(--line);background:var(--bg, #F5F6F3);color:var(--ink2);font-family:var(--font-display);font-size:10.5px;font-weight:700;letter-spacing:.06em;white-space:nowrap;}',
+    '.hg-lvl-chips{display:flex;flex-wrap:wrap;gap:4px;}',
+    '.hg-lvl-chips .chip{background:var(--bg, #F5F6F3);color:var(--ink2);border-color:var(--line);opacity:1;padding:3px 7px;font-size:10.5px;min-height:26px;}',
+    '.hg-lvl-chips .chip.on{background:var(--card);border-color:var(--line-strong);color:var(--ink);font-weight:700;opacity:1;}',
+    '.btn.hg-micro-cta{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;padding:0 12px;border:1px solid rgba(0,0,0,0.12);background:var(--hg-volt);color:#141416;font-size:15.5px;font-weight:700;line-height:1.25;letter-spacing:.01em;white-space:nowrap;box-shadow:none;}',
+    '.btn.hg-micro-cta:active{background:var(--hg-volt);border-color:rgba(0,0,0,0.22);color:#141416;opacity:.88;}',
+    '.hg-micro-meta{position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:8px;margin-top:9px;font-family:var(--font-mono);font-size:9.5px;letter-spacing:.04em;color:var(--ink3);}',
+    '.hg-micro-meta span::before{content:"// ";color:var(--ink3);}',
+    '.hg-drill-progress{font-family:var(--font-mono);font-size:10px;letter-spacing:.04em;color:var(--ink3);}',
+    '.hg-drill-next{position:relative;z-index:1;margin:0 0 12px;padding:8px 10px;border:1px solid var(--line);background:var(--bg, #F5F6F3);font-size:11.5px;line-height:1.5;color:var(--ink);}',
+    '.hg-drill-next b{color:var(--ink);font-family:var(--font-jp);font-size:13px;font-weight:700;}',
+    '.hg-tabs{margin:2px 0 14px;background:var(--bg2, #ECEEE9);padding:3px;border:1px solid var(--line);gap:4px;}',
+    '.hg-tabs .seg-btn{min-height:44px;font-size:13px;font-weight:600;padding:9px 6px;background:transparent;color:var(--ink2);border:1px solid transparent;}',
+    '.hg-tabs .seg-btn.on{background:var(--card);color:var(--ink);font-weight:700;border:1px solid var(--line);box-shadow:0 1px 3px rgba(0,0,0,0.05);}',
+    '.hg-drill-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:10px 0 4px;}',
+    '.hg-drill-grid.cols-2{grid-template-columns:repeat(2,minmax(0,1fr));}',
+    '.hg-drill-card{min-height:84px;text-align:left;padding:10px 9px;border:1px solid var(--line);background:var(--card);color:var(--ink);}',
+    '.hg-drill-card:active{border-color:var(--hg-volt);background:var(--signal-tint);}',
+    '.hg-drill-card em{display:block;font-style:normal;font-family:var(--font-display);font-size:9px;font-weight:700;letter-spacing:.1em;color:var(--gold);}',
+    '.hg-drill-card b{display:block;margin-top:3px;font-size:12.5px;line-height:1.35;color:var(--ink);}',
+    '.hg-drill-card span{display:block;margin-top:4px;font-size:10px;line-height:1.45;color:var(--ink3);}',
+    '.hg-words-preview{position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:5px;margin:0 0 11px;}',
+    '.hg-word-chip{display:inline-flex;align-items:baseline;gap:4px;padding:4px 8px;border:1px solid var(--line);background:var(--bg, #F5F6F3);color:var(--ink);font-size:11.5px;}',
+    '.hg-word-chip b{font-family:var(--font-jp);font-size:12.5px;font-weight:700;color:var(--ink);}',
+    '.hg-word-chip em{font-style:normal;font-family:var(--font-jp);font-size:9.5px;color:var(--ink3);}',
+    '.hg-kana-link{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;margin:9px 0 0;padding:10px 11px;border:1px solid var(--line);background:var(--card);color:var(--ink2);font-size:11px;text-align:left;}',
+    '.hg-kana-link b{display:block;font-size:12.5px;color:var(--ink);}',
+    '.hg-kana-link span{color:var(--ink3);}',
+    '.hg-fold-panel{border:1px solid var(--line);background:var(--card);margin:0 0 14px;box-shadow:var(--shadow);}',
+    '.hg-fold-panel>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px;font-size:13px;font-weight:700;letter-spacing:.02em;color:var(--ink);list-style:none;cursor:pointer;}',
+    '.hg-fold-panel>summary::-webkit-details-marker{display:none;}',
+    '.hg-fold-panel[open]>summary{border-bottom:1px solid var(--line);background:var(--surface-soft);}',
+    '.hg-fold-body{padding:12px 12px 2px;}',
+    '.hg-fold-body .card{border:0;box-shadow:none;padding:0 0 10px;margin:0 0 10px;border-bottom:1px solid var(--line);}',
+    '.hg-fold-body .card:last-child{border-bottom:0;margin-bottom:0;}',
+    '.hg-exam-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0 12px;border-top:1px dashed var(--line);}',
+    '.hg-exam-row b{display:block;font-size:13px;color:var(--ink);}',
+    '.hg-exam-row span{display:block;margin-top:2px;font-size:10.5px;line-height:1.5;color:var(--ink3);}',
+    '.hg-goal-strip{margin:0 0 10px;padding:10px 11px;background:var(--surface-soft);border:1px solid var(--line);border-left:3px solid var(--hg-volt);}',
+    '.hg-goal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap;}',
+    '.hg-goal-head b{display:block;font-size:13px;line-height:1.35;letter-spacing:.02em;color:var(--ink);}',
+    '.hg-goal-head div>span{display:block;margin-top:2px;font-size:10.5px;line-height:1.5;color:var(--ink3);}',
+    '.hg-freeze-badge{flex:none;display:inline-flex;align-items:center;gap:4px;padding:4px 7px;border:1px solid var(--line-strong);background:var(--card);font-size:10.5px;font-weight:700;color:var(--ink2);white-space:nowrap;}',
+    '.hg-freeze-badge.on{border-color:var(--signal-border);background:var(--signal-tint);color:var(--ink);}',
+    '.hg-goal-pills{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:8px;}',
+    '.hg-goal-pill{min-height:36px;padding:5px 3px;border:1px solid var(--line);background:var(--card);color:var(--ink2);font-size:11px;font-weight:700;letter-spacing:.02em;}',
+    '.hg-goal-pill.on{background:var(--hg-volt);border-color:var(--hg-volt);color:#141416;}',
+    '.hg-goal-pill:active{border-color:var(--hg-volt);}',
+    '.hg-goal-meta{display:flex;justify-content:space-between;gap:8px;margin-top:7px;font-family:var(--font-mono);font-size:9.5px;color:var(--ink3);}',
+    '.qc-est{display:inline-flex;align-items:center;margin-right:6px;padding:1px 5px;border:1px solid var(--line);background:var(--card);font-family:var(--font-mono);font-size:9.5px;font-weight:600;color:var(--ink3);letter-spacing:.02em;white-space:nowrap;}',
+    '.ls-topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px;}',
+    '.ls-topbar .back-btn{flex:1 1 auto;min-width:0;margin:0;}',
+    '.ls-mode-btn{flex:none;min-height:38px;}',
+    '.ls-progress{margin:0 0 11px;}',
+    '.ls-segbar{display:flex;gap:3px;width:100%;height:8px;}',
+    '.ls-segbar i{display:block;flex:1;background:var(--track);}',
+    '.ls-segbar i.done{background:var(--ink2);}',
+    '.ls-segbar i.on{background:var(--hg-volt);}',
+    '.ls-progress-meta{display:flex;justify-content:space-between;gap:10px;margin-top:5px;font-family:var(--font-mono);font-size:10px;color:var(--ink3);letter-spacing:.03em;}',
+    '.pad.lesson-micro{padding-top:0;padding-bottom:calc(104px + env(safe-area-inset-bottom));}',
+    '.lesson-micro .ls-topbar{padding-top:calc(10px + env(safe-area-inset-top));}',
+    '.lesson-micro-card{display:flex;flex-direction:column;min-height:330px;padding:16px 15px;margin:0 0 12px;background:var(--card);border:1px solid var(--line);border-top:3px solid var(--hg-volt);box-shadow:var(--shadow);}',
+    '.lmc-kicker{display:block;font-family:var(--font-display);font-size:10px;font-weight:700;letter-spacing:.18em;color:var(--ink3);}',
+    '.lmc-title{margin:6px 0;font-size:22px;line-height:1.35;font-weight:800;letter-spacing:.01em;color:var(--ink);}',
+    '.lmc-sub{margin:0 0 10px;font-size:13px;line-height:1.65;color:var(--ink2);}',
+    '.lmc-pills{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 10px;}',
+    '.lmc-pills span{padding:2px 7px;border:1px solid var(--line);background:var(--surface-soft);font-family:var(--font-mono);font-size:9.5px;color:var(--ink3);}',
+    '.lmc-goal{padding:10px 11px;margin:2px 0 10px;background:var(--signal-tint);border-left:3px solid var(--hg-volt);}',
+    '.lmc-goal b{display:block;font-size:10.5px;letter-spacing:.08em;color:var(--ink3);}',
+    '.lmc-goal span{display:block;margin-top:3px;font-size:13px;line-height:1.6;color:var(--ink);}',
+    '.lmc-body{margin:0 0 10px;font-size:14px;line-height:1.75;color:var(--ink-body);}',
+    '.lmc-ex{padding:11px 12px;margin:8px 0 10px;background:var(--surface-soft);border:1px solid var(--line);border-left:3px solid var(--ink);}',
+    '.lmc-ex-label{margin-bottom:4px;font-family:var(--font-display);font-size:9.5px;font-weight:700;letter-spacing:.12em;color:var(--ink3);}',
+    '.lmc-jp{font-family:var(--font-jp);font-size:18px;line-height:1.8;color:var(--ink);word-break:break-word;}',
+    '.lmc-rd{margin-top:2px;font-family:var(--font-jp);font-size:11.5px;line-height:1.5;color:var(--ink3);}',
+    '.lmc-cn{margin-top:3px;font-size:12.5px;line-height:1.55;color:var(--ink2);}',
+    '.lmc-speak,.lesson-micro-card .lmc-speak{width:100%;min-height:42px;margin-top:auto;background:var(--bg, #F5F6F3);color:var(--ink);border:1px solid var(--line);font-size:13.5px;font-weight:600;box-shadow:none;}',
+    '.lmc-speak:active,.lesson-micro-card .lmc-speak:active{background:var(--surface-soft);color:var(--ink);border-color:var(--line-strong);}',
+    '.lmc-actions{display:flex;flex-direction:column;gap:8px;margin-top:12px;}',
+    '.lmc-actions .btn{width:100%;min-height:48px;}',
+    '.lmc-words{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 2px;}',
+    '.lmc-word{padding:4px 8px;border:1px solid var(--line);background:var(--card);font-size:11.5px;color:var(--ink2);}',
+    '.lmc-word em{font-style:normal;margin-left:3px;font-size:10px;color:var(--ink3);}',
+    '.lmc-hint{margin-top:8px;font-family:var(--font-mono);font-size:9.5px;line-height:1.5;color:var(--ink3);}',
+    '.ls-check{padding:10px 0 0;margin:0 0 12px;border-top:1px dashed var(--line);}',
+    '.ls-check:first-of-type{padding-top:0;border-top:0;}',
+    '.ls-check-head{display:flex;align-items:flex-start;gap:7px;margin-bottom:7px;}',
+    '.ls-check-no{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;background:var(--ink);color:var(--card);font-family:var(--font-display);font-size:11px;font-weight:700;}',
+    '.ls-check-head b{font-size:14px;line-height:1.55;font-weight:700;color:var(--ink);}',
+    '.ls-listen{align-self:flex-start;margin:0 0 8px;padding:5px 9px;border:1px solid var(--line);background:var(--surface-soft);font-size:11.5px;font-weight:700;color:var(--ink2);}',
+    '.ls-opt-list{display:grid;grid-template-columns:1fr;gap:6px;}',
+    '.ls-opt{display:flex;align-items:flex-start;gap:8px;width:100%;padding:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:13px;line-height:1.5;text-align:left;}',
+    '.ls-opt .ls-opt-mark{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border:1px solid var(--line-strong);font-family:var(--font-display);font-size:10px;font-weight:700;color:var(--ink3);}',
+    '.ls-opt.ok{border-color:var(--ok);background:var(--green-bg);color:var(--green);}',
+    '.ls-opt.ok .ls-opt-mark{border-color:var(--ok);background:var(--ok);color:#fff;}',
+    '.ls-opt.bad{border-color:var(--bad);background:var(--red-bg);color:var(--red);}',
+    '.ls-opt.bad .ls-opt-mark{border-color:var(--bad);background:var(--bad);color:#fff;}',
+    '.ls-opt.locked{cursor:default;}',
+    '.ls-check-fb{margin-top:8px;padding:9px 10px;border-left:3px solid var(--line-strong);background:var(--surface-soft);}',
+    '.ls-check-fb.on-ok{border-left-color:var(--ok);background:var(--green-bg);}',
+    '.ls-check-fb.on-bad{border-left-color:var(--bad);background:var(--red-bg);}',
+    '.ls-check-fb b{display:block;font-size:12px;color:var(--ink);}',
+    '.ls-check-fb p{margin:4px 0 0;font-size:12px;line-height:1.6;color:var(--ink2);}',
+    '.ls-finish{min-height:360px;border-top-color:var(--ok);}',
+    '.ls-finish h2{margin:0 0 8px;font-size:24px;line-height:1.35;color:var(--green);}',
+    '.ls-finish p{margin:0 0 12px;font-size:13px;line-height:1.65;color:var(--ink2);}',
+    '.ls-finish .lmc-actions{margin-top:auto;}',
+    '.ls-footer{position:fixed;left:0;right:0;bottom:0;z-index:45;display:flex;gap:10px;padding:12px 16px calc(18px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);box-shadow:0 -4px 16px rgba(0,0,0,0.04);}',
+    '.ls-footer .btn{flex:1;min-height:50px;font-size:15px;font-weight:700;}',
+    '.ls-footer .btn.primary{background:var(--hg-volt);border:1px solid rgba(0,0,0,0.12);color:#141416;box-shadow:none;}',
+    '.ls-footer .btn.primary:active{background:var(--hg-volt);border-color:rgba(0,0,0,0.22);color:#141416;opacity:.88;}',
+    '@media(max-width:360px){.hg-micro-title{font-size:19px;}.hg-goal-pills{grid-template-columns:1fr;}.hg-goal-pill{min-height:34px;}.hg-drill-grid{grid-template-columns:1fr;}.hg-drill-grid.cols-2{grid-template-columns:repeat(2,minmax(0,1fr));}.hg-freeze-badge{font-size:9.5px;}.ls-footer .btn{font-size:13.5px;}.lmc-title{font-size:20px;}.btn.hg-micro-cta{font-size:14.5px;}}'
+  ].join('');
+
+  // Spatial-focus /home + immersive S0 sentence drill. Injected through the
+  // same #yq-screens-micro-style node so the rest of the app stays untouched.
+  var HOME_FOCUS_CSS = [
+    '/* /home — one-screen spatial focus */',
+    '.home.hm-home{display:flex;flex-direction:column;min-height:calc(100vh - 130px);min-height:calc(100dvh - 52px - 78px - env(safe-area-inset-bottom,0px));padding:14px 18px 8px;}',
+    '.hm-status-bar{display:flex;flex:0 0 auto;align-items:center;justify-content:space-between;gap:8px;width:100%;max-width:420px;margin:0 auto;}',
+    '.hm-status-pill{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:0 0 auto;height:34px;padding:0 10px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink2);font-family:var(--font-sans);font-size:calc(11.5px * var(--fz));font-weight:700;line-height:1;letter-spacing:.01em;white-space:nowrap;}',
+    '.hm-status-pill:active{border-color:var(--hg-volt);color:var(--ink);}',
+    '.hm-stage-code{color:var(--ink);font-family:var(--font-display);letter-spacing:.08em;}',
+    '.hm-stage-dot{color:var(--ink3);}',
+    '.hm-stage-name{color:var(--ink2);}',
+    '.hm-caret{margin-left:1px;color:var(--ink3);font-size:10px;}',
+    '.hm-fire{font-size:12px;line-height:1;}',
+    '.hm-goal-pill{font-family:var(--font-mono);font-size:calc(10.5px * var(--fz));letter-spacing:0;}',
+    '.hm-path-track{display:flex;flex:0 0 auto;align-items:flex-start;justify-content:center;width:100%;max-width:380px;margin:28px auto 24px;padding:0 2px;}',
+    '.hm-path-item{display:flex;flex:0 0 54px;flex-direction:column;align-items:center;gap:8px;min-width:0;}',
+    '.hm-path-node{display:inline-flex;align-items:center;justify-content:center;flex:none;width:38px;height:38px;padding:0;border:1px solid var(--line-strong);background:var(--card);color:var(--ink3);font-family:var(--font-display);font-size:calc(12px * var(--fz));font-weight:800;line-height:1;letter-spacing:.04em;}',
+    'button.hm-path-node{cursor:pointer;}',
+    'button.hm-path-node:active{transform:translateY(1px);}',
+    '.hm-path-node.done{border-color:var(--green);background:var(--green);color:#FFFFFF;}',
+    ':root[data-theme="dark"] .hm-path-node.done{color:#101012;}',
+    '.hm-path-node.current{border:2px solid var(--hg-volt);background:var(--hg-volt);color:#141416;animation:hmNodePulse 2.6s ease-in-out infinite;}',
+    '.hm-path-node.future{background:transparent;color:var(--ink3);opacity:.72;}',
+    '.hm-path-node.locked{background:transparent;border-style:dashed;color:var(--ink3);opacity:.42;}',
+    '.hm-path-item.done .hm-path-label{color:var(--green);}',
+    '.hm-path-item.current .hm-path-label{color:var(--ink);font-weight:700;}',
+    '.hm-path-item.locked .hm-path-label{opacity:.62;}',
+    '.hm-path-label{display:block;max-width:100%;font-size:calc(10px * var(--fz));font-weight:600;line-height:1.25;letter-spacing:.01em;color:var(--ink3);white-space:nowrap;}',
+    '.hm-path-line{flex:1 1 auto;min-width:10px;height:1px;margin-top:19px;background:var(--line);}',
+    '.hm-path-line.done{background:var(--green-border);}',
+    '.hm-focus-stage{display:flex;flex:1 1 auto;flex-direction:column;justify-content:center;align-items:stretch;min-height:0;padding:12px 0 20px;text-align:center;}',
+    '.hm-focus-inner{display:flex;flex-direction:column;align-items:center;width:100%;max-width:390px;margin:0 auto;}',
+    '.hm-eyebrow{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-family:var(--font-mono);font-size:calc(10px * var(--fz));font-weight:700;line-height:1.4;letter-spacing:.16em;color:var(--ink3);text-transform:uppercase;}',
+    '.hm-eyebrow::before{content:"";display:block;flex:none;width:6px;height:6px;background:var(--hg-volt);}',
+    '.hm-focus-title{max-width:360px;margin:10px 0 8px;font-size:calc(24px * var(--fz));font-weight:700;line-height:1.3;letter-spacing:.01em;color:var(--ink);overflow-wrap:anywhere;}',
+    '.hm-focus-sub{max-width:320px;margin:0;font-size:calc(14px * var(--fz));line-height:1.65;font-weight:400;color:var(--ink2);overflow-wrap:anywhere;}',
+    '.hm-action-zone{flex:0 0 auto;width:100%;max-width:420px;margin:0 auto;padding-top:4px;}',
+    '.btn.hm-main-cta{width:100%;min-height:56px;padding:0 18px;border:1px solid var(--hg-volt);background:var(--hg-volt);color:#141416;font-size:calc(16.5px * var(--fz));font-weight:800;line-height:1.2;letter-spacing:.04em;box-shadow:0 2px 10px rgba(0,0,0,0.05);}',
+    '.btn.hm-main-cta:active{background:var(--hg-volt);border-color:var(--hg-volt);color:#141416;opacity:.88;box-shadow:none;}',
+    '.hm-progress-link{display:block;min-height:28px;margin:10px auto 0;padding:4px 6px;border:0;background:transparent;color:var(--ink3);font-family:var(--font-mono);font-size:calc(10.5px * var(--fz));line-height:1.4;letter-spacing:.04em;text-align:center;}',
+    '.hm-progress-link:active{color:var(--ink);}',
+    '@keyframes hmNodePulse{0%,100%{box-shadow:0 0 0 3px var(--hg-volt-bg, rgba(212, 225, 0, 0.14));}50%{box-shadow:0 0 0 7px var(--hg-volt-bg, rgba(212, 225, 0, 0.14)),0 0 14px var(--hg-volt-bg, rgba(212, 225, 0, 0.14));}}',
+    '/* calm bottom sheets */',
+    '.hm-sheet{padding:2px 1px 4px;text-align:left;}',
+    '.hm-sheet-kicker{display:block;font-family:var(--font-mono);font-size:calc(9.5px * var(--fz));font-weight:700;line-height:1.4;letter-spacing:.16em;color:var(--ink3);}',
+    '.hm-sheet-title{margin:6px 0 4px;font-size:calc(20px * var(--fz));font-weight:700;line-height:1.35;letter-spacing:.01em;color:var(--ink);}',
+    '.hm-sheet-sub{margin:0 0 14px;font-size:calc(13px * var(--fz));line-height:1.6;color:var(--ink2);}',
+    '.hm-sheet-steps{display:flex;flex-direction:column;gap:7px;margin:4px 0 12px;}',
+    '.hm-sheet-step{display:flex;align-items:center;gap:10px;width:100%;padding:11px 12px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-align:left;}',
+    '.hm-sheet-step:active{border-color:var(--hg-volt);}',
+    '.hm-sheet-step.current{border-color:var(--signal-border);background:var(--signal-tint);}',
+    '.hm-sheet-step.done{border-color:var(--green-border);background:var(--green-bg);}',
+    '.hm-sheet-step.locked{opacity:.55;}',
+    '.hm-sheet-no{display:inline-flex;flex:none;align-items:center;justify-content:center;width:28px;height:28px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink3);font-family:var(--font-display);font-size:11px;font-weight:700;line-height:1;}',
+    '.hm-sheet-step.done .hm-sheet-no{border-color:var(--green);background:var(--green);color:#FFFFFF;}',
+    ':root[data-theme="dark"] .hm-sheet-step.done .hm-sheet-no{color:#101012;}',
+    '.hm-sheet-step.current .hm-sheet-no{border-color:var(--hg-volt);background:var(--hg-volt);color:#141416;}',
+    '.hm-sheet-main{flex:1 1 auto;min-width:0;}',
+    '.hm-sheet-main b{display:block;font-size:calc(13.5px * var(--fz));font-weight:700;line-height:1.35;color:var(--ink);}',
+    '.hm-sheet-main em{display:-webkit-box;overflow:hidden;margin-top:2px;font-style:normal;font-size:calc(10.5px * var(--fz));line-height:1.45;color:var(--ink3);-webkit-box-orient:vertical;-webkit-line-clamp:2;}',
+    '.hm-sheet-stamp{flex:none;font-family:var(--font-mono);font-size:9.5px;line-height:1.3;color:var(--ink3);text-align:right;}',
+    '.hm-sheet-step.done .hm-sheet-stamp{color:var(--green);}',
+    '.hm-sheet-step.current .hm-sheet-stamp{color:var(--ink);font-weight:700;}',
+    '.hm-sheet-close{margin-top:4px;}',
+    '.hm-goal-options{display:flex;flex-direction:column;gap:8px;margin:0 0 12px;}',
+    '.hm-goal-opt{display:flex;align-items:center;gap:12px;width:100%;padding:12px 13px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-align:left;}',
+    '.hm-goal-opt:active{border-color:var(--hg-volt);}',
+    '.hm-goal-opt.on{border-color:var(--signal-border);background:var(--signal-tint);}',
+    '.hm-goal-label{flex:none;min-width:86px;}',
+    '.hm-goal-label b{display:block;font-size:calc(14px * var(--fz));font-weight:700;line-height:1.35;color:var(--ink);}',
+    '.hm-goal-label em{display:block;margin-top:2px;font-style:normal;font-family:var(--font-mono);font-size:9.5px;line-height:1.3;color:var(--ink3);}',
+    '.hm-goal-opt.on .hm-goal-label em{color:var(--ink2);}',
+    '.hm-goal-desc{flex:1 1 auto;min-width:0;font-size:calc(11.5px * var(--fz));line-height:1.45;color:var(--ink3);}',
+    '.hm-goal-check{display:inline-flex;flex:none;align-items:center;justify-content:center;width:20px;height:20px;color:var(--ink);font-size:13px;font-weight:700;}',
+    '.hm-freeze-row{display:flex;flex-direction:column;gap:3px;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-left:3px solid var(--hg-volt);background:var(--surface-soft);color:var(--ink2);font-size:calc(12px * var(--fz));line-height:1.5;}',
+    '.hm-freeze-row b{font-size:calc(12.5px * var(--fz));font-weight:700;color:var(--ink);}',
+    '.hm-freeze-row.on{border-left-color:var(--green);background:var(--green-bg);}',
+    '/* immersive S0 sentence drill */',
+    '.s0d-screen{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;padding:calc(12px + env(safe-area-inset-top,0px)) 20px calc(16px + env(safe-area-inset-bottom,0px));background:var(--bg);}',
+    '.s0d-top{display:flex;flex:0 0 auto;align-items:center;justify-content:space-between;gap:12px;min-height:40px;}',
+    '.s0d-exit{display:inline-flex;align-items:center;justify-content:center;flex:none;width:38px;height:38px;padding:0;border:1px solid var(--line-strong);background:var(--card);color:var(--ink2);font-size:15px;line-height:1;}',
+    '.s0d-exit:active{border-color:var(--hg-volt);color:var(--ink);}',
+    '.s0d-top-label{flex:1 1 auto;min-width:0;font-family:var(--font-display);font-size:10.5px;font-weight:700;line-height:1.3;letter-spacing:.14em;color:var(--ink3);}',
+    '.s0d-count{flex:none;font-family:var(--font-mono);font-size:11px;line-height:1.3;color:var(--ink3);}',
+    '.s0d-progress{flex:0 0 auto;margin:18px 0 0;}',
+    '.s0d-segbar{display:flex;gap:4px;width:100%;height:6px;}',
+    '.s0d-segbar i{display:block;flex:1;background:var(--track);}',
+    '.s0d-segbar i.done{background:var(--green);}',
+    '.s0d-segbar i.on{background:var(--hg-volt);}',
+    '.s0d-progress-meta{display:flex;justify-content:space-between;gap:10px;margin-top:7px;font-family:var(--font-mono);font-size:10px;line-height:1.4;letter-spacing:.04em;color:var(--ink3);}',
+    '.s0d-card{display:flex;flex:1 1 auto;flex-direction:column;align-items:center;justify-content:center;min-height:300px;margin:18px 0 16px;padding:28px 22px;border:1px solid var(--line);border-top:3px solid var(--hg-volt);background:var(--card);text-align:center;}',
+    '.s0d-kicker{display:block;font-family:var(--font-display);font-size:calc(10px * var(--fz));font-weight:700;line-height:1.4;letter-spacing:.16em;color:var(--ink3);}',
+    '.s0d-card .s0d-kara.kara-box{width:100%;margin:20px 0 10px;padding:0;border:0;background:transparent;color:var(--ink);font-family:var(--font-jp);font-size:clamp(30px, 9vw, 46px);font-weight:600;line-height:1.55;letter-spacing:.05em;text-align:center;}',
+    '.s0d-card .s0d-kara .mo{display:inline-block;padding:0 1px;}',
+    '.s0d-reading{margin:0 0 6px;font-family:var(--font-jp);font-size:calc(12px * var(--fz));line-height:1.5;letter-spacing:.04em;color:var(--ink3);}',
+    '.s0d-zh{margin:8px 0 24px;font-size:calc(14px * var(--fz));line-height:1.65;color:var(--ink2);}',
+    '.s0d-audio{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;max-width:360px;}',
+    '.s0d-audio .btn{width:100%;min-height:48px;font-size:calc(13px * var(--fz));}',
+    '.s0d-cta-zone{flex:0 0 auto;width:100%;max-width:420px;margin:0 auto;}',
+    '.btn.s0d-next{width:100%;min-height:56px;border:1px solid var(--hg-volt);background:var(--hg-volt);color:#141416;font-size:calc(16px * var(--fz));font-weight:800;line-height:1.2;letter-spacing:.03em;}',
+    '.btn.s0d-next:active{background:var(--hg-volt);border-color:var(--hg-volt);color:#141416;opacity:.88;}',
+    '.s0d-skip{display:block;min-height:28px;margin:10px auto 0;padding:4px 6px;border:0;background:transparent;color:var(--ink3);font-family:var(--font-mono);font-size:calc(10.5px * var(--fz));line-height:1.4;}',
+    '.s0d-skip:active{color:var(--ink);}',
+    '.s0d-complete{justify-content:center;align-items:center;text-align:center;}',
+    '.s0d-complete-inner{display:flex;flex:1 1 auto;flex-direction:column;align-items:center;justify-content:center;width:100%;max-width:380px;margin:0 auto;}',
+    '.s0d-complete-mark{display:inline-flex;align-items:center;justify-content:center;width:58px;height:58px;margin-bottom:20px;border:1px solid var(--green-border);background:var(--green-bg);color:var(--green);font-size:28px;font-weight:700;line-height:1;}',
+    '.s0d-complete h1{margin:10px 0 8px;font-size:calc(26px * var(--fz));font-weight:700;line-height:1.3;color:var(--ink);}',
+    '.s0d-complete p{max-width:300px;margin:0;font-size:calc(14px * var(--fz));line-height:1.65;color:var(--ink2);}',
+    '.s0d-complete-meta{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;margin-top:18px;font-family:var(--font-mono);font-size:10px;line-height:1.4;letter-spacing:.03em;color:var(--ink3);}',
+    '.s0d-complete-meta span{padding:3px 7px;border:1px solid var(--line);background:var(--surface-soft);}',
+    '.s0d-auto-note{margin-top:10px;font-family:var(--font-mono);font-size:10px;line-height:1.4;letter-spacing:.03em;color:var(--ink3);text-align:center;}',
+    '@media(max-height:640px){.hm-path-track{margin:18px auto 14px;}.hm-focus-stage{padding:4px 0 10px;}.hm-focus-title{font-size:calc(21px * var(--fz));}.hm-focus-sub{line-height:1.55;}.s0d-card{min-height:240px;padding:20px 18px;}.s0d-card .s0d-kara.kara-box{font-size:clamp(26px, 8vw, 38px);margin:14px 0 8px;}.s0d-zh{margin-bottom:18px;}}',
+    '@media(max-width:360px){.home.hm-home{padding-left:15px;padding-right:15px;}.hm-status-pill{padding:0 8px;font-size:calc(10.5px * var(--fz));}.hm-goal-pill{font-size:calc(9.5px * var(--fz));}.hm-path-item{flex-basis:50px;}.hm-focus-title{font-size:calc(22px * var(--fz));}.hm-goal-label{min-width:78px;}.s0d-screen{padding-left:15px;padding-right:15px;}.s0d-audio{grid-template-columns:1fr;}}',
+    '@media(prefers-reduced-motion:reduce){.hm-path-node.current{animation:none;box-shadow:0 0 0 4px var(--hg-volt-bg, rgba(212, 225, 0, 0.14));}}'
+  ].join('');
+
+  function ensureScreensMicroStyles() {
+    if (!global.document || !global.document.head) return;
+    if (global.document.getElementById('yq-screens-micro-style')) return;
+    var style = global.document.createElement('style');
+    style.id = 'yq-screens-micro-style';
+    style.type = 'text/css';
+    style.appendChild(global.document.createTextNode(MICRO_CSS + '\n' + HOME_FOCUS_CSS));
+    global.document.head.appendChild(style);
+  }
+
+  var DAILY_GOAL_KEY = 'yq_daily_goal_min';
+  var STREAK_FREEZE_KEY = 'yq_streak_freeze_week';
+
+  function microPad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  function microDateKey(d) {
+    return d.getFullYear() + '-' + microPad2(d.getMonth() + 1) + '-' + microPad2(d.getDate());
+  }
+
+  function microWeekInfo() {
+    var now = new Date();
+    var today = microDateKey(now);
+    var monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    var day = monday.getDay();
+    monday.setDate(monday.getDate() + (day === 0 ? -6 : 1 - day));
+    var missed = 0;
+    for (var i = 0; i < 7; i++) {
+      var d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+      var key = microDateKey(d);
+      if (key === today) break;
+      if (!(state.stats && state.stats.days && state.stats.days[key] > 0)) missed++;
+    }
+    return { week: microDateKey(monday), missed: missed, today: today };
+  }
+
+  function readDailyGoalMin() {
+    var value = 0;
+    try { value = parseInt(localStorage.getItem(DAILY_GOAL_KEY), 10); } catch (e) { value = 0; }
+    return (value === 6 || value === 12) ? value : 3;
+  }
+
+  function writeDailyGoalMin(value) {
+    try { localStorage.setItem(DAILY_GOAL_KEY, String(value)); } catch (e) { /* storage full */ }
+  }
+
+  function readStreakFreeze() {
+    try {
+      var raw = localStorage.getItem(STREAK_FREEZE_KEY);
+      if (!raw) return null;
+      var obj = JSON.parse(raw);
+      return obj && typeof obj === 'object' ? obj : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function writeStreakFreeze(obj) {
+    try { localStorage.setItem(STREAK_FREEZE_KEY, JSON.stringify(obj)); } catch (e) { /* storage full */ }
+  }
+
+  // A single missed day in the current Mon–Sun week is automatically frozen.
+  // The previous streak is snapshotted before core can reset it to 1.
+  function syncStreakFreeze() {
+    var info = microWeekInfo();
+    var stored = readStreakFreeze();
+    var changed = false;
+    if (!stored || stored.week !== info.week) {
+      stored = { week: info.week, protected: false, prevStreak: 0, missed: info.missed };
+      changed = true;
+    }
+    if (!stored.protected && info.missed <= 1) {
+      var current = YQ.streak();
+      if (current > (Number(stored.prevStreak) || 0)) {
+        stored.prevStreak = current;
+        changed = true;
+      }
+    }
+    if (!stored.protected && info.missed === 1 &&
+        (YQ.streak() > 0 || (Number(stored.prevStreak) || 0) > 0)) {
+      stored.protected = true;
+      stored.prevStreak = Math.max(YQ.streak(), Number(stored.prevStreak) || 0);
+      stored.missed = info.missed;
+      changed = true;
+    }
+    if (stored.protected) {
+      var prev = Number(stored.prevStreak) || 0;
+      if (YQ.streak() > prev) { stored.prevStreak = YQ.streak(); changed = true; }
+      if (stored.missed !== info.missed) { stored.missed = info.missed; changed = true; }
+    }
+    if (changed) writeStreakFreeze(stored);
+    return stored;
+  }
+
+  function displayStreak() {
+    var freeze = syncStreakFreeze();
+    var value = YQ.streak();
+    if (freeze && freeze.protected) {
+      var prev = Number(freeze.prevStreak) || 0;
+      if (prev > value) value = prev;
+    }
+    return value;
+  }
+
+  var STEP_EST_MIN = {
+    'lesson': 3,
+    'words': 2,
+    'quiz': 3,
+    'review': 2,
+    's0-kana': 3,
+    's0-words': 2,
+    's0-sentences': 2
+  };
+
+  function stepEstMinutes(step) {
+    if (!step) return 3;
+    var key = String(step.id || '');
+    if (STEP_EST_MIN[key] != null) return STEP_EST_MIN[key];
+    var kind = String(step.kind || '');
+    if (STEP_EST_MIN[kind] != null) return STEP_EST_MIN[kind];
+    if (key.indexOf('kana') >= 0) return 3;
+    if (key.indexOf('word') >= 0) return 2;
+    if (key.indexOf('quiz') >= 0 || key.indexOf('grammar') >= 0) return 3;
+    if (key.indexOf('review') >= 0) return 2;
+    return 3;
+  }
+
+  function dailyGoalStrip(plan) {
+    var goalMin = readDailyGoalMin();
+    var freeze = syncStreakFreeze();
+    var streak = freeze && freeze.protected
+      ? Math.max(YQ.streak(), Number(freeze.prevStreak) || 0)
+      : YQ.streak();
+    var steps = (plan && plan.steps) || [];
+    var remaining = 0;
+    for (var i = 0; i < steps.length; i++) if (!steps[i].done) remaining += stepEstMinutes(steps[i]);
+    var protectedNow = !!(freeze && freeze.protected && freeze.missed === 1);
+    var badge = '🛡️ 断签保护已开启' + (protectedNow ? ' · 🛡️ 已自动保护连胜' : '');
+    var note = protectedNow
+      ? '本周漏签 1 天，已用保护卡兜住，连胜继续累积。'
+      : (freeze && freeze.protected
+        ? '本周保护已使用，继续完成今日任务稳住连胜。'
+        : '本周未使用保护卡 · 漏签 1 天自动兜底。');
+    var pills = [
+      { min: 3, label: '轻松 3分钟' },
+      { min: 6, label: '标准 6分钟' },
+      { min: 12, label: '冲刺 12分钟' }
+    ].map(function (item) {
+      var on = item.min === goalMin;
+      return '<button type="button" class="hg-goal-pill' + (on ? ' on' : '') + '" data-act="setDailyGoalMin" data-v="' +
+        item.min + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + item.label + '</button>';
+    }).join('');
+    return '<div class="hg-goal-strip" data-guide="daily-goal-strip">' +
+      '<div class="hg-goal-head">' +
+        '<div><b>今日轻量目标</b><span>连续 ' + streak + ' 天 · ' + note + '</span></div>' +
+        '<span class="hg-freeze-badge' + (protectedNow ? ' on' : '') + '">' + badge + '</span>' +
+      '</div>' +
+      '<div class="hg-goal-pills" role="group" aria-label="每日学习时长目标">' + pills + '</div>' +
+      '<div class="hg-goal-meta"><span>今日剩余 ' + (remaining > 0 ? ('约 ' + remaining + ' 分钟') : '已清空') +
+        '</span><span>目标 ' + goalMin + ' 分钟</span></div>' +
+    '</div>';
+  }
+
+  // Pick fresh grammar questions, prioritising this week's wrong answers and
+  // questions the user has never met in a recorded session.
+  function microGrammarQuestions(level, count) {
+    count = count || 5;
+    var pool = D.questionsOfLevel(level);
+    if (!pool.length) pool = D.questionsOfLevel('ALL');
+    var wrongIds = {}, seenIds = {};
+    (state.wrong || []).forEach(function (w) {
+      if (w && w.id != null) wrongIds[String(w.id)] = 1;
+    });
+    (state.history || []).forEach(function (h) {
+      (h.qids || []).forEach(function (id) {
+        if (id != null) seenIds[String(id)] = 1;
+      });
+    });
+    var weak = [], fresh = [], rest = [];
+    pool.forEach(function (q) {
+      if (!q || q.i == null) return;
+      var key = String(q.i);
+      if (wrongIds[key]) weak.push(q);
+      else if (!seenIds[key]) fresh.push(q);
+      else rest.push(q);
+    });
+    var out = YQ.sample(weak, count);
+    if (out.length < count) out = out.concat(YQ.sample(fresh, count - out.length));
+    if (out.length < count) out = out.concat(YQ.sample(rest, count - out.length));
+    return out.slice(0, count);
+  }
+
+  function kanaLearnedStats(allKana) {
+    var set = learnedKanaSet();
+    var hira = 0, kata = 0;
+    (allKana || []).forEach(function (p) {
+      if (hasKana(set, p.hira)) hira++;
+      if (hasKana(set, p.kata)) kata++;
+    });
+    return { hira: hira, kata: kata, done: hira + kata, total: (allKana || []).length * 2 };
+  }
+
+  function kanaNextGroup(allKana, limit) {
+    var set = learnedKanaSet();
+    var fresh = [], partial = [];
+    (allKana || []).forEach(function (p) {
+      var h = hasKana(set, p.hira);
+      var k = hasKana(set, p.kata);
+      if (!h && !k) fresh.push(p);
+      else if (!h || !k) partial.push(p);
+    });
+    var list = fresh.concat(partial);
+    if (!list.length) list = (allKana || []).slice();
+    return list.slice(0, limit || 5);
+  }
+
+  function practiceMicroLevelValue() {
+    if (/^N[1-5]$/.test(practiceMicroLevel)) return practiceMicroLevel;
+    var info = currentStageInfo();
+    var level = info && info.stage;
+    if (!/^N[1-5]$/.test(level)) level = state.settings.level;
+    if (!/^N[1-5]$/.test(level)) level = 'N5';
+    return level;
+  }
+
+  function microWordLevelValue() {
+    var info = activeStageInfo();
+    var level = info && info.stage;
+    if (level === 'S0') level = 'N5';
+    if (!/^N[1-5]$/.test(level)) {
+      level = state.settings.wordLevel || 'ALL';
+      if (level !== 'ALL' && !/^N[1-5]$/.test(level)) level = 'ALL';
+    }
+    return level;
+  }
+
+  function isWordKnown(v) {
+    if (!v || !v.w) return false;
+    var key = v.w + '|' + (v.r || '');
+    return !!(state.words.known && (state.words.known[key] || state.words.known[v.w]));
+  }
+
+  function microWordPool(level) {
+    var pool = D.vocabOfLevel(level === 'ALL' ? 'ALL' : level);
+    var unknown = [], known = [];
+    pool.forEach(function (v) {
+      if (!v || !v.w) return;
+      if (isWordKnown(v)) known.push(v);
+      else unknown.push(v);
+    });
+    return unknown.concat(known);
+  }
+
+  function pickMicroWords(level, count) {
+    count = count || 5;
+    var pool = microWordPool(level);
+    if (!pool.length) pool = D.vocabOfLevel('ALL');
+    var unknown = [], known = [];
+    pool.forEach(function (v) {
+      if (isWordKnown(v)) known.push(v);
+      else unknown.push(v);
+    });
+    var out = YQ.sample(unknown, count);
+    if (out.length < count) out = out.concat(YQ.sample(known, count - out.length));
+    return out.slice(0, count);
   }
 
   // =====================================================================
@@ -165,9 +686,9 @@
   ];
 
   var S0_SENTENCES = [
-    { ja: 'おはよう。', zh: '早上好' },
-    { ja: 'ありがとう。', zh: '谢谢' },
-    { ja: 'わたしは がくせい です。', zh: '我是学生。' }
+    { ja: 'おはよう。', hira: 'おはよう。', zh: '早上好' },
+    { ja: 'ありがとう。', hira: 'ありがとう。', zh: '谢谢' },
+    { ja: 'わたしは がくせい です。', hira: 'わたしは がくせい です。', zh: '我是学生。' }
   ];
 
   var STAGE_PLAN_CSS = [
@@ -299,7 +820,7 @@
   }
 
   function stagePlanMeta() {
-    return '连续 ' + YQ.streak() + ' 天 · 今日 ' + YQ.todayCount() + ' 题';
+    return '连续 ' + displayStreak() + ' 天 · 今日 ' + YQ.todayCount() + ' 题';
   }
 
   function finishStagePlan(stage, label, steps, note) {
@@ -473,6 +994,518 @@
     return buildStagePlanFallback();
   }
 
+  // =====================================================================
+  // /home spatial hierarchy helpers
+  // =====================================================================
+  var HOME_STAGE_NAMES = {
+    S0: '零基础',
+    N5: '入门',
+    N4: '进阶',
+    N3: '中级',
+    N2: '高级',
+    N1: '精通'
+  };
+
+  function homeStageInfo(plan) {
+    var stage = plan && plan.stage ? String(plan.stage) : '';
+    if (!/^(S0|N[1-5])$/.test(stage)) {
+      var info = activeStageInfo();
+      stage = info && info.stage ? String(info.stage) : 'S0';
+    }
+    return { code: stage, name: HOME_STAGE_NAMES[stage] || stageLabel(stage) };
+  }
+
+  function homeSteps(plan) {
+    return plan && plan.steps ? plan.steps : [];
+  }
+
+  function homeCurrentStep(plan) {
+    var steps = homeSteps(plan);
+    for (var i = 0; i < steps.length; i++) {
+      var step = steps[i];
+      if (step && !step.done && !step.locked) return step;
+    }
+    return null;
+  }
+
+  function homeDoneCount(plan) {
+    var steps = homeSteps(plan);
+    var counted = 0;
+    for (var i = 0; i < steps.length; i++) if (steps[i] && steps[i].done) counted++;
+    var declared = plan && typeof plan.doneSteps === 'number' ? plan.doneSteps : 0;
+    return Math.max(counted, declared);
+  }
+
+  function homeTotalSteps(plan) {
+    var steps = homeSteps(plan);
+    var declared = plan && typeof plan.totalSteps === 'number' ? plan.totalSteps : 0;
+    return Math.max(steps.length, declared);
+  }
+
+  function homeStepNo(step, index) {
+    var no = step && step.no != null ? String(step.no) : '';
+    if (!no) no = (index + 1 < 10 ? '0' : '') + (index + 1);
+    return no;
+  }
+
+  function homeStepLabel(step, index, stage) {
+    var labels = stage === 'S0'
+      ? ['五十音', '拼真词', '短句跟读']
+      : ['主线课', '核心词', '语法题', '遗忘复习'];
+    return labels[index] || homeStepNo(step, index);
+  }
+
+  function homeStepTitle(step, plan) {
+    if (!step) return '开始今天的学习';
+    var id = String(step.id || '');
+    var stage = homeStageInfo(plan).code;
+    if (id === 's0-kana') return '认记 5 组平/片假名';
+    if (id === 's0-words') return '用已学假名拼 5 个真词';
+    if (id === 's0-sentences') return '开口慢速跟读 3 句短句';
+    if (id === 'lesson' || /-lesson$/.test(id)) return '学完今日主线课';
+    if (id === 'words' || /-words$/.test(id)) return '攻克 ' + stage + ' 核心词汇';
+    if (id === 'quiz' || /-grammar$/.test(id)) return '3 分钟语法微刷';
+    if (id === 'review' || /-review$/.test(id)) return '清掉到期复习卡';
+    return String(step.title || '开始今天的学习');
+  }
+
+  function homeStepSubtitle(step, plan) {
+    if (!step) return '';
+    var id = String(step.id || '');
+    var min = stepEstMinutes(step);
+    var max = typeof step.max === 'number' && step.max > 0 ? step.max : 1;
+    if (id === 's0-kana') {
+      var row = String(step.subtitle || '').match(/当前\s*([^：:]+)[：:]\s*(.+)$/);
+      if (row) return '当前 ' + row[1].trim() + ' · 5 组平/片假名，先认后写。';
+      return '按行推进，先认后写，约 ' + min + ' 分钟。';
+    }
+    if (id === 's0-words') {
+      var wordCount = step.words && step.words.length ? step.words.length : 5;
+      return '已解锁 ' + wordCount + ' 个可拼真词，先听音再拼写。';
+    }
+    if (id === 's0-sentences') {
+      return '先听标准音，再用 0.72× 慢速跟读，3 句就通关。';
+    }
+    if (id === 'lesson' || /-lesson$/.test(id)) {
+      var lessonName = String(step.title || '').match(/《([^》]+)》/);
+      if (lessonName) return '《' + lessonName[1] + '》＋ 本课例句，学完自动解锁词句。';
+      return '学完这一课，本课词汇和语法会自动解锁。';
+    }
+    if (id === 'words' || /-words$/.test(id)) {
+      var wordMax = max;
+      if (step.words && step.words.length > wordMax) wordMax = step.words.length;
+      if (wordMax < 5) wordMax = 5;
+      return '先认后拼，' + wordMax + ' 个' + (step.unit || '词') + '一组，约 ' + min + ' 分钟。';
+    }
+    if (id === 'quiz' || /-grammar$/.test(id)) {
+      var questionMax = max > 1 ? max : 5;
+      return '只做当前阶段的轻量题，' + questionMax + ' 题一组，不堆量。';
+    }
+    if (id === 'review' || /-review$/.test(id)) {
+      var reviewSub = String(step.subtitle || '');
+      if (reviewSub) return reviewSub;
+      return '按 FSRS 到期顺序，把今天的词和语法钉牢。';
+    }
+    var raw = String(step.subtitle || '');
+    if (raw.length > 52) raw = raw.slice(0, 50) + '…';
+    return raw || ('一步一个脚印，约 ' + min + ' 分钟。');
+  }
+
+  function homeStatusBar(plan) {
+    var stage = homeStageInfo(plan);
+    var goalMin = readDailyGoalMin();
+    return '<header class="hm-status-bar">' +
+      '<button type="button" class="hm-status-pill hm-stage-pill" data-act="openStagePicker" aria-label="切换学习阶段">' +
+        '<span class="hm-stage-code">' + esc(stage.code) + '</span>' +
+        '<span class="hm-stage-dot" aria-hidden="true">·</span>' +
+        '<span class="hm-stage-name">' + esc(stage.name) + '</span>' +
+        '<span class="hm-caret" aria-hidden="true">▾</span>' +
+      '</button>' +
+      '<button type="button" class="hm-status-pill hm-goal-pill" data-act="openGoalSheet" aria-label="每日目标和连续天数">' +
+        '<span class="hm-fire" aria-hidden="true">🔥</span>' +
+        '<span>连续 ' + displayStreak() + ' 天 · 目标 ' + goalMin + 'm</span>' +
+      '</button>' +
+    '</header>';
+  }
+
+  function homePathTrack(plan) {
+    var steps = homeSteps(plan);
+    var stage = homeStageInfo(plan).code;
+    var html = '';
+    var previousDone = false;
+    var pickedCurrent = false;
+    for (var i = 0; i < steps.length; i++) {
+      var step = steps[i] || {};
+      var done = !!step.done;
+      var current = false;
+      if (!done && !step.locked && !pickedCurrent) {
+        current = true;
+        pickedCurrent = true;
+      }
+      var status = done ? 'done' : (step.locked ? 'locked' : (current ? 'current' : 'future'));
+      if (i > 0) {
+        html += '<span class="hm-path-line' + ((previousDone && (done || current)) ? ' done' : '') +
+          '" aria-hidden="true"></span>';
+      }
+      var no = homeStepNo(step, i);
+      var label = homeStepLabel(step, i, stage);
+      var node;
+      if (done) {
+        node = '<button type="button" class="hm-path-node done" data-act="openStepReview" data-step-id="' +
+          esc(step.id || '') + '" aria-label="第 ' + esc(no) + ' 步 ' + esc(label) + '，已完成，点击查看">✓</button>';
+      } else {
+        node = '<span class="hm-path-node ' + status + '"' +
+          (current ? ' aria-current="step"' : '') + '>' + esc(no) + '</span>';
+      }
+      html += '<div class="hm-path-item ' + status + '">' + node +
+        '<span class="hm-path-label">' + esc(label) + '</span></div>';
+      previousDone = done;
+    }
+    return '<nav class="hm-path-track" aria-label="今日学习路径">' + html + '</nav>';
+  }
+
+  function homeFocusStage(plan) {
+    var current = homeCurrentStep(plan);
+    var total = homeTotalSteps(plan);
+    var done = homeDoneCount(plan);
+    if (current) {
+      var min = stepEstMinutes(current);
+      return '<section class="hm-focus-stage" data-guide="daily-plan">' +
+        '<div class="hm-focus-inner">' +
+          '<span class="hm-eyebrow">NEXT MISSION · 约 ' + min + ' 分钟</span>' +
+          '<h1 class="hm-focus-title">' + esc(homeStepTitle(current, plan)) + '</h1>' +
+          '<p class="hm-focus-sub">' + esc(homeStepSubtitle(current, plan)) + '</p>' +
+        '</div>' +
+      '</section>';
+    }
+    if (total > 0 && done >= total) {
+      return '<section class="hm-focus-stage" data-guide="daily-plan">' +
+        '<div class="hm-focus-inner">' +
+          '<span class="hm-eyebrow">ALL CLEAR · 今日 ' + done + '/' + total + '</span>' +
+          '<h1 class="hm-focus-title">🎉 今日通关完成！</h1>' +
+          '<p class="hm-focus-sub">步子不大，但今天没有断。明天继续。</p>' +
+        '</div>' +
+      '</section>';
+    }
+    var lockedStep = null;
+    var steps = homeSteps(plan);
+    for (var i = 0; i < steps.length; i++) {
+      if (steps[i] && steps[i].locked) { lockedStep = steps[i]; break; }
+    }
+    if (lockedStep) {
+      return '<section class="hm-focus-stage" data-guide="daily-plan">' +
+        '<div class="hm-focus-inner">' +
+          '<span class="hm-eyebrow">NEXT MISSION · 等待解锁</span>' +
+          '<h1 class="hm-focus-title">先完成前一步</h1>' +
+          '<p class="hm-focus-sub">完成上一步后，这一项会自动解锁。</p>' +
+        '</div>' +
+      '</section>';
+    }
+    return '<section class="hm-focus-stage" data-guide="daily-plan">' +
+      '<div class="hm-focus-inner">' +
+        '<span class="hm-eyebrow">TODAY · READY</span>' +
+        '<h1 class="hm-focus-title">今天没有待办</h1>' +
+        '<p class="hm-focus-sub">可以自由加练，或先休息一下。</p>' +
+      '</div>' +
+    '</section>';
+  }
+
+  function homePrimaryAction(plan) {
+    var steps = homeSteps(plan);
+    var current = homeCurrentStep(plan);
+    if (current) {
+      var min = stepEstMinutes(current);
+      var cur = typeof current.cur === 'number' ? current.cur : 0;
+      var label = cur > 0 ? ('▶ 继续学习 · 约 ' + min + ' 分钟') : '▶ 开始学习';
+      return '<button type="button" class="btn hm-main-cta" data-act="runStageStep" data-step-id="' +
+        esc(current.id || '') + '" data-guide="daily-next">' + label + '</button>';
+    }
+    var done = homeDoneCount(plan);
+    var total = homeTotalSteps(plan);
+    if (steps.length && done >= total) {
+      return '<button type="button" class="btn hm-main-cta" data-act="homeExtraDrill">▶ 再来一局微刷</button>';
+    }
+    if (steps.length) {
+      return '<button type="button" class="btn hm-main-cta" disabled>等待解锁</button>';
+    }
+    return '<button type="button" class="btn hm-main-cta" data-act="goto" data-to="/learn">▶ 开始学习</button>';
+  }
+
+  function homeProgressLink(plan) {
+    var done = homeDoneCount(plan);
+    var total = homeTotalSteps(plan);
+    var text = total > 0
+      ? '查看今日完整进度 (' + done + '/' + total + ') ▸'
+      : '查看今日完整进度 ▸';
+    return '<button type="button" class="hm-progress-link" data-act="openHomeProgress">' + text + '</button>';
+  }
+
+  // =====================================================================
+  // Calm /home sheets (goal · progress · completed-step review)
+  // =====================================================================
+  function goalSheetNote(freeze, protectedNow) {
+    if (freeze && freeze.protected) {
+      return protectedNow
+        ? '本周漏签 1 天已自动兜住，连胜继续累积。'
+        : '本周保护已使用，继续完成今日任务稳住连胜。';
+    }
+    return '本周漏签 1 天会自动兜底，连胜不会断。';
+  }
+
+  function openGoalSheet() {
+    var goalMin = readDailyGoalMin();
+    var freeze = syncStreakFreeze();
+    var protectedNow = !!(freeze && freeze.protected && freeze.missed === 1);
+    var options = [
+      { min: 3, name: '轻松', desc: '每天一小口，先稳住连续节奏。' },
+      { min: 6, name: '标准', desc: '课程、单词、语法各推进一小步。' },
+      { min: 12, name: '冲刺', desc: '多清一轮复习，把记忆钉得更牢。' }
+    ].map(function (item) {
+      var on = item.min === goalMin;
+      return '<button type="button" class="hm-goal-opt' + (on ? ' on' : '') +
+        '" data-act="setDailyGoalMin" data-v="' + item.min + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        '<span class="hm-goal-label"><b>' + item.name + ' ' + item.min + '分钟</b>' +
+          '<em>' + (on ? '当前目标' : '点此切换') + '</em></span>' +
+        '<span class="hm-goal-desc">' + item.desc + '</span>' +
+        '<span class="hm-goal-check" aria-hidden="true">' + (on ? '✓' : '') + '</span>' +
+      '</button>';
+    }).join('');
+    YQ.openSheet(
+      '<div class="hm-sheet">' +
+        '<div class="hm-sheet-kicker">DAILY GOAL // 每日目标</div>' +
+        '<div class="hm-sheet-title">今天学多久？</div>' +
+        '<p class="hm-sheet-sub">轻一点也没关系，连续 ' + displayStreak() + ' 天更重要。</p>' +
+        '<div class="hm-goal-options">' + options + '</div>' +
+        '<div class="hm-freeze-row' + (protectedNow ? ' on' : '') + '">' +
+          '<b>🛡️ 断签保护已开启</b>' +
+          '<span>' + goalSheetNote(freeze, protectedNow) + '</span>' +
+        '</div>' +
+        '<button type="button" class="btn ghost wide hm-sheet-close" data-act="closeSheet">收起</button>' +
+      '</div>',
+      { tall: false }
+    );
+  }
+
+  function homeProgressSheet() {
+    var plan = stagePlan();
+    var steps = homeSteps(plan);
+    var done = homeDoneCount(plan);
+    var total = homeTotalSteps(plan);
+    var stage = homeStageInfo(plan);
+    var pickedCurrent = false;
+    var rows = steps.map(function (step, i) {
+      if (!step) return '';
+      var isDone = !!step.done;
+      var isCurrent = false;
+      if (!isDone && !step.locked && !pickedCurrent) {
+        isCurrent = true;
+        pickedCurrent = true;
+      }
+      var status = isDone ? 'done' : (step.locked ? 'locked' : (isCurrent ? 'current' : 'todo'));
+      var stamp = isDone ? '已完成' : (step.locked ? '待解锁' : (isCurrent ? '当前' : '待完成'));
+      var act = isDone ? 'openStepReview' : 'runStageStep';
+      return '<button type="button" class="hm-sheet-step ' + status + '" data-act="' + act +
+        '" data-step-id="' + esc(step.id || '') + '">' +
+        '<span class="hm-sheet-no">' + (isDone ? '✓' : esc(homeStepNo(step, i))) + '</span>' +
+        '<span class="hm-sheet-main"><b>' + esc(homeStepTitle(step, plan)) + '</b>' +
+          '<em>' + esc(homeStepSubtitle(step, plan)) + '</em></span>' +
+        '<span class="hm-sheet-stamp">' + stamp + '</span>' +
+      '</button>';
+    }).join('');
+    YQ.openSheet(
+      '<div class="hm-sheet">' +
+        '<div class="hm-sheet-kicker">TODAY // 今日进度</div>' +
+        '<div class="hm-sheet-title">' + (total > 0 ? (done + ' / ' + total + ' 步完成') : '今天没有待办') + '</div>' +
+        '<p class="hm-sheet-sub">' + esc(stage.code + ' · ' + stage.name) + ' · ' +
+          (total > 0 && done >= total ? '今天已经通关。' : '一次只做下一步，不用一次看完。') + '</p>' +
+        '<div class="hm-sheet-steps">' + rows + '</div>' +
+        '<button type="button" class="btn ghost wide hm-sheet-close" data-act="closeSheet">收起</button>' +
+      '</div>',
+      { tall: true }
+    );
+  }
+
+  function openStepReviewSheet(stepId) {
+    var plan = stagePlan();
+    var steps = homeSteps(plan);
+    var step = null;
+    var index = 0;
+    for (var i = 0; i < steps.length; i++) {
+      if (String(steps[i].id) === String(stepId)) { step = steps[i]; index = i; break; }
+    }
+    if (!step || !step.done) return;
+    YQ.openSheet(
+      '<div class="hm-sheet">' +
+        '<div class="hm-sheet-kicker">STEP ' + esc(homeStepNo(step, index)) + ' // 已完成</div>' +
+        '<div class="hm-sheet-title">' + esc(homeStepTitle(step, plan)) + '</div>' +
+        '<p class="hm-sheet-sub">' + esc(homeStepSubtitle(step, plan)) + '</p>' +
+        '<div class="hm-sheet-steps"><div class="hm-sheet-step done">' +
+          '<span class="hm-sheet-no">✓</span>' +
+          '<span class="hm-sheet-main"><b>今日已记录</b><em>约 ' + stepEstMinutes(step) + ' 分钟 · 想复习可以再练一遍</em></span>' +
+        '</div></div>' +
+        '<button type="button" class="btn primary wide" data-act="runStageStep" data-step-id="' +
+          esc(step.id || '') + '">再练一遍 →</button>' +
+        '<button type="button" class="btn ghost wide mt8" data-act="closeSheet">返回</button>' +
+      '</div>',
+      { tall: false }
+    );
+  }
+
+  // =====================================================================
+  // Immersive S0 sentence drill (/s0-sentences)
+  // =====================================================================
+  function sentenceReading(s) {
+    if (typeof s === 'string') return '';
+    return (s && (s.hira || s.rd || s.reading || s.r)) || '';
+  }
+
+  function s0DrillSentences() {
+    var plan = stagePlan();
+    var steps = homeSteps(plan);
+    var source = [];
+    for (var i = 0; i < steps.length; i++) {
+      if (String(steps[i].id) === 's0-sentences' && steps[i].sentences && steps[i].sentences.length) {
+        source = steps[i].sentences;
+        break;
+      }
+    }
+    var out = [];
+    var seen = {};
+    function add(s) {
+      var ja = sentenceJa(s);
+      if (!ja || seen[ja] || out.length >= 3) return;
+      seen[ja] = 1;
+      out.push(s);
+    }
+    for (var j = 0; j < source.length; j++) add(source[j]);
+    for (var k = 0; k < S0_SENTENCES.length; k++) add(S0_SENTENCES[k]);
+    return out.slice(0, 3);
+  }
+
+  function startS0SentenceDrill() {
+    s0Drill.index = 0;
+    s0Drill.done = false;
+    if (s0Drill.timer) {
+      clearTimeout(s0Drill.timer);
+      s0Drill.timer = null;
+    }
+    YQ.go('/s0-sentences');
+  }
+
+  function scheduleS0DrillReturn() {
+    if (s0Drill.timer) return;
+    s0Drill.timer = setTimeout(function () {
+      s0Drill.timer = null;
+      var cur = YQ.current ? YQ.current() : null;
+      if (cur && cur.name === '/s0-sentences') YQ.go('/home', true);
+    }, 2800);
+  }
+
+  function markAllS0SentencesDone() {
+    markDailyFlag('sentences');
+    var P = YQ.Progress;
+    if (P && typeof P.toggleS0Sentence === 'function') {
+      var plan = stagePlan();
+      var steps = homeSteps(plan);
+      var step = null;
+      for (var i = 0; i < steps.length; i++) {
+        if (String(steps[i].id) === 's0-sentences') { step = steps[i]; break; }
+      }
+      var map = (step && step.sentDoneMap) || {};
+      for (var j = 0; j < 3; j++) {
+        if (!map[String(j)]) {
+          try { P.toggleS0Sentence(j); } catch (e) { /* keep local flag */ }
+        }
+      }
+      if (typeof P.pulseGain === 'function') {
+        try { P.pulseGain('lesson', { note: '跟读 3/3' }); } catch (e2) {}
+      }
+    }
+  }
+
+  function s0SentenceDrillScreen() {
+    ensureScreensMicroStyles();
+    var list = s0DrillSentences();
+    var total = list.length;
+    if (!total) {
+      return {
+        immersive: true,
+        html: '<div class="s0d-screen"><div class="s0d-card">' +
+          '<span class="s0d-kicker">SENTENCES // 跟读</span>' +
+          '<h1 class="hm-focus-title">短句还在准备</h1>' +
+          '<p class="s0d-zh">先回首页继续今天的其他任务。</p>' +
+          '<button type="button" class="btn s0d-next" data-act="s0DrillExit">回到首页 →</button>' +
+        '</div></div>'
+      };
+    }
+
+    if (s0Drill.done) {
+      return {
+        immersive: true,
+        html: '<div class="s0d-screen s0d-complete">' +
+          '<div class="s0d-complete-inner">' +
+            '<span class="s0d-kicker">SESSION CLEAR // 跟读通关</span>' +
+            '<span class="s0d-complete-mark" aria-hidden="true">✓</span>' +
+            '<h1>3 句已收下</h1>' +
+            '<p>今天的开口任务完成，回首页继续保持节奏。</p>' +
+            '<div class="s0d-complete-meta"><span>3 句</span><span>约 2 分钟</span><span>已记录 ✓</span></div>' +
+          '</div>' +
+          '<div class="s0d-cta-zone">' +
+            '<button type="button" class="btn s0d-next" data-act="s0DrillHome">回到首页 →</button>' +
+            '<div class="s0d-auto-note">约 3 秒后自动返回首页</div>' +
+          '</div>' +
+        '</div>',
+        after: scheduleS0DrillReturn
+      };
+    }
+
+    var index = Math.max(0, Math.min(total - 1, s0Drill.index));
+    var s = list[index];
+    var ja = sentenceJa(s);
+    var zh = sentenceZh(s);
+    var reading = sentenceReading(s);
+    var segments = '';
+    for (var seg = 0; seg < total; seg++) {
+      segments += '<i class="' + (seg < index ? 'done' : (seg === index ? 'on' : '')) + '"></i>';
+    }
+    var last = index >= total - 1;
+    return {
+      immersive: true,
+      html: '<div class="s0d-screen">' +
+        '<header class="s0d-top">' +
+          '<button type="button" class="s0d-exit" data-act="s0DrillExit" aria-label="退出跟读">✕</button>' +
+          '<span class="s0d-top-label">S0 // 开口跟读</span>' +
+          '<span class="s0d-count">' + (index + 1) + ' / ' + total + '</span>' +
+        '</header>' +
+        '<div class="s0d-progress">' +
+          '<div class="s0d-segbar" role="progressbar" aria-label="第 ' + (index + 1) + ' / ' + total +
+            ' 句" aria-valuemin="1" aria-valuemax="' + total + '" aria-valuenow="' + (index + 1) + '">' +
+            segments + '</div>' +
+          '<div class="s0d-progress-meta"><span>1 句一屏 · 慢慢来</span><span>约 ' +
+            stepEstMinutes({ id: 's0-sentences', kind: 'sentences' }) + ' 分钟</span></div>' +
+        '</div>' +
+        '<section class="s0d-card" aria-label="跟读句子">' +
+          '<span class="s0d-kicker">SENTENCE ' + homeStepNo({ no: '' }, index) + '</span>' +
+          '<div class="s0d-kara kara-box" id="s0d-kara" data-kara="1" lang="ja">' + karaokeHtmlFor(ja) + '</div>' +
+          (reading && reading !== ja ? '<div class="s0d-reading">' + esc(reading) + '</div>' : '') +
+          (zh ? '<p class="s0d-zh">' + esc(zh) + '</p>' : '<p class="s0d-zh">先听一遍，再开口跟读。</p>') +
+          '<div class="s0d-audio">' +
+            '<button type="button" class="btn ghost" data-act="s0Speak" data-rate="0.92" data-ja="1" data-text="' +
+              esc(ja) + '" data-reading="' + esc(reading) + '">🔊 标准音</button>' +
+            '<button type="button" class="btn ghost" data-act="s0Speak" data-rate="0.72" data-ja="1" data-text="' +
+              esc(ja) + '" data-reading="' + esc(reading) + '">🐢 0.72× 慢速</button>' +
+          '</div>' +
+        '</section>' +
+        '<div class="s0d-cta-zone">' +
+          '<button type="button" class="btn s0d-next" data-act="s0DrillNext">' +
+            (last ? '跟读完成，收下今天 ✓' : '跟读完成，下一句 →') +
+          '</button>' +
+          '<button type="button" class="s0d-skip" data-act="s0DrillExit">先回首页</button>' +
+        '</div>' +
+      '</div>'
+    };
+  }
+
   function wordChip(v) {
     var w = typeof v === 'string' ? v : ((v && (v.w || v.word)) || '');
     var r = typeof v === 'string' ? '' : ((v && (v.r || v.reading)) || '');
@@ -501,6 +1534,7 @@
     var html = list.slice(0, 3).map(function (s, i) {
       var ja = sentenceJa(s);
       var zh = sentenceZh(s);
+      var reading = sentenceReading(s);
       if (!ja) return '';
       var isDone = hasMap ? !!doneMap[String(i)] : !!(step && step.done);
       return '<article class="qc-sent' + (isDone ? ' done' : '') + '">' +
@@ -510,9 +1544,9 @@
         '<div class="kara-box" data-kara="1" lang="ja">' + karaokeHtmlFor(ja) + '</div>' +
         '<div class="qc-sent-actions">' +
           '<button type="button" class="btn ghost sm qc-sent-speak" data-act="s0Speak" data-rate="0.92" data-ja="1" data-text="' +
-            esc(ja) + '">🔊 标准音</button>' +
+            esc(ja) + '" data-reading="' + esc(reading) + '">🔊 标准音</button>' +
           '<button type="button" class="btn ghost sm qc-sent-slow" data-act="s0Speak" data-rate="0.72" data-ja="1" data-text="' +
-            esc(ja) + '">🐢 0.72× 慢速</button>' +
+            esc(ja) + '" data-reading="' + esc(reading) + '">🐢 0.72× 慢速</button>' +
           '<button type="button" class="btn ' + (isDone ? 'ghost on' : 'primary') +
             ' sm qc-sent-check" data-act="s0SentCheck" data-idx="' + i + '" aria-pressed="' +
             (isDone ? 'true' : 'false') + '">' + (isDone ? '✓ 已跟读' : '打卡跟读') + '</button>' +
@@ -529,7 +1563,10 @@
       if (step.words && step.words.length) return wordChips(step.words);
       return '<div class="stage-lock-hint">词库正在准备，可先点下方按钮进入词库。</div>';
     }
-    if (step.id === 's0-sentences' || (step.sentences && step.sentences.length)) return sentenceBlock(step);
+    if (step.id === 's0-sentences') {
+      return '<div class="stage-lock-hint">🎧 一句一屏沉浸跟读 · 约 2 分钟，先听再开口。</div>';
+    }
+    if (step.sentences && step.sentences.length) return sentenceBlock(step);
     if (step.words && step.words.length) return wordChips(step.words);
     return '';
   }
@@ -542,14 +1579,17 @@
     var max = typeof step.max === 'number' && step.max > 0 ? step.max : 1;
     var pct = Math.min(100, Math.round((cur / max) * 100));
     var guideAttr = (step.id === 'words' || step.id === 's0-words') ? ' data-guide="daily-t2"' : '';
-    var showAction = step.id !== 's0-sentences';
+    var actionText = step.id === 's0-sentences'
+      ? (step.done ? '再跟读一遍' : '进入一句一屏跟读')
+      : (step.cta || '开始');
     return '<div class="quest-card ' + status + '" data-step="' + esc(step.id || '') +
         '" data-step-card="' + esc(step.id || '') + '"' + guideAttr + '>' +
       '<div class="qc-num">' + (step.done ? '✓' : esc(step.no || '01')) + '</div>' +
       '<div class="qc-body">' +
         '<div class="qc-top"><b class="qc-title">' + esc(step.title || '') + '</b>' +
           '<span class="qc-stamp ' + status + '">' + stamp + '</span></div>' +
-        (step.subtitle ? '<p class="qc-sub">' + esc(step.subtitle) + '</p>' : '') +
+        '<p class="qc-sub"><span class="qc-est">约 ' + stepEstMinutes(step) + ' 分钟</span>' +
+          (step.subtitle ? esc(step.subtitle) : '') + '</p>' +
         '<div class="qc-prog-row">' +
           '<div class="qc-bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + max +
             '" aria-valuenow="' + cur + '"><i style="width:' + pct + '%"></i></div>' +
@@ -557,18 +1597,17 @@
           (step.reward && !step.done ? '<span class="qc-reward">✦ ' + esc(step.reward) + '</span>' : '') +
         '</div>' +
         stageStepBody(step) +
-        (showAction
-          ? '<button type="button" class="btn ' + (step.done ? 'ghost' : (step.current ? 'primary' : 'ghost')) +
-              ' qc-act-btn" data-act="runStageStep" data-step-id="' + esc(step.id || '') + '"' +
-              (step.current ? ' data-guide="daily-next"' : '') + (step.locked ? ' disabled' : '') + '>' +
-              esc(step.cta || '开始') + ' →</button>'
-          : '') +
+        '<button type="button" class="btn ' + (step.done ? 'ghost' : (step.current ? 'primary' : 'ghost')) +
+          ' qc-act-btn" data-act="runStageStep" data-step-id="' + esc(step.id || '') + '"' +
+          (step.current ? ' data-guide="daily-next"' : '') + (step.locked ? ' disabled' : '') + '>' +
+          esc(actionText) + ' →</button>' +
       '</div>' +
     '</div>';
   }
 
   function renderStagePlanCard(plan, meta) {
     ensureStagePlanStyles();
+    ensureScreensMicroStyles();
     var steps = (plan && plan.steps) || [];
     var total = (plan && plan.totalSteps) || steps.length;
     var done = plan && typeof plan.doneSteps === 'number' ? plan.doneSteps : 0;
@@ -598,6 +1637,7 @@
         '<div><span class="stage-plan-kicker">DAILY QUESTS</span><h2>今日学习任务</h2></div>' +
         (meta ? '<span class="stage-plan-meta">' + esc(meta) + '</span>' : '') +
       '</header>' +
+      dailyGoalStrip(plan) +
       '<div class="daily-stage-banner">' +
         '<div><b>' + esc((plan && plan.stageLabel) || '') + '</b>' +
           '<span>' + esc((plan && plan.summary) || '') + '</span></div>' +
@@ -609,24 +1649,19 @@
   }
 
   // =====================================================================
-  // 今日首页（紧凑阶段条 -> 今日任务 Quest Board -> 折叠工具箱）
+  // 今日首页：一屏零滚动的空间焦点（状态行 → 路径 → 唯一焦点 → 唯一主键）
   // =====================================================================
   function home() {
+    ensureScreensMicroStyles();
     var plan = stagePlan();
-    var vocabTotal = statNum('vocab', 8564);
-
-    return '<div class="pad home">' +
-      (YQ.Progress && YQ.Progress.renderHomeSpine ? YQ.Progress.renderHomeSpine() : '') +
-      renderStagePlanCard(plan, stagePlanMeta()) +
-      '<details class="home-more-fold">' +
-        '<summary><span>自由加练与工具箱</span><small>五十音 · 词库 · 刷题 · 朗读</small></summary>' +
-        '<div class="home-grid-4">' +
-          '<button class="hg-tile" data-act="goto" data-to="/learn"><b>五十音</b><span>假名 · 手写</span></button>' +
-          '<button class="hg-tile" data-act="goto" data-to="/learn/words"><b>词库</b><span>' + fmt(vocabTotal) + ' 词</span></button>' +
-          '<button class="hg-tile" data-act="goto" data-to="/practice"><b>语法刷题</b><span>错题 ' + state.wrong.length + '</span></button>' +
-          '<button class="hg-tile" data-act="goto" data-to="/lab"><b>自写朗读</b><span>查词 · 跟读</span></button>' +
-        '</div>' +
-      '</details>' +
+    return '<div class="pad home hm-home">' +
+      homeStatusBar(plan) +
+      homePathTrack(plan) +
+      homeFocusStage(plan) +
+      '<div class="hm-action-zone">' +
+        homePrimaryAction(plan) +
+        homeProgressLink(plan) +
+      '</div>' +
     '</div>';
   }
 
@@ -646,16 +1681,11 @@
   // =====================================================================
   function learn() { return learnKana(); }
 
-  function learnTabs(active) {
-    var items = [
-      { id: '/learn', label: '五十音' },
-      { id: '/learn/words', label: '单词' },
-      { id: '/learn/kanji', label: '汉字' },
-      { id: '/learn/lessons', label: '入门课' }
-    ];
-    return '<div class="seg">' + items.map(function (t) {
-      return '<button class="seg-btn' + (t.id === active ? ' on' : '') + '" data-act="goto" data-to="' + t.id + '">' + t.label + '</button>';
-    }).join('') + '</div>';
+  // Legacy cross-section tab strip: intentionally disabled. These four tabs
+  // duplicated the bottom navigation and made /learn jump straight into the
+  // dictionary. Kept as a no-op so older callers/guide code cannot break.
+  function learnTabs() {
+    return '';
   }
 
   function kanaKey(type, k) { return type + ':' + k; }
@@ -791,6 +1821,47 @@
   }
 
   function learnKana() {
+    ensureScreensMicroStyles();
+    var tab = kanaScreenTab === 'table' ? 'table' : 'drill';
+    var allKana = allKanaPairs();
+
+    var tabs = '<div class="seg hg-tabs">' +
+      '<button type="button" class="seg-btn' + (tab === 'drill' ? ' on' : '') + '" data-act="kanaTab" data-v="drill">继续闯关</button>' +
+      '<button type="button" class="seg-btn' + (tab === 'table' ? ' on' : '') + '" data-act="kanaTab" data-v="table">五十音总表</button>' +
+    '</div>';
+
+    if (tab === 'drill') {
+      var stats = kanaLearnedStats(allKana);
+      var next = kanaNextGroup(allKana, 5);
+      var nextLabel = next.map(function (p) { return p.hira + ' / ' + p.kata; }).join(' · ');
+      var drillHero = '<section class="hg-hero-drill">' +
+        '<div data-guide="kana-hero">' +
+          '<span class="hg-micro-kicker">DRILL FIRST // 先刷后查</span>' +
+          '<h2 class="hg-micro-title">继续下一组假名 · 5 字</h2>' +
+          '<p class="hg-micro-sub">每天先刷 5 个假名，再回总表查字源。平假名与片假名分开点亮，自动追平短板。</p>' +
+          '<div class="hg-micro-levelrow">' +
+            '<span class="hg-lvl-pill">已掌握 ' + stats.done + ' / ' + stats.total + '</span>' +
+            '<span class="hg-drill-progress">平 ' + stats.hira + ' · 片 ' + stats.kata + '</span>' +
+          '</div>' +
+          '<div class="hg-drill-next">下一组 <b>' + esc(nextLabel || '全部已掌握 · 随机巩固') + '</b></div>' +
+        '</div>' +
+        '<button type="button" class="btn primary hg-micro-cta" data-act="kanaMicro5">▶ 开始本组假名 · 5 字</button>' +
+        '<div class="hg-micro-meta"><span>5 字一组</span><span>总表随时可查</span></div>' +
+      '</section>';
+      var drillModes = '<div class="hg-drill-grid" data-guide="kana-modes">' +
+        '<button type="button" class="hg-drill-card" data-kana-mode="sync"><em>01</em><b>平片同步练</b><span>12 题 · 自动追平片假名</span></button>' +
+        '<button type="button" class="hg-drill-card" data-kana-mode="sprint"><em>02</em><b>听音辨形</b><span>60 秒 · 听音抢答</span></button>' +
+        '<button type="button" class="hg-drill-card" data-kana-mode="pairs"><em>03</em><b>混淆专练</b><span>清浊 / 长短 / 促音对比</span></button>' +
+      '</div>';
+      var tableLink = '<button type="button" class="hg-kana-link" data-act="kanaTab" data-v="table" data-guide="kana-grid">' +
+        '<span><b>五十音总表 · ' + allKana.length + ' 组平片</b><span>查字源 / 笔顺 / 口诀 →</span></span>' +
+        '<span aria-hidden="true">→</span>' +
+      '</button>';
+      return '<div class="pad">' + tabs + drillHero + drillModes + tableLink +
+        '<div class="foot-note">先刷后查 · 每天 5 个字，3 分钟就够</div>' +
+        '</div>';
+    }
+
     var type = currentKanaType();
     var group = state.settings.kanaGroup || 'seion';
     var dataType = type === 'kata' ? 'kata' : 'hira';
@@ -798,7 +1869,6 @@
     var cur = groups.filter(function (g) { return g.id === group; })[0] || groups[0];
     var data = global.YQ_KANA[dataType];
     var mastered = state.kana.mastered;
-    var allKana = allKanaPairs();
 
     var hero = (global.YQ.KanaDrills && typeof global.YQ.KanaDrills.renderHeroSummary === 'function')
       ? global.YQ.KanaDrills.renderHeroSummary(allKana) : '';
@@ -867,8 +1937,7 @@
       : ((data && data.hint) || '');
 
     return '<div class="pad">' +
-      (YQ.Progress && YQ.Progress.renderLinkBanner ? YQ.Progress.renderLinkBanner('kana') : '') +
-      learnTabs('/learn') +
+      tabs +
       '<div data-guide="kana-hero">' + hero + '</div>' +
       '<div class="card kana-card">' +
         '<div class="seg small">' +
@@ -1041,15 +2110,65 @@
   }
 
   function learnWords() {
+    ensureScreensMicroStyles();
+    var tab = wordsScreenTab === 'dict' ? 'dict' : 'drill';
+    var tabs = '<div class="seg hg-tabs" data-guide="words-tab-switch">' +
+      '<button type="button" class="seg-btn' + (tab === 'drill' ? ' on' : '') + '" data-act="wordsTab" data-v="drill">今日微背词</button>' +
+      '<button type="button" class="seg-btn' + (tab === 'dict' ? ' on' : '') + '" data-act="wordsTab" data-v="dict">词库查词</button>' +
+    '</div>';
+    var afterGuide = function () {
+      if (wordsGuideTried) return;
+      if (!global.YQ_GUIDE || typeof global.YQ_GUIDE.maybeAutoShowDrill !== 'function') return;
+      wordsGuideTried = true;
+      try { global.YQ_GUIDE.maybeAutoShowDrill('words-first'); } catch (e) { /* guide is optional */ }
+    };
+
+    if (tab === 'drill') {
+      var microLevel = microWordLevelValue();
+      var microPool = microWordPool(microLevel);
+      var previewWords = [];
+      for (var pi = 0; pi < microPool.length && previewWords.length < 5; pi++) {
+        if (!isWordKnown(microPool[pi])) previewWords.push(microPool[pi]);
+      }
+      if (!previewWords.length) previewWords = microPool.slice(0, 5);
+      var knownCount = 0;
+      for (var ki = 0; ki < microPool.length; ki++) if (isWordKnown(microPool[ki])) knownCount++;
+      var levelText = microLevel === 'ALL' ? 'N5–N1' : microLevel;
+      var previewHtml = previewWords.map(function (v) {
+        return '<button type="button" class="hg-word-chip" data-act="speak" data-ja="1" data-text="' +
+          esc(v.w) + '" data-reading="' + esc(v.r || '') + '"><b>' + esc(v.w) + '</b><em>' + esc(v.r || '') + '</em></button>';
+      }).join('');
+      var microHero = '<section class="hg-hero-drill" data-guide="words-micro-hero">' +
+        '<span class="hg-micro-kicker">WORDS FIRST // 先刷后查</span>' +
+        '<h2 class="hg-micro-title">今日微背词 · 5 词</h2>' +
+        '<p class="hg-micro-sub">打开就背，不先面对 ' + fmt(statNum('vocab', 8564)) +
+          ' 词大表。5 个当前级别词 · 约 2 分钟，背完再按需查词。</p>' +
+        '<div class="hg-micro-levelrow">' +
+          '<span class="hg-lvl-pill">' + esc(levelText) + '</span>' +
+          '<span class="hg-drill-progress">已认识 ' + fmt(knownCount) + ' / ' + fmt(microPool.length) + '</span>' +
+        '</div>' +
+        (previewHtml ? '<div class="hg-words-preview">' + previewHtml + '</div>' : '') +
+        '<button type="button" class="btn primary hg-micro-cta" data-act="wordsMicro5">▶ 开始今日微背词 · 5 词</button>' +
+        '<div class="hg-micro-meta"><span>优先未学 · 不足补已学</span><span>点词即读</span></div>' +
+      '</section>';
+      var microModes = '<div class="hg-drill-grid cols-2" data-guide="word-modes">' +
+        '<button type="button" class="hg-drill-card" data-word-mode="tiles"><em>01</em><b>字块拼词</b><span>拆假名拼真词</span></button>' +
+        '<button type="button" class="hg-drill-card" data-word-mode="quick"><em>02</em><b>快刷词卡</b><span>三档自评过词</span></button>' +
+      '</div>';
+      return {
+        html: '<div class="pad">' + tabs + microHero + microModes +
+          '<div class="foot-note">先刷后查 · 5 词约 2 分钟，词库随时可查</div>' +
+          '</div>',
+        after: afterGuide
+      };
+    }
+
     var wordScope = state.settings.wordScope || 'dict';
     var level = state.settings.wordLevel || 'ALL';
     var kanaRow = state.settings.wordKanaRow || 'all';
     var q = (state.settings.wordQuery || '').trim();
     var qLower = q.toLowerCase();
     var qHira = toHiraganaStr(qLower);
-    var activeLevel = wordScope === 'learned' ? 'LEARNED' : level;
-    var wordModeBar = (global.YQ.WordDrills && typeof global.YQ.WordDrills.renderModeBar === 'function')
-      ? global.YQ.WordDrills.renderModeBar({ level: activeLevel }) : '';
 
     var learnedAll = buildLearnedWordsList();
     var basePool = wordScope === 'learned'
@@ -1114,10 +2233,10 @@
       ? empty('还没有已学单词', '去「每日学习」背词、在复习中打卡或点 ☆ 收藏后会自动归入这里')
       : empty('没有找到匹配单词', '试试切换假名行、级别或换个关键词');
 
-    return '<div class="pad">' +
-      (YQ.Progress && YQ.Progress.renderLinkBanner ? YQ.Progress.renderLinkBanner('words') : '') +
+    return {
+      html: '<div class="pad">' +
+      tabs +
       scopeSeg +
-      '<div data-guide="word-modes" data-level="' + esc(activeLevel) + '">' + wordModeBar + '</div>' +
       '<div class="card dict-panel">' +
         '<div class="tabs-scroll" style="margin-bottom:8px">' +
           '<button type="button" class="tab-chip' + (level === 'ALL' ? ' on' : '') + '" data-act="setWordLevel" data-v="ALL">全部</button>' +
@@ -1135,7 +2254,9 @@
       '</div>' +
       '<div class="word-list" data-guide="word-list">' + (rowsHtml || emptyBlock) + '</div>' +
       (visible.length < total ? '<button class="btn ghost wide" data-act="vocabMore">加载更多（已显 ' + visible.length + ' / ' + total + '）</button>' : '') +
-      '</div>';
+      '</div>',
+      after: afterGuide
+    };
   }
 
   // ---------- 入门：汉字（优先呈现已学词中出现过的汉字） ----------
@@ -1275,8 +2396,6 @@
     }).join('');
 
     return '<div class="pad">' +
-      (YQ.Progress && YQ.Progress.renderLinkBanner ? YQ.Progress.renderLinkBanner('lessons') : '') +
-      learnTabs('/learn/lessons') +
       '<div class="card">' +
         '<div class="row-between"><div><div class="card-title">N5→N1 系统日语课</div>' +
           '<div class="muted tiny">6 个阶段 · 共 ' + lessons.length + ' 节 · 从零基础到 N1</div></div>' +
@@ -1290,13 +2409,345 @@
       '</div>';
   }
 
-  function lessonDetail(params) {
+  function findLessonById(id) {
     var lessons = global.YQ_LESSONS || [];
-    var l = null;
-    for (var i = 0; i < lessons.length; i++) if (lessons[i].i === params.id) l = lessons[i];
+    for (var i = 0; i < lessons.length; i++) {
+      if (String(lessons[i].i) === String(id)) return lessons[i];
+    }
+    return null;
+  }
+
+  function nextLessonOf(l) {
+    var lessons = global.YQ_LESSONS || [];
+    for (var i = 0; i < lessons.length; i++) {
+      if (String(lessons[i].i) === String(l && l.i)) return lessons[i + 1] || null;
+    }
+    return null;
+  }
+
+  function lessonSectionList(l) {
+    if (l && Array.isArray(l.sec) && l.sec.length) return l.sec;
+    return (l && Array.isArray(l.secs) ? l.secs : []).map(function (s) {
+      return {
+        h: s.h,
+        p: s.p,
+        ex: (s.items || []).map(function (it) { return [it.jp, it.rd || '', it.cn || '']; })
+      };
+    });
+  }
+
+  function lessonExamples(l) {
+    var out = [];
+    lessonSectionList(l).forEach(function (sec) {
+      (sec.ex || []).forEach(function (line) {
+        if (!line) return;
+        var ja = Array.isArray(line) ? (line[0] || '') : (line.jp || '');
+        var rd = Array.isArray(line) ? (line[1] || '') : (line.rd || '');
+        var cn = Array.isArray(line) ? (line[2] || '') : (line.cn || '');
+        if (ja) out.push({ ja: ja, rd: rd, cn: cn });
+      });
+    });
+    return out;
+  }
+
+  function lessonWordList(l) {
+    return (l && Array.isArray(l.words) ? l.words : []).map(function (raw) {
+      if (Array.isArray(raw)) return { w: raw[0] || '', r: raw[1] || '', m: raw[2] || '' };
+      return { w: (raw && raw.w) || '', r: (raw && raw.r) || '', m: (raw && raw.m) || '' };
+    }).filter(function (v) { return !!v.w; });
+  }
+
+  function microClampText(text, max) {
+    var s = String(text || '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+    if (!max) max = 112;
+    if (s.length <= max) return s;
+    return s.slice(0, max).replace(/[、。,.，；;：:]+$/, '') + '…';
+  }
+
+  function firstJapaneseText(text) {
+    var match = String(text || '').match(/[ぁ-んァ-ヶー]+/);
+    return match ? match[0] : '';
+  }
+
+  function buildLessonChecks(l, examples) {
+    var checks = [];
+    var first = examples[0] || null;
+    if (first && first.cn) {
+      var opts = [first.cn];
+      for (var i = 1; i < examples.length && opts.length < 4; i++) {
+        if (examples[i].cn && opts.indexOf(examples[i].cn) < 0) opts.push(examples[i].cn);
+      }
+      var words = lessonWordList(l);
+      for (var w = 0; w < words.length && opts.length < 4; w++) {
+        if (words[w].m && opts.indexOf(words[w].m) < 0) opts.push(words[w].m);
+      }
+      if (opts.length >= 2) {
+        var shuffled = YQ.shuffle(opts);
+        checks.push({
+          id: 'listen',
+          kind: 'listen',
+          prompt: '听例句，选出正确的中文意思',
+          options: shuffled,
+          answer: shuffled.indexOf(first.cn),
+          explain: '「' + first.ja + '」＝ ' + first.cn,
+          ja: first.ja,
+          rd: first.rd,
+          speakText: first.ja
+        });
+      }
+    }
+    var quiz = (l && Array.isArray(l.quiz)) ? l.quiz : [];
+    if (quiz.length) {
+      var q = quiz[0];
+      var answer = (q && Array.isArray(q.o) && q.o.length)
+        ? (Array.isArray(q.a) ? q.a[0] : q.a)
+        : -1;
+      if (q && q.q && Array.isArray(q.o) && q.o.length >= 2 &&
+          typeof answer === 'number' && answer >= 0 && answer < q.o.length) {
+        checks.push({
+          id: 'quiz',
+          kind: 'quiz',
+          prompt: q.q,
+          options: q.o.slice(),
+          answer: answer,
+          explain: q.e || ('正确答案：' + q.o[answer]),
+          ja: '',
+          rd: '',
+          speakText: firstJapaneseText(q.q) || (first ? first.ja : '')
+        });
+      }
+    }
+    return checks.slice(0, 2);
+  }
+
+  function buildLessonMicroDeck(l) {
+    var secs = lessonSectionList(l);
+    var examples = lessonExamples(l);
+    var first = examples[0] || null;
+    var deck = [{
+      type: 'intro',
+      title: l.t || '',
+      sub: l.s || l.sub || '',
+      goal: l.goal || '',
+      ex: first,
+      words: lessonWordList(l).slice(0, 4)
+    }];
+    secs.forEach(function (sec, idx) {
+      var sectionExamples = (sec.ex || []).map(function (line) {
+        if (!line) return null;
+        var ja = Array.isArray(line) ? (line[0] || '') : (line.jp || '');
+        var rd = Array.isArray(line) ? (line[1] || '') : (line.rd || '');
+        var cn = Array.isArray(line) ? (line[2] || '') : (line.cn || '');
+        return ja ? { ja: ja, rd: rd, cn: cn } : null;
+      }).filter(Boolean);
+      deck.push({
+        type: 'point',
+        index: idx,
+        title: sec.h || ('核心要点 ' + (idx + 1)),
+        body: microClampText(sec.p || '', 112),
+        ex: sectionExamples[0] || null
+      });
+    });
+    var checks = buildLessonChecks(l, examples);
+    if (checks.length) deck.push({ type: 'check', checks: checks });
+    deck.push({ type: 'final' });
+    return deck;
+  }
+
+  function ensureLessonMicro(l) {
+    if (lessonMicro.id !== l.i) {
+      lessonMicro = { id: l.i, index: 0, answers: {}, view: 'micro', deck: null, guideTried: false };
+    }
+    if (!lessonMicro.deck) lessonMicro.deck = buildLessonMicroDeck(l);
+    if (lessonMicro.index >= lessonMicro.deck.length) lessonMicro.index = lessonMicro.deck.length - 1;
+    if (lessonMicro.index < 0) lessonMicro.index = 0;
+    return lessonMicro;
+  }
+
+  function lessonTopBar(isMicro) {
+    var backLabel = '← 返回' + (YQ.prevLabel ? YQ.prevLabel('系统课') : '系统课');
+    return '<div class="ls-topbar">' +
+      '<button type="button" class="back-btn" data-act="lessonBack">' + esc(backLabel) + '</button>' +
+      '<button type="button" class="btn ghost xs ls-mode-btn" data-act="toggleLessonView" data-guide="lesson-mode-toggle">' +
+        (isMicro ? '📖 全文讲义' : '⚡ 微卡片闯关') + '</button>' +
+    '</div>';
+  }
+
+  function lessonSegBar(index, total) {
+    var cells = '';
+    for (var i = 0; i < total; i++) {
+      cells += '<i class="' + (i < index ? 'done' : (i === index ? 'on' : '')) + '"></i>';
+    }
+    return '<div class="ls-progress">' +
+      '<div class="ls-segbar" role="progressbar" aria-label="第 ' + (index + 1) + ' / ' + total +
+        ' 张" aria-valuemin="1" aria-valuemax="' + total + '" aria-valuenow="' + (index + 1) + '">' +
+        cells + '</div>' +
+      '<div class="ls-progress-meta"><span>第 ' + (index + 1) + ' / ' + total +
+        ' 张</span><span>微卡片闯关 · 约 3 分钟</span></div>' +
+    '</div>';
+  }
+
+  function lessonCheckHtml(chk, idx) {
+    var answered = lessonMicro.answers[chk.id];
+    var done = !!answered;
+    var ok = done && !!answered.ok;
+    var options = chk.options.map(function (text, i) {
+      var cls = 'ls-opt';
+      var mark = String.fromCharCode(65 + i);
+      if (done) {
+        if (i === chk.answer) { cls += ' ok'; mark = '✓'; }
+        else if (i === answered.pick) { cls += ' bad'; mark = '✕'; }
+        cls += ' locked';
+      }
+      return '<button type="button" class="' + cls + '" data-act="lessonCheckPick" data-cid="' +
+        esc(chk.id) + '" data-i="' + i + '" aria-pressed="' +
+        (done && answered.pick === i ? 'true' : 'false') + '">' +
+        '<span class="ls-opt-mark">' + mark + '</span><span>' + esc(text) + '</span></button>';
+    }).join('');
+    var listen = chk.kind === 'listen'
+      ? '<button type="button" class="ls-listen" data-act="speak" data-ja="1" data-text="' +
+        esc(chk.ja) + '" data-reading="' + esc(chk.rd || '') + '">🔊 听例句</button>'
+      : '';
+    var title = done ? (ok ? '✓ 答对了 · 已自动朗读' : '✕ 差一点 · 正确答案已标绿') : '';
+    return '<div class="ls-check" data-check-wrap="' + esc(chk.id) + '">' +
+      '<div class="ls-check-head"><span class="ls-check-no">' + (idx + 1) + '</span><b>' +
+        esc(chk.prompt) + '</b></div>' +
+      listen +
+      '<div class="ls-opt-list">' + options + '</div>' +
+      '<div class="ls-check-fb' + (done ? (ok ? ' on-ok' : ' on-bad') : '') + '" data-fb="' +
+        esc(chk.id) + '"' + (done ? '' : ' hidden') + '><b data-fb-title>' + title + '</b><p>' +
+        esc(chk.explain) + '</p></div>' +
+    '</div>';
+  }
+
+  function lessonCardHtml(card, index, total, l) {
+    if (card.type === 'intro') {
+      var introEx = card.ex
+        ? '<div class="lmc-ex"><div class="lmc-ex-label">KEY SENTENCE // 核心例句</div>' +
+          '<div class="lmc-jp">' + esc(card.ex.ja) + '</div>' +
+          (card.ex.rd && card.ex.rd !== card.ex.ja ? '<div class="lmc-rd">' + esc(card.ex.rd) + '</div>' : '') +
+          (card.ex.cn ? '<div class="lmc-cn">' + esc(card.ex.cn) + '</div>' : '') +
+          '</div>'
+        : '';
+      var introWords = card.words && card.words.length
+        ? '<div class="lmc-words">' + card.words.map(function (v) {
+            return '<button type="button" class="lmc-word" data-act="speak" data-ja="1" data-text="' +
+              esc(v.w) + '" data-reading="' + esc(v.r || '') + '">' + esc(v.w) +
+              (v.r ? '<em>' + esc(v.r) + '</em>' : '') + '</button>';
+          }).join('') + '</div>'
+        : '';
+      return '<section class="lesson-micro-card" data-card="intro">' +
+        '<span class="lmc-kicker">SCENE // 场景导入</span>' +
+        '<h2 class="lmc-title">' + esc(card.title) + '</h2>' +
+        (card.sub ? '<p class="lmc-sub">' + esc(card.sub) + '</p>' : '') +
+        '<div class="lmc-pills"><span>约 3 分钟</span><span>' + esc(l.lv || '') +
+          '</span><span>' + esc(l.tag || '') + '</span></div>' +
+        (card.goal ? '<div class="lmc-goal"><b>本课核心收获</b><span>' + esc(card.goal) + '</span></div>' : '') +
+        introEx + introWords +
+        (card.ex ? '<button type="button" class="btn lmc-speak" data-act="speak" data-ja="1" data-text="' +
+          esc(card.ex.ja) + '" data-reading="' + esc(card.ex.rd || '') + '">🔊 听例句</button>' : '') +
+      '</section>';
+    }
+
+    if (card.type === 'point') {
+      var pointEx = card.ex
+        ? '<div class="lmc-ex"><div class="lmc-ex-label">核心例句</div>' +
+          '<div class="lmc-jp">' + esc(card.ex.ja) + '</div>' +
+          (card.ex.rd && card.ex.rd !== card.ex.ja ? '<div class="lmc-rd">' + esc(card.ex.rd) + '</div>' : '') +
+          (card.ex.cn ? '<div class="lmc-cn">' + esc(card.ex.cn) + '</div>' : '') +
+          '</div>'
+        : '';
+      return '<section class="lesson-micro-card" data-card="point">' +
+        '<span class="lmc-kicker">核心要点 ' + (card.index + 1) + '</span>' +
+        '<h2 class="lmc-title">' + esc(card.title) + '</h2>' +
+        (card.body ? '<p class="lmc-body">' + esc(card.body) + '</p>' : '') +
+        pointEx +
+        '<div class="lmc-hint">完整讲解可切右上「📖 全文讲义」</div>' +
+        (card.ex ? '<button type="button" class="btn lmc-speak" data-act="speak" data-ja="1" data-text="' +
+          esc(card.ex.ja) + '" data-reading="' + esc(card.ex.rd || '') + '">🔊 听例句</button>' : '') +
+      '</section>';
+    }
+
+    if (card.type === 'check') {
+      return '<section class="lesson-micro-card" data-card="check">' +
+        '<span class="lmc-kicker">QUICK CHECK // 随堂秒测</span>' +
+        '<h2 class="lmc-title">听一遍，马上检验</h2>' +
+        '<p class="lmc-sub">点选项立即判分并自动朗读例句，不打断节奏。</p>' +
+        card.checks.map(lessonCheckHtml).join('') +
+      '</section>';
+    }
+
+    var fromHome = !!(YQ.prevPath && YQ.prevPath() === '/home');
+    var nextLesson = nextLessonOf(l);
+    var primaryCta;
+    if (fromHome) {
+      primaryCta = '<button type="button" class="btn primary" data-act="lessonMicroComplete">▶ 完成并继续今日下一关 →</button>';
+    } else if (nextLesson) {
+      primaryCta = '<button type="button" class="btn primary" data-act="lessonNext" data-id="' +
+        esc(l.i) + '">▶ 进入下一课：' + esc(nextLesson.t || '') + ' →</button>';
+    } else {
+      primaryCta = '<button type="button" class="btn primary" data-act="lessonMicroComplete">✓ 完成本课</button>';
+    }
+    var finishNote = fromHome
+      ? '已记录本课进度 · 回首页后今日任务会推进到下一关。'
+      : (nextLesson
+        ? '已记录本课进度 · 可直接进入下一课「' + esc(nextLesson.t || '') + '」。'
+        : '已记录本课进度 · 当前阶段的课程已全部走完。');
+    return '<section class="lesson-micro-card ls-finish" data-card="final">' +
+      '<span class="lmc-kicker">LESSON CLEAR // 完课结算</span>' +
+      '<h2>✓ 本课微卡片通关</h2>' +
+      '<p>' + finishNote + '</p>' +
+      '<div class="lmc-pills"><span>' + esc(l.t) + '</span><span>约 3 分钟</span></div>' +
+      '<div class="lmc-actions">' +
+        primaryCta +
+        '<button type="button" class="btn ghost" data-act="lessonMicroDrill" data-id="' +
+          esc(l.i) + '">去做 5 题本课配套微刷 →</button>' +
+      '</div>' +
+    '</section>';
+  }
+
+  function lessonFooter(index, total) {
+    var last = index >= total - 1;
+    return '<div class="ls-footer">' +
+      '<button type="button" class="btn ghost" data-act="lessonCardGo" data-d="-1"' +
+        (index <= 0 ? ' disabled' : '') + '>← 上一张</button>' +
+      (last
+        ? '<button type="button" class="btn primary" data-act="lessonMicroComplete">完成通关 ✓</button>'
+        : '<button type="button" class="btn primary" data-act="lessonCardGo" data-d="1">下一张 →</button>') +
+    '</div>';
+  }
+
+  function markLessonComplete(l) {
+    if (!l || !l.i) return false;
+    if (state.lessons[l.i]) return false;
+    state.lessons[l.i] = 1;
+    YQ.recordStudy(1, 1);
+    var res = null;
+    if (YQ.Progress && typeof YQ.Progress.enrollLesson === 'function') {
+      try { res = YQ.Progress.enrollLesson(l.i); } catch (e) { res = null; }
+    }
+    YQ.save();
+    if (res && res.wordsAdded) {
+      YQ.toast('✓ 本课已完成 · 继承 ' + res.wordsAdded + ' 个词到复习池', 2200);
+    } else {
+      YQ.toast('✓ 本课已完成，进度已记录', 1800);
+    }
+    return true;
+  }
+
+  function lessonDetail(params) {
+    ensureScreensMicroStyles();
+    var l = findLessonById(params && params.id);
     if (!l) return '<div class="pad"><div class="card">没有找到这一课</div></div>';
 
-    var secs = l.secs.map(function (s) {
+    ensureLessonMicro(l);
+    var micro = lessonMicro.view !== 'full';
+    var done = !!state.lessons[l.i];
+    var level = l.lv === 'S0' ? 'N5' : (l.lv || 'N5');
+    var gq = l.gSearch || l.tag || '';
+
+    // 全文讲义：保留原有完整教材 HTML，只把返回按钮与切换按钮放入顶栏。
+    var secs = (Array.isArray(l.secs) ? l.secs : []).map(function (s) {
       var items = (s.items || []).map(function (it) {
         return '<button class="example" data-act="speak" data-ja="1" data-text="' + esc(it.jp) + '"' +
           (it.rd ? ' data-reading="' + esc(it.rd) + '"' : '') + '>' +
@@ -1309,10 +2760,6 @@
          (s.p ? '<div class="lesson-prose"><p class="sec-p">' + YQ.formatInlineQuotes(s.p) + '</p>' +
           YQ.speechButton('mini-speak', '朗读讲解日语', s.p, { mixed: true }) + '</div>' : '') + items + '</section>';
     }).join('');
-
-    var done = !!state.lessons[l.i];
-    var level = l.lv === 'S0' ? 'N5' : (l.lv || 'N5');
-    var gq = l.gSearch || l.tag || '';
 
     var words = (Array.isArray(l.words) ? l.words : []).map(function (raw) {
       var w = Array.isArray(raw) ? raw[0] : (raw && raw.w);
@@ -1330,13 +2777,10 @@
         '</div>';
     }).join('');
 
-    var backLabel = '← 返回' + (YQ.prevLabel ? YQ.prevLabel('系统课') : '系统课');
-
-    return '<div class="pad lesson-detail">' +
-      '<button class="back-btn" data-act="lessonBack">' + esc(backLabel) + '</button>' +
-      '<header class="lesson-head"><h1>' + esc(l.t) + '</h1>' +
+    var fullBody = '<header class="lesson-head"><h1>' + esc(l.t) + '</h1>' +
         '<p>' + esc(l.s) + '</p>' +
-        '<div class="hh-sub"><span class="pill">' + esc(l.lv) + '</span><span class="pill">' + esc(l.tag) + '</span><span class="pill">约 ' + l.mins + ' 分钟</span></div>' +
+        '<div class="hh-sub"><span class="pill">' + esc(l.lv) + '</span><span class="pill">' +
+          esc(l.tag) + '</span><span class="pill">约 ' + l.mins + ' 分钟</span></div>' +
         (l.goal ? '<div class="lesson-goal">🎯 ' + esc(l.goal) + '</div>' : '') +
       '</header>' +
       secs +
@@ -1346,10 +2790,37 @@
         (gq ? ' · ' + esc(gq) : '') + ' →</button>' +
       '<div class="row-actions">' +
         '<button class="btn primary" data-act="lessonQuiz" data-id="' + l.i + '">做本课练习</button>' +
-        '<button class="btn ghost" data-act="lessonDone" data-id="' + l.i + '">' + (done ? '已完成 ✓' : '标记为已学') + '</button>' +
+        '<button class="btn ghost" data-act="lessonDone" data-id="' + l.i + '">' +
+          (done ? '已完成 ✓' : '标记为已学') + '</button>' +
       '</div>' +
-      (YQ.Progress && YQ.Progress.renderHandoffCard ? YQ.Progress.renderHandoffCard('lesson', { lesson: l, done: done }) : '') +
-      '</div>';
+      (YQ.Progress && YQ.Progress.renderHandoffCard ? YQ.Progress.renderHandoffCard('lesson', { lesson: l, done: done }) : '');
+
+    if (!micro) {
+      return '<div class="pad lesson-detail">' + lessonTopBar(false) + fullBody + '</div>';
+    }
+
+    var deck = lessonMicro.deck || buildLessonMicroDeck(l);
+    var index = lessonMicro.index;
+    var card = deck[index] || deck[0];
+    // Reaching the settlement card always records the lesson, even when the
+    // route is re-rendered directly (back/forward or app resume).
+    if (card && card.type === 'final') markLessonComplete(l);
+    var html = '<div class="pad lesson-detail lesson-micro">' +
+      lessonTopBar(true) +
+      lessonSegBar(index, deck.length) +
+      lessonCardHtml(card, index, deck.length, l) +
+      lessonFooter(index, deck.length) +
+    '</div>';
+    return {
+      immersive: true,
+      html: html,
+      after: function () {
+        if (lessonMicro.guideTried) return;
+        if (!global.YQ_GUIDE || typeof global.YQ_GUIDE.maybeAutoShowDrill !== 'function') return;
+        lessonMicro.guideTried = true;
+        try { global.YQ_GUIDE.maybeAutoShowDrill('lesson-card'); } catch (e) { /* guide is optional */ }
+      }
+    };
   }
 
   // =====================================================================
@@ -1408,13 +2879,30 @@
   }
 
   function practice() {
+    ensureScreensMicroStyles();
     var level = state.settings.level;
+    var examLevel = /^N[1-5]$/.test(level) ? level : 'N5';
     var tab = practiceTab || 'gen';
+    var microLevel = practiceMicroLevelValue();
     var recent = state.history.slice(0, 6).map(function (h) {
       return '<button class="hist-row" data-act="openHistory" data-id="' + h.id + '">' +
         '<span class="hr-main"><b>' + esc(h.title) + '</b><em>' + esc(YQ.timeLabel(h.at)) + '</em></span>' +
         '<span class="hr-score">' + h.correct + '/' + h.total + '</span></button>';
     }).join('');
+
+    var hero = '<section class="hg-micro-hero" data-guide="practice-hero">' +
+      '<span class="hg-micro-kicker">MICRO DRILL // 3 MIN</span>' +
+      '<h2 class="hg-micro-title">3 分钟语法微刷 · 5 题</h2>' +
+      '<p class="hg-micro-sub">答完即刻朗读整句 + 1 句核心解析，错题本局自动回炉 · 约 2 分钟</p>' +
+      '<div class="hg-micro-levelrow">' +
+        '<span class="hg-lvl-pill">当前 ' + esc(microLevel) + '</span>' +
+        '<div class="hg-lvl-chips" role="group" aria-label="切换微刷级别">' +
+          levelChips(microLevel, 'practiceMicroLevel') +
+        '</div>' +
+      '</div>' +
+      '<button type="button" class="btn primary hg-micro-cta" data-act="practiceMicro5">▶ 开始语法微刷 · 5 题</button>' +
+      '<div class="hg-micro-meta"><span>优先抽未做 / 错题</span><span>错题本局回炉</span></div>' +
+    '</section>';
 
     var tabs = '<div class="seg">' +
       '<button class="seg-btn' + (tab === 'gen' ? ' on' : '') + '" data-act="setPracticeTab" data-v="gen">指定出题</button>' +
@@ -1454,11 +2942,22 @@
         : empty('还没有练习记录', '完成一次语法练习后会显示在这里');
     }
 
+    var detailPanel = '<details class="hg-fold-panel"' + (practiceFoldOpen ? ' open' : '') + '>' +
+      '<summary>⚙ 自定义题量 / 专项 / 模拟考模式 ▾</summary>' +
+      '<div class="hg-fold-body">' +
+        renderPracticeInheritCard() +
+        tabs + body +
+        '<div class="hg-exam-row">' +
+          '<div><b>模拟考模式</b><span>' + esc(examLevel) + ' · 20 题 · 一次性完成</span></div>' +
+          '<button type="button" class="btn ghost sm" data-act="practiceExam">开始模拟考</button>' +
+        '</div>' +
+      '</div>' +
+    '</details>';
+
     return '<div class="pad">' +
       pageHead('语法题库刷题', '904 个 N5–N1 语法点 · 选择 / 排序 / 星号题') +
-      (YQ.Progress && YQ.Progress.renderLinkBanner ? YQ.Progress.renderLinkBanner('practice') : '') +
-      renderPracticeInheritCard() +
-      tabs + body +
+      hero +
+      detailPanel +
       '</div>';
   }
 
@@ -1521,7 +3020,6 @@
     return '<div class="pad">' +
       '<button class="back-btn" data-act="back" data-fallback="/me">← 返回' + esc(YQ.prevLabel('我的')) + '</button>' +
       pageHead('错题本', list.length ? '共 ' + list.length + ' 道待复习' : '', list.length ? '<button class="btn primary sm" data-act="startReview">复习</button>' : '') +
-      (YQ.Progress && YQ.Progress.renderLinkBanner ? YQ.Progress.renderLinkBanner('wrong') : '') +
       (list.length ? rows : empty('还没有错题', '做错的题会自动出现在这里')) +
       '</div>';
   }
@@ -1542,7 +3040,7 @@
   function wordBook() {
     var rows = state.words.saved.map(function (v, i) {
       return '<div class="word-row">' +
-        '<button class="word-main" data-act="speak" data-text="' + esc(v.w) + '" data-reading="' + esc(v.r) + '">' +
+        '<button class="word-main" data-act="speak" data-ja="1" data-text="' + esc(v.w) + '" data-reading="' + esc(v.r) + '">' +
           '<span class="w">' + esc(v.w) + '</span><span class="r">' + esc(v.r) + '</span>' +
           '<span class="m">' + esc(String(v.m).split('；').slice(0, 2).join('；')) + '</span>' +
         '</button>' +
@@ -1588,7 +3086,7 @@
             return '<button type="button" class="seg-btn' + (active ? ' on' : '') + '" data-act="setFontSize" data-v="' +
               option[0] + '" aria-pressed="' + active + '">' + option[1] + '</button>';
           }).join('') + '</div>' +
-        '<div class="muted tiny">内置开源高辨识度「霞鹜新晰黑」阅读字体，大屏手机推荐「标准舒适」或「大字护眼」。</div>' +
+        '<div class="muted tiny">内置开源高辨识度「寒蝉圆黑体」阅读字体（ChillRoundGothic Medium &amp; Bold，SIL OFL 1.1），大屏手机推荐「标准舒适」或「大字护眼」。</div>' +
       '</section>' +
       '<section class="card">' +
         '<div class="card-title">学习级别</div>' +
@@ -1640,10 +3138,10 @@
     var lessonTotal = statNum('lessons', 30);
     return '<div class="pad">' +
       '<button class="back-btn" data-act="back" data-fallback="/me">← 返回' + esc(YQ.prevLabel('我的')) + '</button>' +
-      pageHead('关于', 'YAKIQUIZ iOS // v3.0.3') +
+      pageHead('关于', 'YAKIQUIZ ANDROID // v3.0.3') +
       '<section class="card">' +
         '<div class="card-title">这是什么</div>' +
-        '<p class="about-p">这是把 Windows 版「YakiQuiz 做题机」移植到 iOS 的应用。v2.0 将它扩展为完整的 N5→N1 学习体系：五十音、' +
+        '<p class="about-p">这是把 Windows 版「YakiQuiz 做题机」移植到安卓的应用。v2.0 将它扩展为完整的 N5→N1 学习体系：五十音、' +
           fmt(vocabTotal) + ' 个单词、' + fmt(kanjiTotal) + ' 个常用汉字、' + fmt(lessonTotal) +
           ' 节系统课，以及 FSRS-lite 每日遗忘曲线复习与「自写词朗读实验室」。</p>' +
         '<p class="about-p">题库包含 <b>' + fmt(questionTotal) + '</b> 道语法题（<b>' + fmt(grammarTotal) +
@@ -1657,9 +3155,9 @@
         '<div class="src-item"><b>词典 · JMdict</b><span>词条与释义来自 JMdict（© EDRDG），采用 CC BY-SA 4.0 许可，随应用离线分发。</span></div>' +
         '<div class="src-item"><b>汉字 · KANJIDIC2</b><span>' + fmt(kanjiTotal) +
           ' 个 N5–N1 常用汉字的音读、训读、笔画与例词来自 KANJIDIC2（© EDRDG），采用 CC BY-SA 4.0 许可。</span></div>' +
-        '<div class="src-item"><b>发音 · VOICEVOX Nemo</b><span>使用 VOICEVOX Core 0.17.1 + VOICEVOX Nemo（n0.vvm）在设备上离线合成日语语音，OpenJTalk 提供分词与读音。VOICEVOX Nemo 语音模型由 VOICEVOX 项目提供，按其官方许可使用，特此致谢。</span></div>' +
+        '<div class="src-item"><b>发音 · VOICEVOX Core 0.17.1 · 四国めたん（0.vvm 标准音）</b><span>使用 VOICEVOX Core 0.17.1 与官方声库 0.vvm（标准音）在设备上完全离线合成日语语音，OpenJTalk 提供分词与读音。音声：VOICEVOX:四国めたん，按其官方利用规约使用，特此致谢。</span></div>' +
         '<div class="src-item"><b>假名笔顺 · KanjiVG</b><span>184 个平假名与片假名标准笔顺笔画矢量数据提取自 KanjiVG（© Ulrich Apel），采用 CC BY-SA 3.0 许可。</span></div>' +
-        '<div class="src-item"><b>阅读字体 · 霞鹜新晰黑 Plus</b><span>内置开源屏幕阅读字体 LXGW Neo XiHei Plus（衍生自日本 IPAexGothic），采用 IPA 开放字体许可 v1.0。</span></div>' +
+        '<div class="src-item"><b>阅读字体 · 寒蝉圆黑体 (ChillRoundGothic Medium &amp; Bold, SIL OFL 1.1)</b><span>内置开源屏幕阅读字体寒蝉圆黑体 ChillRoundGothic（Medium 与 Bold 双字重，Warren2060 制作），采用 SIL 开放字体许可 v1.1（SIL OFL 1.1）。</span></div>' +
         '<div class="src-item"><b>五十音与系统课</b><span>为本应用编写，可自由使用。</span></div>' +
         '<div class="src-item"><b>本应用</b><span>个人学习用途的移植版本，与原作者无隶属关系。若你喜欢原版，请支持原作者。</span></div>' +
       '</section>' +
@@ -1683,7 +3181,7 @@
     return {
       html: '<div class="quiz-top">' +
           '<div class="quiz-head"><div class="quiz-count"><b>' + (flash.i + 1) + '</b> / ' + flash.deck.length + '</div>' +
-          '<div class="quiz-title">单词记忆</div>' +
+          '<div class="quiz-title">' + (flash.micro ? '3 分钟微词卡' : '单词记忆') + '</div>' +
           '<button class="quiz-exit" data-act="flashExit">退出</button></div>' +
           '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
         '</div>' +
@@ -1769,10 +3267,7 @@
       return;
     }
     if (id === 's0-sentences') {
-      var s = S0_SENTENCES[0];
-      var ja = sentenceJa(s);
-      if (ja && typeof YQ.speak === 'function') YQ.speak(ja, { user: true, isJa: true, rate: 0.92 });
-      YQ.toast('先听一遍，再用 0.72× 慢速跟读');
+      startS0SentenceDrill();
       return;
     }
     if (id === 'lesson' || (step && step.kind === 'lesson')) { startDailyLesson(); return; }
@@ -1794,34 +3289,24 @@
     for (var i = 0; i < plan.steps.length; i++) {
       if (String(plan.steps[i].id) === String(id)) { step = plan.steps[i]; break; }
     }
-    if (!step || step.locked) return;
+    if (!step) return;
+    if (step.locked) {
+      YQ.toast('先完成前一步解锁', 1500);
+      return;
+    }
+    if (YQ.isSheetOpen && YQ.isSheetOpen()) YQ.closeSheet();
 
-    // S0 跟读任务：不跳课，直接在任务卡内滚动并朗读第一句未打卡短句。
+    // S0 跟读任务走独立沉浸式一句一屏，不再在首页内联展开三张句子卡。
     if (step.id === 's0-sentences') {
-      var card = document.querySelector('.quest-card[data-step-card="s0-sentences"]');
-      if (card && typeof card.scrollIntoView === 'function') {
-        try { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-        catch (e) { card.scrollIntoView(); }
-      }
-      var sentList = (step.sentences && step.sentences.length) ? step.sentences : S0_SENTENCES;
-      var doneMap = step.sentDoneMap || {};
-      var first = sentList[0];
-      for (var si = 0; si < sentList.length; si++) {
-        if (!doneMap[String(si)]) { first = sentList[si]; break; }
-      }
-      var firstJa = sentenceJa(first);
-      if (firstJa && typeof YQ.speak === 'function') {
-        YQ.speak(firstJa, { user: true, isJa: true, rate: 0.92 });
-      }
-      YQ.toast('先听标准音，再点「🐢 0.72× 慢速」跟读打卡');
+      startS0SentenceDrill();
       return;
     }
 
     var P = YQ.Progress;
-    if (P && typeof P.runPlanStep === 'function') {
+    if (step.source && P && typeof P.runPlanStep === 'function') {
       var handled = false;
-      try { handled = P.runPlanStep(step.source || step); } catch (e) { handled = false; }
-      if (handled !== false) return;
+      try { handled = P.runPlanStep(step.source); } catch (e) { handled = false; }
+      if (handled) return;
     }
     runLocalStageStep(step);
   });
@@ -1860,7 +3345,20 @@
     if (!text || typeof YQ.speak !== 'function') return;
     var rate = parseFloat(el.getAttribute('data-rate'));
     if (!(rate > 0)) rate = 0.72;
-    YQ.speak(text, { el: el, user: true, isJa: true, rate: rate });
+    var reading = el.getAttribute('data-reading') || '';
+    var karaEl = document.getElementById('s0d-kara');
+    if (!karaEl && el.closest) {
+      var wrap = el.closest('.qc-sent') || el.closest('.s0d-card') || el.closest('.quest-card');
+      if (wrap) karaEl = wrap.querySelector('.kara-box, [data-kara]');
+    }
+    YQ.speak(text, {
+      el: el,
+      user: true,
+      isJa: true,
+      rate: rate,
+      reading: reading,
+      karaokeEl: karaEl
+    });
   });
 
   YQ.action('dailyLesson', startDailyLesson);
@@ -1996,7 +3494,7 @@
     var mastered = !!state.kana.mastered[key];
     var ex = D.examplesForKana(markType, markChar, 3);
     var examples = ex.map(function (v) {
-      return '<button class="ex-row" data-act="speak" data-text="' + esc(v.w) + '" data-reading="' + esc(v.r) + '">' +
+      return '<button class="ex-row" data-act="speak" data-ja="1" data-text="' + esc(v.w) + '" data-reading="' + esc(v.r) + '">' +
         '<b>' + esc(v.w) + '</b><span>' + esc(v.r) + '</span><em>' + esc(String(v.m || '').split('；')[0]) + '</em></button>';
     }).join('');
     var kanaObj = { hira: hiraChar, kata: kataChar, romaji: displayRomaji, r: displayRomaji, k: displayChar, group: pair.group || '' };
@@ -2613,9 +4111,424 @@
     openKanaMode(ctaMode);
   }, true);
 
+  // ---------- 3-minute micro-learning actions ----------
+  YQ.action('setDailyGoalMin', function (el) {
+    var value = parseInt(el && el.getAttribute ? el.getAttribute('data-v') : '3', 10);
+    if (value !== 3 && value !== 6 && value !== 12) return;
+    writeDailyGoalMin(value);
+    YQ.haptic(6);
+    YQ.toast('今日轻量目标已设为 ' + value + ' 分钟', 1500);
+    YQ.render();
+    if (YQ.isSheetOpen && YQ.isSheetOpen()) openGoalSheet();
+  });
+
+  // ---------- calm /home sheets + immersive S0 drill actions ----------
+  YQ.action('closeSheet', function () {
+    YQ.closeSheet();
+  });
+
+  YQ.action('openStagePicker', function () {
+    var P = YQ.Progress;
+    if (P && typeof P.openStageModal === 'function') {
+      try { P.openStageModal(); return; } catch (e) { /* fall through to sheet */ }
+    }
+    var rows = STAGES.map(function (st) {
+      return '<button type="button" class="hm-sheet-step" data-act="pickHomeStage" data-v="' + st.id + '">' +
+        '<span class="hm-sheet-no">' + esc(st.id) + '</span>' +
+        '<span class="hm-sheet-main"><b>' + esc(st.label) + '</b></span>' +
+        '<span class="hm-sheet-stamp">切换</span>' +
+      '</button>';
+    }).join('');
+    YQ.openSheet(
+      '<div class="hm-sheet">' +
+        '<div class="hm-sheet-kicker">STARTING POINT // 学习起点</div>' +
+        '<div class="hm-sheet-title">切换学习阶段</div>' +
+        '<p class="hm-sheet-sub">已学内容会按阶段继承，不会清空任何记录。</p>' +
+        '<div class="hm-sheet-steps">' + rows + '</div>' +
+        '<button type="button" class="btn ghost wide hm-sheet-close" data-act="closeSheet">收起</button>' +
+      '</div>',
+      { tall: true }
+    );
+  });
+
+  YQ.action('pickHomeStage', function (el) {
+    var stage = el && el.getAttribute ? el.getAttribute('data-v') : '';
+    if (!/^(S0|N[1-5])$/.test(stage)) return;
+    var P = YQ.Progress;
+    var ok = false;
+    if (P && typeof P.setStartStage === 'function') {
+      try { ok = P.setStartStage(stage); } catch (e) { ok = false; }
+    }
+    if (!ok && /^N[1-5]$/.test(stage)) {
+      state.settings.level = stage;
+      YQ.save();
+    }
+    YQ.closeSheet();
+    YQ.render();
+    YQ.toast(stage === 'S0' ? '已按零基础从五十音排课' : '已按 ' + stage + ' 起步排课', 1600);
+  });
+
+  YQ.action('openGoalSheet', openGoalSheet);
+
+  YQ.action('openHomeProgress', function () {
+    homeProgressSheet();
+  });
+
+  YQ.action('openStepReview', function (el) {
+    var id = el && el.getAttribute ? el.getAttribute('data-step-id') : '';
+    openStepReviewSheet(id);
+  });
+
+  YQ.action('homeExtraDrill', function () {
+    var info = activeStageInfo();
+    if (info && info.stage === 'S0') {
+      openKanaMode('sprint');
+      return;
+    }
+    var level = info && info.stage && /^N[1-5]$/.test(info.stage) ? info.stage : (state.settings.level || 'N5');
+    if (!/^N[1-5]$/.test(level)) level = 'N5';
+    var questions = microGrammarQuestions(level, 5);
+    if (!questions.length) {
+      YQ.toast('这个级别的题库暂时没有题目');
+      return;
+    }
+    if (!global.YQ_QUIZ || typeof global.YQ_QUIZ.startGrammar !== 'function') {
+      YQ.toast('练习模块正在加载，请稍后再试');
+      return;
+    }
+    global.YQ_QUIZ.startGrammar({
+      title: level + ' 微刷 · 再来一局',
+      subtitle: '5 题 · 约 2 分钟',
+      questions: questions,
+      level: level,
+      mode: 'micro'
+    });
+  });
+
+  YQ.action('s0DrillNext', function () {
+    var list = s0DrillSentences();
+    if (!list.length) { YQ.go('/home', true); return; }
+    if (s0Drill.done) return;
+    if (s0Drill.index < list.length - 1) {
+      s0Drill.index += 1;
+      YQ.haptic(8);
+      YQ.render();
+      return;
+    }
+    s0Drill.done = true;
+    try { markAllS0SentencesDone(); } catch (e) { markDailyFlag('sentences'); }
+    YQ.haptic(16);
+    YQ.render();
+    YQ.toast('✓ 今日 3 句跟读完成，任务已通关！', 1800);
+  });
+
+  YQ.action('s0DrillExit', function () {
+    if (s0Drill.timer) {
+      clearTimeout(s0Drill.timer);
+      s0Drill.timer = null;
+    }
+    YQ.go('/home', true);
+  });
+
+  YQ.action('s0DrillHome', function () {
+    if (s0Drill.timer) {
+      clearTimeout(s0Drill.timer);
+      s0Drill.timer = null;
+    }
+    YQ.go('/home', true);
+  });
+
+  YQ.action('practiceMicroLevel', function (el) {
+    var value = el && el.getAttribute ? el.getAttribute('data-v') : '';
+    if (!/^N[1-5]$/.test(value)) return;
+    practiceMicroLevel = value;
+    YQ.haptic(6);
+    YQ.render();
+  });
+
+  YQ.action('practiceMicro5', function () {
+    var level = practiceMicroLevelValue();
+    var picked = microGrammarQuestions(level, 5);
+    if (!picked.length) {
+      YQ.toast('这个级别的题库暂时没有题目');
+      return;
+    }
+    if (!global.YQ_QUIZ || typeof global.YQ_QUIZ.startGrammar !== 'function') {
+      YQ.toast('练习模块正在加载，请稍后再试');
+      return;
+    }
+    YQ_QUIZ.startGrammar({
+      title: level + ' 语法微刷',
+      level: level,
+      mode: 'micro',
+      questions: picked
+    });
+  });
+
+  YQ.action('practiceExam', function () {
+    var level = state.settings.level;
+    if (!/^N[1-5]$/.test(level)) level = 'N5';
+    var questions = D.randomQuestions(level, 20);
+    if (!questions.length) {
+      YQ.toast('这个级别的题库暂时没有题目');
+      return;
+    }
+    if (!global.YQ_QUIZ || typeof global.YQ_QUIZ.startGrammar !== 'function') {
+      YQ.toast('练习模块正在加载，请稍后再试');
+      return;
+    }
+    YQ_QUIZ.startGrammar({
+      title: level + ' 模拟考',
+      subtitle: '模拟考模式 · ' + questions.length + ' 题',
+      questions: questions,
+      level: level,
+      mode: 'exam'
+    });
+  });
+
+  YQ.action('kanaTab', function (el) {
+    var value = el && el.getAttribute ? el.getAttribute('data-v') : 'drill';
+    kanaScreenTab = value === 'table' ? 'table' : 'drill';
+    YQ.haptic(6);
+    YQ.render();
+  });
+
+  YQ.action('kanaMicro5', function () {
+    if (!global.YQ_QUIZ || typeof global.YQ_QUIZ.startDrill !== 'function') {
+      YQ.toast('练习模块正在加载，请稍后再试');
+      return;
+    }
+    var all = allKanaPairs();
+    var picks = kanaNextGroup(all, 5);
+    if (!picks.length) {
+      YQ.toast('五十音数据还在准备');
+      return;
+    }
+    var questions = picks.map(function (pair, idx) {
+      var others = YQ.sample(all.filter(function (x) { return x.hira !== pair.hira; }), 3);
+      if (idx % 2 === 1) {
+        var listenOptions = YQ.shuffle([pair.hira].concat(others.map(function (o) { return o.hira; })));
+        return {
+          drill: true,
+          head: '🎧',
+          hint: '听发音，选出正确的平假名',
+          options: listenOptions,
+          answer: listenOptions.indexOf(pair.hira),
+          explain: '读作 ' + pair.romaji + '，写作 ' + pair.hira + ' / ' + pair.kata,
+          speak: pair.hira,
+          isKana: true,
+          autoSpeak: true,
+          replay: true
+        };
+      }
+      var readingOptions = YQ.shuffle([pair.romaji].concat(others.map(function (o) { return o.romaji; })));
+      return {
+        drill: true,
+        head: pair.hira + ' / ' + pair.kata,
+        hint: '这个假名的读音是？',
+        options: readingOptions,
+        answer: readingOptions.indexOf(pair.romaji),
+        explain: pair.hira + ' / ' + pair.kata + ' 读作 ' + pair.romaji,
+        speak: pair.hira,
+        isKana: true,
+        autoSpeak: false
+      };
+    });
+    YQ_QUIZ.startDrill({
+      title: '继续下一组假名',
+      subtitle: '5 字 · 约 3 分钟 · 平片同步',
+      questions: questions,
+      level: 'kana'
+    });
+  });
+
+  YQ.action('wordsTab', function (el) {
+    var value = el && el.getAttribute ? el.getAttribute('data-v') : 'drill';
+    wordsScreenTab = value === 'dict' ? 'dict' : 'drill';
+    YQ.haptic(6);
+    YQ.render();
+  });
+
+  YQ.action('wordsMicro5', function () {
+    var level = microWordLevelValue();
+    var picks = pickMicroWords(level, 5);
+    if (!picks.length) {
+      YQ.toast('当前级别还没有可用单词');
+      return;
+    }
+    var engine = global.YQ_SRS;
+    if (engine && typeof engine.ensureEnrolled === 'function') {
+      picks.forEach(function (v) {
+        var key = engine.vocabKey ? engine.vocabKey(v.w, v.r) : ('v:' + v.w + '|' + v.r);
+        engine.ensureEnrolled(key, {
+          type: 'v', w: v.w, r: v.r, m: v.m, lv: v.lv || v.l || level, ex: v.ex || ''
+        });
+      });
+      if (typeof engine.flush === 'function') engine.flush();
+    }
+    flash = { deck: picks, i: 0, flipped: false, known: 0, micro: true };
+    YQ.go('/flash');
+  });
+
+  YQ.action('toggleLessonView', function () {
+    lessonMicro.view = lessonMicro.view === 'full' ? 'micro' : 'full';
+    YQ.haptic(6);
+    YQ.render();
+  });
+
+  YQ.action('lessonCardGo', function (el) {
+    var l = findLessonById(lessonMicro.id);
+    if (!l) return;
+    ensureLessonMicro(l);
+    var deck = lessonMicro.deck || buildLessonMicroDeck(l);
+    var delta = parseInt(el && el.getAttribute ? el.getAttribute('data-d') : '1', 10);
+    if (delta !== -1 && delta !== 1) delta = 1;
+    var next = lessonMicro.index + delta;
+    if (next < 0) next = 0;
+    if (next > deck.length - 1) next = deck.length - 1;
+    lessonMicro.index = next;
+    if ((deck[next] && deck[next].type === 'final') || next >= deck.length - 1) markLessonComplete(l);
+    YQ.haptic(8);
+    YQ.render();
+  });
+
+  YQ.action('lessonCheckPick', function (el) {
+    var checkId = el && el.getAttribute ? el.getAttribute('data-cid') : '';
+    var pick = parseInt(el && el.getAttribute ? el.getAttribute('data-i') : '-1', 10);
+    var l = findLessonById(lessonMicro.id);
+    if (!l || !checkId || !(pick >= 0)) return;
+    ensureLessonMicro(l);
+    var checks = [];
+    for (var i = 0; i < lessonMicro.deck.length; i++) {
+      if (lessonMicro.deck[i].type === 'check') {
+        checks = lessonMicro.deck[i].checks || [];
+        break;
+      }
+    }
+    var chk = null;
+    for (var c = 0; c < checks.length; c++) {
+      if (checks[c].id === checkId) { chk = checks[c]; break; }
+    }
+    if (!chk) return;
+    if (lessonMicro.answers[checkId]) return;
+
+    var ok = pick === chk.answer;
+    lessonMicro.answers[checkId] = { pick: pick, ok: ok };
+
+    var wrap = document.querySelector('[data-check-wrap="' + checkId + '"]');
+    if (wrap) {
+      var options = wrap.querySelectorAll('.ls-opt');
+      for (var j = 0; j < options.length; j++) {
+        var optionIndex = parseInt(options[j].getAttribute('data-i'), 10);
+        options[j].classList.add('locked');
+        var mark = options[j].querySelector('.ls-opt-mark');
+        if (optionIndex === chk.answer) {
+          options[j].classList.add('ok');
+          if (mark) mark.textContent = '✓';
+        } else if (optionIndex === pick) {
+          options[j].classList.add('bad');
+          if (mark) mark.textContent = '✕';
+        }
+        options[j].setAttribute('aria-pressed', optionIndex === pick ? 'true' : 'false');
+      }
+      var feedback = wrap.querySelector('.ls-check-fb');
+      if (feedback) {
+        feedback.hidden = false;
+        feedback.className = 'ls-check-fb ' + (ok ? 'on-ok' : 'on-bad');
+        var title = feedback.querySelector('[data-fb-title]');
+        if (title) {
+          title.textContent = ok ? '✓ 答对了 · 已自动朗读' : '✕ 差一点 · 正确答案已标绿';
+        }
+      }
+    }
+
+    YQ.haptic(ok ? 12 : 18);
+    var speakText = chk.speakText || chk.ja || '';
+    if (speakText && typeof YQ.speak === 'function') {
+      YQ.speak(speakText, { user: true, isJa: true, reading: chk.rd || '' });
+    }
+    if (!ok) YQ.toast('别急，看完解析再进下一张', 1600);
+  });
+
+  YQ.action('lessonMicroComplete', function () {
+    var l = findLessonById(lessonMicro.id);
+    if (!l) return;
+    markLessonComplete(l);
+    var fromHome = !!(YQ.prevPath && YQ.prevPath() === '/home');
+    if (fromHome) {
+      lessonMicro = { id: null, index: 0, answers: {}, view: 'micro', deck: null, guideTried: false };
+      YQ.toast('✓ 已通关，今日任务已推进', 1600);
+      YQ.back('/home');
+      return;
+    }
+    var next = nextLessonOf(l);
+    if (next) {
+      lessonMicro = { id: next.i, index: 0, answers: {}, view: 'micro', deck: null, guideTried: false };
+      YQ.toast('✓ 已通关，进入下一课', 1600);
+      YQ.go('/lesson/' + next.i);
+      return;
+    }
+    lessonMicro = { id: null, index: 0, answers: {}, view: 'micro', deck: null, guideTried: false };
+    YQ.toast('✓ 已通关，本阶段课程已全部走完', 1800);
+    YQ.go('/learn/lessons');
+  });
+
+  YQ.action('lessonMicroDrill', function (el) {
+    var l = findLessonById(el && el.getAttribute ? (el.getAttribute('data-id') || lessonMicro.id) : lessonMicro.id);
+    if (!l) return;
+    markLessonComplete(l);
+    var level = l.lv === 'S0' ? 'N5' : (l.lv || 'N5');
+    var questions = [];
+    if (YQ.Progress && typeof YQ.Progress.getLessonGrammarQuestions === 'function') {
+      try { questions = YQ.Progress.getLessonGrammarQuestions(l) || []; } catch (e) { questions = []; }
+    }
+    if (!questions.length) questions = microGrammarQuestions(level, 5);
+    questions = YQ.sample(questions, Math.min(5, questions.length));
+    if (!questions.length) {
+      YQ.toast('这一课的配套题正在准备，先去语法题库看看');
+      YQ.go('/practice');
+      return;
+    }
+    if (!global.YQ_QUIZ || typeof global.YQ_QUIZ.startGrammar !== 'function') {
+      YQ.toast('练习模块正在加载，请稍后再试');
+      return;
+    }
+    YQ_QUIZ.startGrammar({
+      title: l.t + ' · 配套微刷',
+      subtitle: '5 题 · 约 2 分钟',
+      questions: questions,
+      level: level,
+      mode: 'micro'
+    });
+  });
+
+  YQ.action('lessonNext', function (el) {
+    var l = findLessonById(el && el.getAttribute ? (el.getAttribute('data-id') || lessonMicro.id) : lessonMicro.id);
+    if (!l) return;
+    markLessonComplete(l);
+    var next = nextLessonOf(l);
+    if (next) {
+      lessonMicro = { id: next.i, index: 0, answers: {}, view: 'micro', deck: null, guideTried: false };
+      YQ.toast('✓ 已通关，进入下一课', 1600);
+      YQ.go('/lesson/' + next.i);
+    } else {
+      YQ.go('/learn/lessons');
+    }
+  });
+
+  if (global.document && global.document.addEventListener) {
+    global.document.addEventListener('toggle', function (event) {
+      var target = event && event.target;
+      if (target && target.classList && target.classList.contains('hg-fold-panel')) {
+        practiceFoldOpen = !!target.open;
+      }
+    }, true);
+  }
+
   global.YQ_SCREENS = { bindInputs: bindInputs, home: home, flash: flashScreen };
 
   YQ.route('/home', home);
+  YQ.route('/s0-sentences', s0SentenceDrillScreen);
   YQ.route('/daily', dailyScreen);
   YQ.route('/learn', learnKana);
   YQ.route('/learn/kana', learnKana); // alias: drill 返回 / guide 深链兼容

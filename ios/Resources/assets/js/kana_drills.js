@@ -124,9 +124,54 @@
     return '🔊';
   }
 
+  var SINGLE_MORA_SMALL = 'ゃゅょぁぃぅぇぉャュョァィゥェォ';
+
+  // A single kana (or one yoon mora such as きゃ) is the only thing that may
+  // travel through AquesTalk's crisp isKana path. Anything longer is a word.
+  function singleMora(text) {
+    var value = String(text == null ? '' : text).trim();
+    if (!value) return '';
+    if (value.length === 1) return KANA_ONLY.test(value) ? value : '';
+    if (value.length === 2 &&
+        SINGLE_MORA_SMALL.indexOf(value.charAt(1)) >= 0 &&
+        KANA_ONLY.test(value.charAt(0))) {
+      return value;
+    }
+    return '';
+  }
+
   function say(text, opts) {
-    if (!text || !YQ || typeof YQ.speak !== 'function') return;
-    try { YQ.speak(String(text), opts || {}); } catch (e) {}
+    var value = String(text == null ? '' : text);
+    if (!value || !YQ || typeof YQ.speak !== 'function') return;
+    opts = opts || {};
+    if (opts.isKana) {
+      // Never concatenate two kana (あお) or mix scripts (あア) into one
+      // utterance: drop anything that is not a single teachable mora.
+      var mora = singleMora(value);
+      if (!mora) return;
+      value = mora;
+      opts.reading = '';
+    }
+    try { YQ.speak(value, opts); } catch (e) {}
+  }
+
+  function sayKana(text, opts) {
+    var mora = singleMora(text);
+    if (!mora) return;
+    opts = opts || {};
+    opts.isKana = true;
+    opts.reading = '';
+    say(mora, opts);
+  }
+
+  function sayWord(text, opts) {
+    var value = String(text == null ? '' : text).trim();
+    if (!value) return;
+    opts = opts || {};
+    opts.isJa = true;
+    opts.isKana = false;
+    if (!opts.reading) opts.reading = value;
+    say(value, opts);
   }
 
   function sayQueue(list, opts) {
@@ -1132,12 +1177,15 @@
   // / .mp-* / .hg-thumb-dock components; these only lay out the drill screens)
   // -------------------------------------------------------------------------
   var STYLE = [
-    '.kdr-route{min-height:100vh;min-height:100dvh;background:var(--bg);padding-bottom:108px;padding-bottom:calc(108px + env(safe-area-inset-bottom));overflow-x:hidden;}',
+    /* `clip` keeps .kdr-route from becoming a scroll container (the hidden
+       fallback would), which is what lets the sticky .kdr-top pin itself to
+       the viewport while the page itself scrolls. */
+    '.kdr-route{min-height:100vh;min-height:100dvh;background:var(--bg);padding-bottom:108px;padding-bottom:calc(108px + env(safe-area-inset-bottom));overflow-x:hidden;overflow-x:clip;}',
     '.kdr-route.kdr-dock-tall{padding-bottom:172px;padding-bottom:calc(172px + env(safe-area-inset-bottom));}',
     '.kdr-route [hidden]{display:none!important;}',
     '.kdr-route.kdr-result-mode{padding-bottom:calc(20px + env(safe-area-inset-bottom));}',
     '.kdr-wrap{width:100%;max-width:640px;margin:0 auto;padding:12px 13px 26px;}',
-    '.kdr-route .sprint-hud{padding-top:calc(9px + env(safe-area-inset-top));}',
+    '.kdr-route .kdr-top{position: sticky; top: 0; z-index: 30; background: var(--bg); padding-top: calc(8px + env(safe-area-inset-top));}',
     '.kdr-back{flex:none;width:34px;height:34px;display:grid;place-items:center;padding:0;background:var(--card);border:1px solid var(--line-strong);color:var(--ink);font-size:17px;line-height:1;}',
     '.kdr-hud-title{min-width:0;line-height:1.15;}',
     '.kdr-hud-title b{display:block;font-size:15px;font-weight:700;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
@@ -1219,26 +1267,33 @@
     '.kdr-qcount{flex:none;font-family:var(--font-display);font-size:10px;font-weight:700;letter-spacing:.1em;color:var(--ink3);}',
     '.kdr-play{display:flex;flex-direction:column;padding-top:2px;}',
     '.kdr-play:not(.is-answered){min-height:calc(100vh - 168px);min-height:calc(100vh - 168px - env(safe-area-inset-top) - env(safe-area-inset-bottom));min-height:calc(100dvh - 168px - env(safe-area-inset-top) - env(safe-area-inset-bottom));}',
-    '.kdr-prompt-zone{flex:1;display:flex;flex-direction:column;justify-content:center;padding:10px 0 14px;}',
-    '.kdr-play .kdr-choice-grid{margin-top:auto;}',
+    '.kdr-prompt-zone{flex:1;display:flex;flex-direction:column;justify-content:center;padding: 22px 18px;}',
+    '.kdr-play .kdr-choice-grid{margin-top:auto;padding-bottom:6px;scroll-margin-bottom:calc(160px + env(safe-area-inset-bottom));}',
     '.kdr-play.is-answered .kdr-choice-grid{min-height:58px;}',
-    '.kdr-audio-box{padding:18px 12px 14px;margin-bottom:12px;text-align:center;background:var(--card);border:1px solid var(--line);border-top:2px solid var(--signal);}',
+    /* One flat prompt surface: a signal rule carries the hierarchy instead of
+       another full border sitting inside the drill stage. */
+    '.kdr-audio-box{padding:20px 14px 16px;margin-bottom:14px;text-align:center;background:transparent;border:0;border-top:2px solid var(--signal);}',
     '.kdr-audio-btn{width:76px;height:76px;display:inline-grid;place-items:center;padding:0;background:var(--signal-tint);border:1px solid var(--signal-border);color:var(--ink);}',
     '.kdr-audio-btn:active{background:var(--signal);color:var(--signal-ink);}',
     '.kdr-audio-btn .px-spk{width:40px;height:34px;}',
-    '.kdr-audio-hint{margin-top:8px;font-size:14px;line-height:1.5;letter-spacing:.02em;color:var(--ink3);}',
-    '.kdr-showbox{padding:16px 12px 13px;margin-bottom:12px;text-align:center;background:var(--card);border:1px solid var(--line);border-top:2px solid var(--signal);}',
+    '.kdr-audio-hint{margin-top:9px;font-size:14px;line-height:1.5;letter-spacing:.02em;color:var(--ink2);}',
+    '.kdr-showbox{padding:18px 14px 14px;margin-bottom:14px;text-align:center;background:transparent;border:0;border-top:2px solid var(--signal);}',
     '.kdr-show-char{font-family:var(--font-jp);font-size:56px;font-weight:700;line-height:1;letter-spacing:.02em;color:var(--ink);}',
-    '.kdr-show-sub{margin-top:8px;font-size:14px;line-height:1.5;color:var(--ink3);letter-spacing:.02em;}',
+    '.kdr-show-sub{margin-top:8px;font-size:14px;line-height:1.5;color:var(--ink2);letter-spacing:.02em;}',
     '.kdr-showbox .kdr-audio-btn{width:52px;height:52px;margin-top:8px;}',
     '.kdr-showbox .kdr-audio-btn .px-spk{width:28px;height:24px;}',
     '.kdr-choice{min-height:84px!important;font-size:36px!important;font-weight:700;}',
+    '.kdr-route .kdr-choice,.kdr-route .mp-card{min-height: 54px;}',
     '.kdr-flash-msg{margin-top:10px;padding:9px 10px;background:var(--surface-soft);border:1px solid var(--line);font-size:13.5px;color:var(--ink2);text-align:center;}',
     '.kdr-flash-msg.good{border-color:var(--green-border);background:var(--green-bg);color:var(--green);font-weight:700;}',
     '.kdr-flash-msg.bad{border-color:var(--red-border);background:var(--red-bg);color:var(--red);font-weight:700;}',
-    '.kdr-feedback{margin-top:12px;padding:11px 12px;background:var(--surface-soft);border:1px solid var(--line);border-left:3px solid var(--ink);scroll-margin-bottom:calc(150px + env(safe-area-inset-bottom));}',
-    '.kdr-feedback.good{border-color:var(--green-border);border-left-color:var(--green);background:var(--green-bg);}',
-    '.kdr-feedback.bad{border-color:var(--red-border);border-left-color:var(--red);background:var(--red-bg);}',
+    '.kdr-feedback{margin-top:14px;padding:11px 0 2px 12px;background:transparent;border:0;border-left:3px solid var(--ink);scroll-margin-bottom:calc(150px + env(safe-area-inset-bottom));}',
+    '.kdr-feedback.good{border-left-color:var(--green);background:transparent;}',
+    '.kdr-feedback.bad{border-left-color:var(--red);background:transparent;}',
+    '.kdr-feedback .kana-dual-pair{border:0;background:transparent;}',
+    '.kdr-feedback .kana-dual-pair .kdp-side{padding:8px 8px 8px 0;}',
+    '.kdr-feedback .kana-dual-pair .kdp-arrow{padding:0 6px;background:transparent;border:0;}',
+    '.kdr-feedback.sync,.kdr-feedback .kana-dual-pair.sync{box-shadow:none;}',
     '.kdr-feedback-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:13.5px;font-weight:700;letter-spacing:.03em;color:var(--ink);}',
     '.kdr-feedback-head span{font-family:var(--font-display);font-size:10px;letter-spacing:.08em;color:var(--ink3);}',
     '.kdr-dual-badge{display:inline-flex;align-items:baseline;gap:6px;margin:7px 0 4px;padding:4px 8px;background:var(--card);border:1px solid var(--line-strong);font-family:var(--font-jp);font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--ink);}',
@@ -1287,8 +1342,11 @@
     '.kdr-pair-listen{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:10px;}',
     '.kdr-pair-listen .kdr-audio-btn{width:58px;height:58px;}',
     '.kdr-pair-listen .kdr-audio-btn .px-spk{width:30px;height:26px;}',
-    '.kdr-pair-listen span{font-size:13.5px;color:var(--ink3);letter-spacing:.02em;}',
+    '.kdr-pair-listen span{font-size:13.5px;color:var(--ink2);letter-spacing:.02em;}',
     '.kdr-pair-mora{font-family:var(--font-mono);font-size:12px;letter-spacing:.18em;color:var(--ink2);}',
+    '.kdr-route .mp-card{min-height:54px;padding:16px 12px 14px;}',
+    '.kdr-route .mp-card b{font-weight:700;}',
+    '.kdr-route .mp-card small,.kdr-route .mp-card > span{color:var(--ink2);}',
     '.kdr-card-letter{display:inline-block;margin-right:5px;padding:1px 4px;background:var(--surface-2);border:1px solid var(--line);font-family:var(--font-display);font-size:9px;font-weight:700;line-height:1.5;letter-spacing:.06em;color:var(--ink3);vertical-align:middle;}',
     '.mp-card b .kdr-card-letter{font-size:9px;}',
     '.kdr-mp-pair + .mp-tip{margin-top:10px;margin-bottom:0;}',
@@ -1477,15 +1535,13 @@
         '<div class="kdr-cmp-side">' +
           '<span class="kdr-cmp-tag">当前字</span>' +
           '<b>' + esc(a.char) + '</b><small>' + esc(a.romaji || '—') + '</small>' +
-          '<button type="button" class="kdr-speak-inline" data-act="speak" data-kana="1" data-text="' +
-            esc(a.char) + '" aria-label="朗读 ' + esc(a.char) + '">' + speakerIcon() + '</button>' +
+          speakerButton(a.char) +
         '</div>' +
         '<em>VS</em>' +
         '<div class="kdr-cmp-side">' +
           '<span class="kdr-cmp-tag">易混字</span>' +
           '<b>' + esc(b.char) + '</b><small>' + esc(b.romaji || '—') + '</small>' +
-          '<button type="button" class="kdr-speak-inline" data-act="speak" data-kana="1" data-text="' +
-            esc(b.char) + '" aria-label="朗读 ' + esc(b.char) + '">' + speakerIcon() + '</button>' +
+          speakerButton(b.char) +
         '</div>' +
       '</div>' +
       '<div class="kana-aid-row"><b>记忆口诀</b><span>' +
@@ -1663,7 +1719,7 @@
   }
 
   function hudTop(kicker, title, right) {
-    return '<header class="sprint-hud">' +
+    return '<header class="sprint-hud kdr-top">' +
       '<button type="button" class="kdr-back" data-act="kdExit" aria-label="返回五十音">←</button>' +
       '<div class="kdr-hud-title"><small>' + esc(kicker) + '</small><b>' + esc(title) + '</b></div>' +
       '<div class="spacer"></div>' +
@@ -1766,9 +1822,14 @@
   }
 
   function speakerButton(char, cls) {
+    var text = String(char == null ? '' : char);
+    var mora = singleMora(text);
+    var speech = mora
+      ? ' data-act="speak" data-kana="1" data-text="' + esc(mora) + '"'
+      : ' data-act="speak" data-ja="1" data-text="' + esc(text) + '"';
     return '<button type="button" class="' + (cls || 'kdr-speak-inline') +
-      '" data-act="speak" data-kana="1" data-text="' + esc(char) +
-      '" aria-label="朗读 ' + esc(char) + '">' + speakerIcon() + '</button>';
+      '"' + speech +
+      ' aria-label="朗读 ' + esc(text) + '">' + speakerIcon() + '</button>';
   }
 
   function guideIdExists(id) {
@@ -2460,12 +2521,12 @@
     if (S.autoTimer) { clearTimeout(S.autoTimer); S.autoTimer = null; }
     var s = S.current.pair[side];
     if (!s) return;
-    var text = s.hira || s.ja;
+    var text = String(s.hira || s.ja || '').trim();
     if (!text) return;
-    var opts = { isKana: true, user: true };
-    if (slow) opts.rate = 0.72;
+    var opts = { user: true, rate: slow ? 0.72 : 0.88 };
     if (el) opts.el = el;
-    say(text, opts);
+    // Whole minimal-pair word, not a single kana: use the exact kana reading.
+    sayWord(text, opts);
   }
 
   function comparePairSlow() {
@@ -2473,7 +2534,14 @@
     if (S.autoTimer) { clearTimeout(S.autoTimer); S.autoTimer = null; }
     var a = S.current.pair.a;
     var b = S.current.pair.b;
-    sayQueue([a.hira || a.ja, b.hira || b.ja], { rate: 0.72, isKana: true, user: true });
+    var items = [];
+    var aText = String(a.hira || a.ja || '').trim();
+    var bText = String(b.hira || b.ja || '').trim();
+    if (aText) items.push(aText);
+    if (bText && bText !== aText) items.push(bText);
+    // Two separate words: the queue speaks each run on its own so A and B are
+    // never glued into one synthetic string.
+    sayQueue(items, { rate: 0.72, isJa: true, isKana: false, user: true });
     haptic(10);
   }
 
@@ -2483,10 +2551,13 @@
     S.autoTimer = setTimeout(function () {
       if (!S || S.dead || !S.current || S.current.answered) return;
       var s = S.current.pair[S.current.target];
-      if (!s) return;
+      var word = s ? String(s.hira || s.ja || '').trim() : '';
+      if (!word) return;
       var doc = global.document;
       var btn = doc ? doc.querySelector('#kdr-stage [data-act="kdReplay"], #kdr-stage .kdr-audio-btn') : null;
-      say(s.hira || s.ja, { isKana: true, user: true, el: btn, els: btn ? [btn] : [] });
+      // Minimal-pair items are whole words: speak the exact kana reading as a
+      // word (isJa), never as one crisp single-mora isKana burst.
+      sayWord(word, { user: true, rate: 0.88, el: btn, els: btn ? [btn] : [] });
     }, 90);
   }
 
@@ -2500,7 +2571,8 @@
       if (!S || S.dead || !text) return;
       var doc = global.document;
       var btn = doc ? doc.querySelector('#kdr-stage [data-act="kdReplay"], #kdr-stage .kdr-audio-btn') : null;
-      say(text, { isKana: true, user: true, el: btn, els: btn ? [btn] : [] });
+      // Quiz prompts are exactly one kana: keep the single-mora AquesTalk path.
+      sayKana(text, { user: true, el: btn, els: btn ? [btn] : [] });
     }, 90);
   }
 
@@ -2509,10 +2581,13 @@
     if (S.autoTimer) clearTimeout(S.autoTimer);
     S.autoTimer = setTimeout(function () {
       if (!S || S.dead) return;
+      var mora = singleMora(pair.hira) || singleMora(pair.kata);
+      if (!mora) return;
       var doc = global.document;
       var els = doc ? doc.querySelectorAll('#kdr-stage .kdr-speak-inline, #kdr-stage .kdp-side') : [];
-      say(pair.hira || pair.kata, {
-        isKana: true,
+      // Teach one mora only. Never join the hiragana and katakana forms
+      // ("あア") or two separate kana ("あお") into a single utterance.
+      sayKana(mora, {
         user: true,
         el: els && els[0] ? els[0] : null,
         els: els
@@ -2982,7 +3057,7 @@
       '</div>' +
       (hasTrace ? '<div id="kdr-trace-mount" class="kdr-trace-host"></div>' : '') +
       (hasTrace
-        ? '<div class="mp-tip kdr-teach-tip">先听发音看字源，再把平假名和片假名<b>两个都描红写一遍</b>，肌肉记忆最牢。</div>'
+        ? '<div class="mp-tip kdr-teach-tip">先听发音看字源；跟着 ① 起笔先写<b>平假名</b>，写完后会自动切到<b>片假名</b>，两个都描红写完就能答题。</div>'
         : '<div class="mp-tip">先听一遍这一对同音假名：平假名更圆润，片假名更方折。记住字形后，用这一题检验。</div>') +
       (hasTrace
         ? '<div class="kdr-teach-actions">' +
@@ -3231,10 +3306,9 @@
   // -------------------------------------------------------------------------
   function speakSlowEl(el) {
     var text = el && el.getAttribute ? el.getAttribute('data-text') : '';
-    if (!text || !YQ || typeof YQ.speak !== 'function') return;
-    try {
-      YQ.speak(text, { rate: 0.72, isKana: true, user: true, el: el });
-    } catch (e) {}
+    var mora = singleMora(text);
+    if (!mora) return;
+    sayKana(mora, { rate: 0.72, user: true, el: el });
     haptic(8);
   }
 
@@ -3273,14 +3347,20 @@
         var s = S.current.pair[side];
         text = s ? (s.hira || s.ja) : '';
       }
-    } else if (S.current) {
+      if (!text) return;
+      var pairOpts = { user: true, rate: slow ? 0.72 : 0.88 };
+      if (el) pairOpts.el = el;
+      sayWord(text, pairOpts);
+      return;
+    }
+    if (S.current) {
       text = S.current.autoChar || S.current.char || S.current.answerChar || '';
     }
     if (!text) return;
-    var opts = { isKana: true, user: true };
+    var opts = { user: true };
     if (slow) opts.rate = 0.72;
     if (el) opts.el = el;
-    say(text, opts);
+    sayKana(text, opts);
   }
 
   function nextFromDock() {

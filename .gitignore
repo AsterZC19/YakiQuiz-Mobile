@@ -30,3 +30,4 @@ __pycache__/
 *.pyc
 .codex-tasks/
 .dsh-tasks/
+.zcode-tasks/

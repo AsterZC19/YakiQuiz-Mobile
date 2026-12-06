@@ -152,6 +152,53 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* Stepper skin                                                        */
+  /* The shared sheet owns the base pad skin; the sequential single-     */
+  /* canvas stepper (tabs + one generous square canvas + one tool row)   */
+  /* is injected from here so no stylesheet outside this module needs    */
+  /* to change.                                                          */
+  /* ------------------------------------------------------------------ */
+
+  var stepperStylesDone = false;
+
+  function ensureStepperStyles() {
+    if (stepperStylesDone || !doc || !doc.head) return;
+    if (doc.getElementById('kt-stepper-style')) {
+      stepperStylesDone = true;
+      return;
+    }
+    var css = [
+      '.kt-wrap .kt-dual-tabs{display:flex;flex-wrap:nowrap;gap:6px;margin:0 0 8px;}',
+      '.kt-wrap .kt-dual-tab{position:relative;flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;gap:5px;min-height:40px;padding:7px;background:var(--surface-soft);border:1px solid var(--line);color:var(--ink2);font-family:inherit;font-size:11.5px;font-weight:700;line-height:1.2;letter-spacing:.02em;white-space:nowrap;text-align:center;cursor:pointer;-webkit-appearance:none;appearance:none;touch-action:manipulation;transition:background-color .15s ease,border-color .15s ease,color .15s ease;}',
+      '.kt-wrap .kt-dual-tab:active{background:var(--surface-hover);}',
+      '.kt-wrap .kt-dual-tab.on{background:var(--signal-tint);border-color:var(--signal);color:var(--ink);box-shadow:inset 0 0 0 1px var(--signal-border);}',
+      '.kt-wrap .kt-dual-tab.done{border-color:var(--ok);}',
+      '.kt-wrap .kt-dual-tab.done.on{background:rgba(45,198,83,.13);border-color:var(--ok);box-shadow:inset 0 0 0 1px rgba(45,198,83,.35);}',
+      '.kt-wrap .kt-tab-num{flex:none;font-family:var(--font-display);font-size:13px;font-weight:800;line-height:1;color:var(--ink3);}',
+      '.kt-wrap .kt-dual-tab.on .kt-tab-num{color:var(--ink);}',
+      '.kt-wrap .kt-tab-script{flex:none;font-size:10.5px;font-weight:700;color:var(--ink3);}',
+      '.kt-wrap .kt-dual-tab.on .kt-tab-script{color:var(--ink2);}',
+      '.kt-wrap .kt-tab-char{flex:none;font-family:var(--font-jp);font-size:18px;font-weight:700;line-height:1;color:var(--ink);}',
+      '.kt-wrap .kt-tab-check{display:none;flex:none;align-items:center;justify-content:center;width:15px;height:15px;margin-left:1px;background:var(--ok);color:var(--card);font-style:normal;font-size:10px;font-weight:800;line-height:1;}',
+      '.kt-wrap .kt-dual-tab.done .kt-tab-check{display:inline-flex;}',
+      '.kt-wrap .kt-dual-status{margin:0 0 8px;padding:6px 8px;background:var(--surface-soft);border-left:2px solid var(--signal);color:var(--ink2);font-size:10.5px;line-height:1.45;letter-spacing:.01em;text-align:center;}',
+      '.kt-wrap .kt-dual-status.done{border-left-color:var(--ok);background:rgba(45,198,83,.09);color:var(--ink);font-weight:600;}',
+      '.kt-wrap .kt-pane{width:100%;max-width: 248px; margin: 0 auto;}',
+      '.kt-wrap .kt-pane .kt-pad{border:0;background:transparent;padding:0;box-shadow:none;}',
+      '.kt-wrap .kt-pane .kt-stage{max-width: 248px; margin: 0 auto;}',
+      '.kt-wrap .kt-pane .kt-pad-head{margin-bottom:5px;padding:0 1px;}',
+      '.kt-wrap .kt-pane .kt-hint{padding:0 1px;}',
+      '.kt-wrap .kt-tools{display:flex;flex-wrap:nowrap;gap:5px;width:100%;margin-top:6px;}',
+      '.kt-wrap .kt-tool-btn{white-space: nowrap;flex: 1;min-width:0;padding:8px 4px;font-size:11px;font-weight:700;line-height:1.15;}'
+    ].join('');
+    var style = doc.createElement('style');
+    style.id = 'kt-stepper-style';
+    style.appendChild(doc.createTextNode(css));
+    doc.head.appendChild(style);
+    stepperStylesDone = true;
+  }
+
+  /* ------------------------------------------------------------------ */
   /* Pure-math fallback sampler: M/m L/l C/c S/s/H/h/V/v/Z/z             */
   /* ------------------------------------------------------------------ */
 
@@ -531,16 +578,18 @@
     var destroyed = false;
     var timers = [];
     var rafs = [];
-    var sequenceToken = 0;
-    var seqTimer = 0;
     var autoStartTimer = 0;
+    var dualAdvanceTimer = 0;
     var lastBothDone = false;
     var persisted = false;
     var listeners = [];
     var pads = [];
     var padBySide = { hira: null, kata: null };
+    var activeSide = hiraOk ? 'hira' : 'kata';
     var wrap = null;
     var progEl = null;
+    var statusEl = null;
+    var tabsEl = null;
     var onStateChange = typeof opts.onStateChange === 'function' ? opts.onStateChange : null;
     var onBothComplete = typeof opts.onBothComplete === 'function' ? opts.onBothComplete : null;
 
@@ -598,6 +647,130 @@
     function listen(target, type, fn, options) {
       target.addEventListener(type, fn, options);
       listeners.push({ target: target, type: type, fn: fn, options: options });
+    }
+
+    /* ---------------------- stepper navigation ---------------------- */
+
+    function setDualStatus(text, done) {
+      if (!statusEl) return;
+      statusEl.textContent = text == null ? '' : String(text);
+      if (done) addClass(statusEl, 'done');
+      else removeClass(statusEl, 'done');
+    }
+
+    function setInitialStatus() {
+      if (!statusEl) return;
+      if (pads.length > 1) {
+        var hiraPad = padBySide.hira;
+        var kataPad = padBySide.kata;
+        setDualStatus('先写平假名「' + hiraPad.text + '」①，写完自动切到片假名「' +
+          kataPad.text + '」②', false);
+      } else if (pads.length === 1) {
+        setDualStatus('跟着 ① 起笔点逐笔描红「' + pads[0].text + '」', false);
+      } else {
+        setDualStatus('', false);
+      }
+    }
+
+    function refreshDualStatus() {
+      if (!statusEl) return;
+      var doneCount = 0;
+      for (var i = 0; i < pads.length; i++) if (pads[i].done) doneCount++;
+      if (pads.length === 1) {
+        if (pads[0].done) setDualStatus('✓ 已写完！点「↺ 重写」可再练一遍', true);
+        else setInitialStatus();
+        return;
+      }
+      if (pads.length > 1 && doneCount === pads.length) {
+        setDualStatus('✓ 平片都已写完，可点上方标签自由切换平/片假名复习或重写', true);
+      } else if (pads.length > 1 && doneCount === 1) {
+        var left = (padBySide.hira && padBySide.hira.done) ? padBySide.kata : padBySide.hira;
+        if (!left) {
+          setInitialStatus();
+          return;
+        }
+        setDualStatus('还差' + (left.side === 'hira' ? '平假名' : '片假名') +
+          '「' + left.text + '」· 跟着 ① 起笔描红', false);
+      } else {
+        setInitialStatus();
+      }
+    }
+
+    // Only one pane is laid out at a time. The idle pane keeps every SVG
+    // node, traced stroke and completion flag alive for lossless switching.
+    function updateTabs() {
+      for (var i = 0; i < pads.length; i++) {
+        var pad = pads[i];
+        var on = !!activeSide && pad.side === activeSide;
+        if (pad.paneEl) {
+          pad.paneEl.style.display = on ? '' : 'none';
+          if (on) addClass(pad.paneEl, 'on');
+          else removeClass(pad.paneEl, 'on');
+        }
+        if (pad.tabEl) {
+          if (on) addClass(pad.tabEl, 'on');
+          else removeClass(pad.tabEl, 'on');
+          if (pad.done) addClass(pad.tabEl, 'done');
+          else removeClass(pad.tabEl, 'done');
+          pad.tabEl.setAttribute('aria-selected', on ? 'true' : 'false');
+          pad.tabEl.setAttribute('aria-label',
+            (pad.side === 'hira' ? '① 平假名 ' : '② 片假名 ') + pad.text +
+            (pad.done ? '，已完成' : '') + (on ? '，当前显示' : '，点击切换'));
+        }
+      }
+    }
+
+    function cancelDualAdvance() {
+      if (dualAdvanceTimer) {
+        killTimer(dualAdvanceTimer);
+        dualAdvanceTimer = 0;
+      }
+    }
+
+    function switchTab(side, options) {
+      options = options || {};
+      if (destroyed) return false;
+      var pad = padBySide[side];
+      if (!pad) return false;
+      cancelAutoStart();
+      if (options.cancelAdvance !== false) cancelDualAdvance();
+      var previous = padBySide[activeSide];
+      if (previous && previous !== pad) {
+        if (previous.drawing) abortInk(previous);
+        if (previous.demo) stopPadDemo(previous, false, true);
+      }
+      activeSide = side;
+      updateTabs();
+      if (!pad.done) setActivePad(pad);
+      if (options.play && !pad.done && !pad.locked && !pad.demo) {
+        startPadDemo(pad, { mode: 'manual', chrome: true });
+      }
+      return true;
+    }
+
+    function scheduleDualAdvance(target, delay) {
+      cancelDualAdvance();
+      if (!target || target.done) return;
+      dualAdvanceTimer = later(function () {
+        dualAdvanceTimer = 0;
+        if (destroyed || target.done) return;
+        switchTab(target.side, { cancelAdvance: false });
+        var mark = target.side === 'hira' ? '①' : '②';
+        var script = target.side === 'hira' ? '平假名' : '片假名';
+        setDualStatus(mark + ' ' + script + '「' + target.text + '」· 跟着笔顺描红一遍', false);
+        replayActive();
+      }, delay);
+    }
+
+    function replayActive() {
+      if (destroyed) return;
+      var pad = padBySide[activeSide] || pads[0];
+      if (!pad) return;
+      stopSequence();
+      cancelAllPadDemos();
+      if (pad.locked) commitPadAdvance(pad);
+      setActivePad(pad);
+      startPadDemo(pad, { mode: 'manual', chrome: true });
     }
 
     /* ------------------------- geometry UI ------------------------- */
@@ -743,6 +916,40 @@
       updatePill(pad);
     }
 
+    function makeTab(pad, host) {
+      var tab = makeEl('button', 'kt-dual-tab');
+      tab.setAttribute('type', 'button');
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('data-kt-tab', pad.side);
+      tab.setAttribute('data-side', pad.side);
+      tab.appendChild(makeEl('span', 'kt-tab-num', pad.side === 'hira' ? '①' : '②'));
+      tab.appendChild(makeEl('span', 'kt-tab-script', pad.side === 'hira' ? '平假名' : '片假名'));
+      tab.appendChild(makeEl('b', 'kt-tab-char', pad.text));
+      var check = makeEl('i', 'kt-tab-check', '✓');
+      check.setAttribute('aria-hidden', 'true');
+      tab.appendChild(check);
+      pad.tabEl = tab;
+      listen(tab, 'click', function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (destroyed) return;
+        var wasActive = pad.side === activeSide;
+        switchTab(pad.side, { play: false });
+        if (wasActive) {
+          refreshDualStatus();
+          return;
+        }
+        if (pad.done) {
+          refreshDualStatus();
+        } else {
+          var mark = pad.side === 'hira' ? '①' : '②';
+          var script = pad.side === 'hira' ? '平假名' : '片假名';
+          setDualStatus(mark + ' ' + script + '「' + pad.text + '」· 从 ① 起笔描红', false);
+        }
+      }, false);
+      host.appendChild(tab);
+    }
+
     function makePad(side, text, isActive) {
       var subChars = toChars(text).filter(hasStrokeChar);
       var subStrokes = [];
@@ -787,19 +994,16 @@
 
       var head = makeEl('div', 'kt-pad-head');
       var label = makeEl('div', 'kt-pad-label');
-      var charEl = makeEl('b', '', text);
-      label.appendChild(charEl);
-      var countEl = makeEl('span', '', scriptLabel + ' · ' + totalStrokes + '画');
-      label.appendChild(countEl);
+      label.appendChild(makeEl('span', 'kt-pad-meta', scriptLabel + ' · ' + totalStrokes + '画'));
       if (subChars.length > 1) {
         var pill = makeEl('em', 'kt-sub-pill');
         label.appendChild(pill);
         pad.pillEl = pill;
       }
       head.appendChild(label);
-      var statusEl = makeEl('span', 'kt-pad-status');
-      head.appendChild(statusEl);
-      pad.statusEl = statusEl;
+      var padStatusEl = makeEl('span', 'kt-pad-status');
+      head.appendChild(padStatusEl);
+      pad.statusEl = padStatusEl;
       padEl.appendChild(head);
 
       var stage = makeEl('div', 'kt-stage');
@@ -928,7 +1132,8 @@
         kataDone: !!(kata && kata.done),
         bothDone: pads.length > 0 && doneCount === pads.length,
         doneCount: doneCount,
-        totalPads: pads.length
+        totalPads: pads.length,
+        activeSide: activeSide || ''
       };
     }
 
@@ -1206,60 +1411,21 @@
     }
 
     function stopSequence() {
-      sequenceToken++;
       cancelAutoStart();
-      if (seqTimer) {
-        killTimer(seqTimer);
-        seqTimer = 0;
-      }
+      cancelDualAdvance();
     }
 
+    // One visible canvas at a time: the auto tour only demonstrates the tab
+    // the learner is currently looking at. The hop to the other script is
+    // driven by completePad()/scheduleDualAdvance() below.
     function startSequence(mode) {
       if (destroyed) return;
       stopSequence();
-      var token = sequenceToken;
-      var queue = pads.slice();
-      var isAuto = mode === 'auto';
-
-      function scheduleNext(delay) {
-        if (destroyed || token !== sequenceToken) return;
-        seqTimer = later(function () {
-          seqTimer = 0;
-          next();
-        }, delay);
-      }
-
-      function next() {
-        if (destroyed || token !== sequenceToken) return;
-        var pad = null;
-        while (queue.length) {
-          var candidate = queue.shift();
-          if (isAuto && candidate.autoCancelled) continue;
-          pad = candidate;
-          break;
-        }
-        if (!pad) return;
-        startPadDemo(pad, {
-          mode: isAuto ? 'auto' : 'manual',
-          chrome: true,
-          onDone: function () {
-            if (destroyed || token !== sequenceToken) return;
-            scheduleNext(isAuto ? 25 : 60);
-          }
-        });
-      }
-
-      scheduleNext(isAuto ? 120 : 0);
-    }
-
-    function guidePulseOnOther(pad) {
+      var pad = padBySide[activeSide] || pads[0];
       if (!pad || pad.done) return;
       startPadDemo(pad, {
-        mode: 'pulse',
-        onlyCurrent: true,
-        duration: 420,
-        chrome: false,
-        keepLive: true
+        mode: mode === 'auto' ? 'auto' : 'manual',
+        chrome: true
       });
     }
 
@@ -1315,6 +1481,7 @@
       pad.live.setAttribute('d', '');
       pad.live.setAttribute('class', 'kt-live');
       renderGhost(pad);
+      updateTabs();
       haptic(14);
       speak(pad.text);
 
@@ -1323,11 +1490,21 @@
         if (pads[i] !== pad && !pads[i].done) other = pads[i];
       }
       if (other) {
-        setActivePad(other);
         for (var d = 0; d < pads.length; d++) {
-          if (pads[d] !== pad && pads[d].demo) stopPadDemo(pads[d], false, false);
+          if (pads[d] !== pad && pads[d].demo) stopPadDemo(pads[d], false, true);
         }
-        guidePulseOnOther(other);
+        if (other.side === 'kata') {
+          setDualStatus('✓ 平假名已完成！自动切换到片假名…', true);
+        } else {
+          setDualStatus('✓ 片假名已完成！自动切换到平假名…', true);
+        }
+        // Keep the celebratory beat, then slide the single canvas onto the
+        // remaining script and replay its stroke order.
+        scheduleDualAdvance(other, 480);
+      } else if (pads.length > 1) {
+        setDualStatus('✓ 平片都已写完，可点上方标签自由切换平/片假名复习或重写', true);
+      } else {
+        setDualStatus('✓ 已写完！点「↺ 重写」可再练一遍', true);
       }
       notifyState();
     }
@@ -1703,7 +1880,22 @@
       stopSequence();
       cancelAllPadDemos();
       resetPadInternal(pad);
+      switchTab(pad.side, { cancelAdvance: false });
       setActivePad(pad);
+      refreshDualStatus();
+      notifyState();
+    }
+
+    function resetAllPads() {
+      if (destroyed) return;
+      stopSequence();
+      cancelAllPadDemos();
+      for (var i = 0; i < pads.length; i++) resetPadInternal(pads[i]);
+      if (pads.length) {
+        switchTab(pads[0].side, { cancelAdvance: false });
+        setActivePad(pads[0]);
+      }
+      refreshDualStatus();
       notifyState();
     }
 
@@ -1747,6 +1939,11 @@
 
     /* ------------------------- build UI ------------------------- */
 
+    ensureStepperStyles();
+
+    if (hiraOk) makePad('hira', hiraText, activeSide === 'hira');
+    if (kataOk) makePad('kata', kataText, activeSide === 'kata');
+
     while (container.firstChild) container.removeChild(container.firstChild);
 
     wrap = makeEl('div', 'kt-wrap' + (opts.compact ? ' kt-compact' : ''));
@@ -1754,24 +1951,57 @@
 
     var head = makeEl('div', 'kt-head');
     var headMain = makeEl('div', 'kt-head-main');
-    headMain.appendChild(makeEl('span', 'kt-kicker', 'STROKE & TRACE · 双假名笔顺描红'));
-    headMain.appendChild(makeEl('b', 'kt-title', '跟着 ① 起笔点逐笔描红 · 平假名和片假名都要写'));
+    headMain.appendChild(makeEl('span', 'kt-kicker', 'STROKE & TRACE · 平片顺序描红'));
+    headMain.appendChild(makeEl('b', 'kt-title', pads.length > 1
+      ? '先写平假名 ①，再写片假名 ②'
+      : '跟着 ① 起笔点逐笔描红'));
     head.appendChild(headMain);
-    progEl = makeEl('span', 'kt-prog', '已完成 0 / 2');
+    progEl = makeEl('span', 'kt-prog', '已完成 0 / ' + Math.max(1, pads.length));
     head.appendChild(progEl);
     wrap.appendChild(head);
 
-    var grid = makeEl('div', 'kt-dual-grid');
-    if (hiraOk) makePad('hira', hiraText, true);
-    if (kataOk) makePad('kata', kataText, !hiraOk);
-    for (var pi = 0; pi < pads.length; pi++) grid.appendChild(pads[pi].el);
-    wrap.appendChild(grid);
+    tabsEl = makeEl('div', 'kt-dual-tabs');
+    tabsEl.setAttribute('role', 'tablist');
+    tabsEl.setAttribute('aria-label', '平假名 / 片假名手写板切换');
+    wrap.appendChild(tabsEl);
+
+    statusEl = makeEl('div', 'kt-dual-status');
+    statusEl.setAttribute('role', 'status');
+    statusEl.setAttribute('aria-live', 'polite');
+    wrap.appendChild(statusEl);
+
+    var panes = makeEl('div', 'kt-panes');
+    wrap.appendChild(panes);
+    for (var pi = 0; pi < pads.length; pi++) {
+      var thisPad = pads[pi];
+      var pane = makeEl('div', 'kt-pane');
+      pane.setAttribute('data-side', thisPad.side);
+      thisPad.paneEl = pane;
+      pane.appendChild(thisPad.el);
+      panes.appendChild(pane);
+      makeTab(thisPad, tabsEl);
+    }
+
     container.appendChild(wrap);
     listen(wrap, 'pointerdown', cancelAutoStart, true);
     listen(wrap, 'touchstart', cancelAutoStart, true);
 
+    switchTab(activeSide, { cancelAdvance: false });
+    setInitialStatus();
+
     var inst = {
       getState: getState,
+      isBothDone: function () {
+        if (destroyed) return false;
+        return getState().bothDone;
+      },
+      replay: replayActive,
+      replayAll: replayActive,
+      reset: resetAllPads,
+      resetAll: resetAllPads,
+      setTab: function (side) {
+        return switchTab(side, { cancelAdvance: false, play: false });
+      },
       pulsePending: function () {
         if (destroyed) return;
         var pending = [];
@@ -1789,6 +2019,9 @@
         stopSequence();
         cancelAllPadDemos();
         var first = pending[0];
+        switchTab(first.side, { cancelAdvance: false });
+        setDualStatus((first.side === 'hira' ? '① 平假名' : '② 片假名') +
+          '「' + first.text + '」· 从 ① 起笔描红', false);
         setActivePad(first);
         startPadDemo(first, {
           mode: 'sweep',
@@ -1796,20 +2029,6 @@
           duration: 380,
           chrome: false
         });
-      },
-      replayAll: function () {
-        if (destroyed) return;
-        stopSequence();
-        cancelAllPadDemos();
-        startSequence('manual');
-      },
-      resetAll: function () {
-        if (destroyed) return;
-        stopSequence();
-        cancelAllPadDemos();
-        for (var i = 0; i < pads.length; i++) resetPadInternal(pads[i]);
-        if (pads.length) setActivePad(pads[0]);
-        notifyState();
       },
       destroy: destroyInstance
     };
@@ -1899,7 +2118,9 @@
     hasStrokes: hasStrokes,
     strokeCount: strokeCount,
     mountDualWidget: mountDualWidget,
+    mountDual: mountDualWidget,
     hydratePending: hydratePending,
     unmount: unmount
   };
+  if (global.YQ_KANA_TRACE == null) global.YQ_KANA_TRACE = global.YQ.KanaTrace;
 })(window);

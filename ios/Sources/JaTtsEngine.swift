@@ -67,7 +67,7 @@ private final class HighStackWorker {
     }
 }
 
-/// Offline Japanese TTS Engine powered by VOICEVOX Core 0.17.1 + VOICEVOX Nemo (n0.vvm),
+/// Offline Japanese TTS Engine powered by VOICEVOX Core 0.17.1 + VOICEVOX 四国めたん (0.vvm),
 /// with automatic fallback to iOS AVSpeechSynthesizer (ja-JP).
 final class JaTtsEngine: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDelegate {
     static let initWaitMs = 25000
@@ -80,8 +80,8 @@ final class JaTtsEngine: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDel
     private var ort: OpaquePointer?
     private var openJtalk: OpaquePointer?
     private var synthesizer: OpaquePointer?
-    /// VOICEVOX Nemo 女声1 (10005). Note: 10000 is 男声2 in n0.vvm!
-    private var styleId: VoicevoxStyleId = 10005
+    /// VOICEVOX 四国めたん ノーマル (style 2), matching the Android v3.0.8 build.
+    private var styleId: VoicevoxStyleId = 2
 
     private var _state: String = "idle"
     private var _ready: Bool = false
@@ -95,8 +95,16 @@ final class JaTtsEngine: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDel
     private var cacheOrder: [String] = []
     private let cacheMax = 64
 
-    // Persistent disk cache (Caches/tts_wav_cache_v1; worker thread only)
-    private let diskCacheFolder = "tts_wav_cache_v1"
+    // Learner-clarity tuning, mirroring Android v3.0.8 (0.vvm / 四国めたん style 2).
+    private static let shortWordMoras = 4
+    private static let shortWordVowelSeconds = 0.140
+    private static let hiatusPrevVowelSeconds = 0.155
+    private static let hiatusCurrVowelSeconds = 0.165
+    private static let shortWordIntonationScale = 1.16
+    private static let shortWordMaxSpeed = 0.90
+
+    // Persistent disk cache (Caches/tts_wav_cache_v3; worker thread only)
+    private let diskCacheFolder = "tts_wav_cache_v3"
     private let diskCacheMaxBytes: Int64 = 24 * 1024 * 1024
     private let diskEvictEveryWrites = 20
     private let diskWavMaxBytes = 8 * 1024 * 1024
@@ -152,13 +160,14 @@ final class JaTtsEngine: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDel
 
     private func initializeCore() {
         configureAudioSession()
+        removeLegacyDiskCaches()
 
         guard let resURL = Bundle.main.resourceURL else {
             markFailed("bundle_missing")
             return
         }
         let ttsDir = resURL.appendingPathComponent("tts", isDirectory: true)
-        let vvmURL = ttsDir.appendingPathComponent("n0.vvm")
+        let vvmURL = ttsDir.appendingPathComponent("0.vvm")
         let dicDir = resolveOpenJtalkDir(ttsDir.appendingPathComponent("open_jtalk_dic", isDirectory: true))
 
         guard FileManager.default.fileExists(atPath: vvmURL.path),
@@ -200,7 +209,7 @@ final class JaTtsEngine: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDel
         }
         self.synthesizer = synthValid
 
-        // 4. Load VOICEVOX Nemo voice model (n0.vvm)
+        // 4. Load the VOICEVOX 四国めたん voice model (0.vvm)
         var vvmPtr: OpaquePointer?
         let openRes = vvmURL.path.withCString { cPath in
             voicevox_voice_model_file_open(cPath, &vvmPtr)
@@ -219,7 +228,7 @@ final class JaTtsEngine: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDel
             return
         }
 
-        // 5. Resolve VOICEVOX Nemo 女声1 (id 10005), fallback to any 女声 style
+        // 5. Resolve 四国めたん ノーマル (style 2), matching the Android v3.0.8 build
         self.styleId = resolvePreferredStyleId(synthValid)
 
         stateLock.lock()
@@ -245,28 +254,40 @@ final class JaTtsEngine: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDel
         return nil
     }
 
+    /// Picks 四国めたん ノーマル (style 2) out of the loaded model's metas.
+    ///
+    /// VOICEVOX 0.17 lists both the real-time synthesis style (`talk`) and its streaming
+    /// variant (`streaming_talk`); either id 2 is the same ノーマル voice. Anything else is
+    /// only a fallback, because 0.vvm is the only voice model the bundle ships.
     private func resolvePreferredStyleId(_ synth: OpaquePointer) -> VoicevoxStyleId {
-        guard let cJson = voicevox_synthesizer_create_metas_json(synth) else { return 10005 }
+        let fallback: VoicevoxStyleId = 2
+        guard let cJson = voicevox_synthesizer_create_metas_json(synth) else { return fallback }
         defer { voicevox_json_free(cJson) }
         let jsonStr = String(cString: cJson)
         guard let data = jsonStr.data(using: .utf8),
               let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
-            return 10005
+            return fallback
         }
-        var firstFemale: VoicevoxStyleId?
-        var firstAny: VoicevoxStyleId?
+
+        var firstMetan: VoicevoxStyleId?
+        var firstUsable: VoicevoxStyleId?
         for ch in arr {
-            let spkName = (ch["name"] as? String) ?? ""
+            let speakerName = (ch["name"] as? String) ?? ""
             guard let styles = ch["styles"] as? [[String: Any]] else { continue }
             for st in styles {
                 guard let idNum = st["id"] as? NSNumber else { continue }
                 let id = VoicevoxStyleId(idNum.uint32Value)
-                if firstAny == nil { firstAny = id }
-                if spkName == "女声1" || id == 10005 { return id }
-                if spkName.contains("女声") && firstFemale == nil { firstFemale = id }
+                let type = (st["type"] as? String) ?? "talk"
+                guard type == "talk" || type == "streaming_talk" else { continue }
+                if firstUsable == nil { firstUsable = id }
+                if id == fallback { return id }
+                if speakerName.contains("四国めたん") || speakerName.contains("めたん") {
+                    if (st["name"] as? String) == "ノーマル" { return id }
+                    if firstMetan == nil { firstMetan = id }
+                }
             }
         }
-        return firstFemale ?? firstAny ?? 10005
+        return firstMetan ?? firstUsable ?? fallback
     }
 
     private func markFailed(_ reason: String) {
@@ -478,6 +499,9 @@ final class JaTtsEngine: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDel
         obj["outputSamplingRate"] = 24000
         obj["outputStereo"] = false
 
+        // Short words and 連母音 need a slower, wider reading (Android v3.0.8 parity).
+        applyLearnerClarityTuning(to: &obj)
+
         // Prevent single-kana vowels (e.g. あ/い/う/え/お) from being synthesized as clipped breathy gasps
         if isKana, var phrases = obj["accent_phrases"] as? [[String: Any]] {
             for pi in phrases.indices {
@@ -505,6 +529,75 @@ final class JaTtsEngine: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDel
             return (json, nil)
         }
         return (str, timings)
+    }
+
+    /// Mirrors Android v3.0.8 `tuneQueryForLearnerClarity` for short words.
+    ///
+    /// The hard case is 連母音: with the default ~0.09 s morae the vocoder slides /a/
+    /// straight into /o/, so あお (青) comes out as the single Chinese diphthong "奥".
+    /// Giving both morae a full Japanese mora beat keeps them two separate sounds, and
+    /// for words of at most four morae a wider pitch step plus a slightly slower reading
+    /// makes the accent kernel audible instead of flat. Only the query is changed; the
+    /// karaoke timings are extracted from the tuned values below, so they still match.
+    private func applyLearnerClarityTuning(to obj: inout [String: Any]) {
+        guard var phrases = obj["accent_phrases"] as? [[String: Any]] else { return }
+
+        var moraCount = 0
+        for phrase in phrases {
+            if let moras = phrase["moras"] as? [[String: Any]] {
+                moraCount += moras.count
+            }
+        }
+        guard moraCount > 0 else { return }
+        let isShortWord = moraCount <= Self.shortWordMoras
+
+        for phraseIndex in phrases.indices {
+            guard var moras = phrases[phraseIndex]["moras"] as? [[String: Any]] else { continue }
+            for moraIndex in moras.indices {
+                guard Self.isPureVowel(moras[moraIndex]["vowel"] as? String) else { continue }
+
+                if moraIndex > 0 {
+                    let consonant = (moras[moraIndex]["consonant"] as? String) ?? ""
+                    if consonant.isEmpty {
+                        // A bare vowel right after another mora must never glide into it.
+                        var previous = moras[moraIndex - 1]
+                        if Self.finiteDouble(previous["vowel_length"]) < Self.hiatusPrevVowelSeconds {
+                            previous["vowel_length"] = Self.hiatusPrevVowelSeconds
+                            moras[moraIndex - 1] = previous
+                        }
+                        if Self.finiteDouble(moras[moraIndex]["vowel_length"]) < Self.hiatusCurrVowelSeconds {
+                            moras[moraIndex]["vowel_length"] = Self.hiatusCurrVowelSeconds
+                        }
+                    }
+                }
+
+                if isShortWord,
+                   Self.finiteDouble(moras[moraIndex]["vowel_length"]) < Self.shortWordVowelSeconds {
+                    moras[moraIndex]["vowel_length"] = Self.shortWordVowelSeconds
+                }
+            }
+            phrases[phraseIndex]["moras"] = moras
+        }
+        obj["accent_phrases"] = phrases
+
+        if isShortWord {
+            obj["intonationScale"] = Self.shortWordIntonationScale
+            let speed = Self.finiteDouble(obj["speedScale"])
+            obj["speedScale"] = min(speed > 0 ? speed : 1.0, Self.shortWordMaxSpeed)
+        }
+    }
+
+    /// The five voiced Japanese vowels. `N` (ん), `cl` (っ) and the devoiced upper-case
+    /// `I`/`U` are deliberately excluded: they must not be stretched into a full beat.
+    private static func isPureVowel(_ vowel: String?) -> Bool {
+        guard let vowel = vowel else { return false }
+        return vowel == "a" || vowel == "i" || vowel == "u" || vowel == "e" || vowel == "o"
+    }
+
+    private static func finiteDouble(_ value: Any?) -> Double {
+        guard let number = value as? NSNumber else { return 0.0 }
+        let doubleValue = number.doubleValue
+        return doubleValue.isFinite ? doubleValue : 0.0
     }
 
     /// Extracts `[{"t","s","e"}, …]` from a tuned AudioQuery dictionary. Never throws.
@@ -557,6 +650,17 @@ final class JaTtsEngine: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDel
     }
 
     // MARK: - Persistent WAV + timings cache
+
+    /// Deletes WAV caches written by older builds, whose voice model and tuning differ.
+    private func removeLegacyDiskCaches() {
+        let fm = FileManager.default
+        guard let base = fm.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
+        for legacy in ["tts_wav_cache_v1", "tts_wav_cache_v2"] {
+            let dir = base.appendingPathComponent(legacy, isDirectory: true)
+            guard fm.fileExists(atPath: dir.path) else { continue }
+            try? fm.removeItem(at: dir)
+        }
+    }
 
     private var diskCacheDirectory: URL? {
         let fm = FileManager.default

@@ -2316,7 +2316,7 @@
   refreshGainCounters();
 
   // -------------------------------------------------------------------------
-  // contextual upstream / downstream linkage banner
+  // cross-module linkage banner
   // -------------------------------------------------------------------------
   function totalLessonsDone() {
     var done = 0;
@@ -2326,69 +2326,13 @@
     return done;
   }
 
+  // The old yellow "⇄ 联动积累" strip sat at the top of 五十音 / 词库 / 复习 /
+  // 汉字 and pushed users sideways (e.g. 五十音 → 词库) before they finished the
+  // page they were on. Every hub already explains its own funnel inline, so the
+  // banner now renders nothing. The function stays on YQ.Progress (same name,
+  // same signature, still a string) so no caller or guide can break.
   function renderLinkBanner(screenId) {
-    screenId = str(screenId || '').toLowerCase();
-    if (!screenId) return '';
-
-    var snap;
-    try { snap = getSnapshot(); } catch (e) { return ''; }
-
-    var stage = snap.activeStage;
-    var stageName = stageLabel(stage);
-    var unlockedWordsCount = snap.unlockedWordCount;
-    var inheritedKanjiCount = snap.inheritedKanjiCount;
-    var wrongCount = snap.wrongGrammar;
-    var lessonsDone = totalLessonsDone();
-
-    var body = '';
-    var cta = '';
-    switch (screenId) {
-      case 'kana':
-        body = '已学 ' + snap.learnedKana + ' 假名 ➔ 已自动为你解锁 ' +
-          unlockedWordsCount + ' 个真实可拼词';
-        cta = '<button type="button" class="link-cta" data-prog-handoff="kana-words">去拼词 →</button>';
-        break;
-      case 'words':
-        body = '承接已学假名与课程词（当前可学 ' + unlockedWordsCount +
-          ' 词）➔ 已自动点亮 ' + inheritedKanjiCount + ' 个常用汉字';
-        cta = '<button type="button" class="link-cta" data-prog-chain="kanji">看已点亮汉字 →</button>';
-        break;
-      case 'kanji':
-        body = '已从你学过的单词中提取 ' + inheritedKanjiCount +
-          ' 个优先汉字 ➔ 手写或加复习后汇入巩固队列';
-        cta = '<button type="button" class="link-cta" data-prog-handoff="words-review">去遗忘巩固 →</button>';
-        break;
-      case 'lessons':
-        body = '已完成 ' + lessonsDone + '/30 课（当前 ' + stageName +
-          '）➔ 完课一键解锁本课词、汉字与语法题';
-        cta = '<button type="button" class="link-cta" data-prog-act="runNext">继续主线 →</button>';
-        break;
-      case 'practice':
-        body = '当前阶段 ' + stage + ' · 已随课程解锁关联语法 ➔ 做错自动收入错题本与巩固队列';
-        cta = '<button type="button" class="link-cta" data-act="goto" data-to="/me/wrong">看错题本 (' +
-          wrongCount + ') →</button>';
-        break;
-      case 'review':
-        body = '汇集词库、汉字与自写朗读的全部到期记忆 ➔ 三关通过升入「熟悉/巩固」';
-        cta = '<button type="button" class="link-cta" data-act="goto" data-to="/me">看积累总账 →</button>';
-        break;
-      case 'lab':
-        body = '输入任意日语自动识别你已掌握的词/字/语法 ➔ 陌生词可一键收入词库积累';
-        cta = '<button type="button" class="link-cta" data-act="goto" data-to="/learn/words">看已学词 →</button>';
-        break;
-      case 'wrong':
-        body = '当前待清零错题 ' + wrongCount + ' 道 ➔ 重做答对即扣减错次，清零自动毕业！';
-        break;
-      default:
-        return '';
-    }
-
-    ensureStyles();
-    return '<div class="link-banner" data-guide="link-banner" data-screen="' + esc(screenId) + '">' +
-      '<span class="link-tag">⇄ 联动积累</span>' +
-      '<span class="link-text">' + esc(body) + '</span>' +
-      cta +
-    '</div>';
+    return '';
   }
 
   // -------------------------------------------------------------------------

@@ -16,7 +16,9 @@
       rate: 0.92,
       kanaType: 'hira',
       kanaGroup: 'seion',
-      fontSize: 'normal'
+      // 'md' is the crisp 1.0× standard. Legacy storage values
+      // (compact / normal / large) are still accepted by normalizeFz().
+      fontSize: 'md'
     },
     stats: { days: {}, streak: 0, last: '', answered: 0, correct: 0 },
     kana: { mastered: {}, wrong: {}, written: {} },
@@ -69,7 +71,11 @@
     var fresh = clone(DEFAULTS);
     Object.keys(state).forEach(function (k) { delete state[k]; });
     Object.keys(fresh).forEach(function (k) { state[k] = fresh[k]; });
-    try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+    state.settings.fontSize = normalizeFz(state.settings.fontSize);
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(fzKey);
+    } catch (e) {}
     setTheme('system');
   }
 
@@ -187,6 +193,10 @@
   var bridge = global.Android || null;
   var themeKey = 'yakiquiz.theme';
   var fzKey = 'yakiquiz.fz';
+  // Subtle, layout-safe reading sizes. Keep the old preset names for the
+  // settings screen while clamping "large" to a barely perceptible step.
+  var FONT_SIZES = { sm: 0.94, md: 1, lg: 1.05 };
+  var FZ_PRESETS = { compact: 'sm', normal: 'md', large: 'lg' };
   var mediaTheme = global.matchMedia ? global.matchMedia('(prefers-color-scheme: dark)') : { matches: false };
   var systemDark = !!mediaTheme.matches;
 
@@ -195,14 +205,70 @@
   }
 
   function normalizeFz(mode) {
+    if (mode === 'sm') return 'compact';
+    if (mode === 'md') return 'normal';
+    if (mode === 'lg') return 'large';
     return ['compact', 'normal', 'large'].indexOf(mode) < 0 ? 'normal' : mode;
+  }
+
+  function fzScale(mode) {
+    var preset = FZ_PRESETS[normalizeFz(mode)] || 'md';
+    return FONT_SIZES[preset] || 1;
+  }
+
+  function fontSizeLabel(mode) {
+    var fz = normalizeFz(mode || state.settings.fontSize);
+    return fz === 'large' ? '大字' : (fz === 'compact' ? '紧凑' : '标准');
+  }
+
+  function syncFzVar() {
+    try {
+      document.documentElement.style.setProperty('--fz', String(fzScale(state.settings.fontSize)));
+    } catch (e) {}
+  }
+
+  function updateDrawerQuickState() {
+    var themeBtn = $('.dr-theme-quick');
+    if (themeBtn) {
+      var themeLabel = isDark() ? '浅色' : '深色';
+      themeBtn.textContent = themeLabel;
+      themeBtn.setAttribute('aria-label', '切换到' + themeLabel);
+    }
+    var fzBtn = $('.dr-fz-quick');
+    if (fzBtn) {
+      var label = fontSizeLabel();
+      fzBtn.textContent = '字号·' + label;
+      fzBtn.setAttribute('aria-label', '切换字号，当前' + label);
+    }
+  }
+
+  // The settings screen still writes data-fz directly; keep the inline --fz
+  // override in sync so every entry point obeys the same 0.94 / 1.0 / 1.05 scale.
+  function watchFzVar() {
+    if (!global.MutationObserver || !document.documentElement) return;
+    try {
+      var observer = new global.MutationObserver(function () {
+        var attr = document.documentElement.getAttribute('data-fz');
+        if (attr) state.settings.fontSize = normalizeFz(attr);
+        syncFzVar();
+        updateDrawerQuickState();
+      });
+      observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-fz'] });
+    } catch (e) {}
   }
 
   try {
     state.settings.theme = themeMode(localStorage.getItem(themeKey) || state.settings.theme);
-    state.settings.fontSize = normalizeFz(localStorage.getItem(fzKey) || state.settings.fontSize);
+    var storedFz = localStorage.getItem(fzKey);
+    state.settings.fontSize = normalizeFz(storedFz || state.settings.fontSize);
+    // Persist legacy aliases (lg / md / sm) as the settings-screen names.
+    if (storedFz && storedFz !== state.settings.fontSize) {
+      try { localStorage.setItem(fzKey, state.settings.fontSize); } catch (e2) {}
+    }
     if (bridge && bridge.isSystemDark) systemDark = !!bridge.isSystemDark();
   } catch (e) {}
+  watchFzVar();
+  syncFzVar();
 
   function isDark() {
     return state.settings.theme === 'dark' || (state.settings.theme === 'system' && systemDark);
@@ -210,14 +276,17 @@
 
   function applyFontSize() {
     var fz = normalizeFz(state.settings.fontSize);
+    state.settings.fontSize = fz;
     document.documentElement.setAttribute('data-fz', fz);
+    syncFzVar();
     var fzBtn = $('.tb-fz');
-    if (fzBtn) fzBtn.textContent = fz === 'large' ? '大字' : (fz === 'compact' ? '紧凑' : '标准');
+    if (fzBtn) fzBtn.textContent = fontSizeLabel(fz);
     $$('.fz-seg button').forEach(function (button) {
       var selected = button.getAttribute('data-v') === fz;
       button.classList.toggle('on', selected);
       button.setAttribute('aria-pressed', String(selected));
     });
+    updateDrawerQuickState();
   }
 
   function applyTheme() {
@@ -263,7 +332,7 @@
     var cur = normalizeFz(state.settings.fontSize);
     var next = cur === 'normal' ? 'large' : (cur === 'large' ? 'compact' : 'normal');
     setFontSize(next);
-    toast('字号已切换为：' + (next === 'large' ? '大字护眼' : (next === 'compact' ? '紧凑' : '标准舒适')), 1400);
+    toast('字号已切换为：' + fontSizeLabel(next) + ' · ' + fzScale(next).toFixed(2) + '×', 1400);
   }
 
   function toggleDarkQuick() { setTheme(isDark() ? 'light' : 'dark'); }
@@ -512,6 +581,43 @@
     });
   }
 
+  // ---------- hybrid native kana studio audio ----------
+  // YQ_KANA_AUDIO maps every isolated hiragana / katakana / yoon syllable to a
+  // studio clip stem under audio/kana/. Only an exact single-syllable match
+  // takes this zero-latency path; words, sentences and custom readings keep
+  // going to VOICEVOX (0.vvm) so their prosody stays natural.
+  var activeKanaAudio = null;
+  var kanaAudioCache = {};
+
+  function lookupKanaAudio(text) {
+    var key = String(text || '').trim();
+    if (!key) return '';
+    if (global.YQ_KANA_AUDIO && global.YQ_KANA_AUDIO[key]) {
+      return 'audio/kana/' + global.YQ_KANA_AUDIO[key] + '.mp3';
+    }
+    return '';
+  }
+
+  // One Audio element per clip is created once and reused forever, so
+  // replaying the same kana starts from a warm cache (0ms latency).
+  function kanaAudioFor(src) {
+    var cached = kanaAudioCache[src];
+    if (cached) return cached;
+    if (typeof global.Audio !== 'function') return null;
+    var audio;
+    try { audio = new global.Audio(src); } catch (e) { return null; }
+    try { audio.preload = 'auto'; } catch (e) {}
+    kanaAudioCache[src] = audio;
+    return audio;
+  }
+
+  function releaseKanaAudio(audio) {
+    if (!audio) return;
+    try { audio.onended = null; audio.onerror = null; } catch (e) {}
+    try { audio.pause(); audio.currentTime = 0; } catch (e) {}
+    if (activeKanaAudio === audio) activeKanaAudio = null;
+  }
+
   function onNativeTtsDone(id, ok) {
     // Native voices finish at a different moment than the final mora; always
     // tear the karaoke sweep down so no stale highlight survives playback.
@@ -531,6 +637,9 @@
 
   function stopSpeak() {
     speechToken++;
+    // A native studio clip is not owned by the bridge, so kill it here first.
+    releaseKanaAudio(activeKanaAudio);
+    activeKanaAudio = null;
     clearSpeaking();
     karaStop();
     if (pending) onNativeTtsDone(pending.id, false);
@@ -558,6 +667,7 @@
   }
 
   function startUtterance(text, opts) {
+    opts = opts || {};
     return new Promise(function (resolve) {
       var id = 'ja-' + (++nextUtterance);
       if (kara.el) kara.id = id;
@@ -566,21 +676,59 @@
         id: id, resolve: resolve,
         timer: setTimeout(function () { stopSpeak(); }, Math.max(20000, text.length * 1000))
       };
-      try {
-        if (bridge && bridge.speakJa) bridge.speakJa(text, rate, !!opts.isKana, id);
-        else if (!bridge && global.speechSynthesis) {
-          var voices = global.speechSynthesis.getVoices();
-          var voice = voices.find(function (v) { return /^ja(?:-|_|\b)/i.test(v.lang); });
-          if (!voice) return failUtterance(id);
-          var utterance = new SpeechSynthesisUtterance(text);
-          utterance.voice = voice;
-          utterance.lang = 'ja-JP';
-          utterance.rate = rate;
-          utterance.onend = function () { onNativeTtsDone(id, true); };
-          utterance.onerror = function () { onNativeTtsDone(id, false); };
-          global.speechSynthesis.speak(utterance);
-        } else failUtterance(id);
-      } catch (e) { failUtterance(id); }
+
+      // VOICEVOX (or the browser system voice): used for every word / sentence
+      // and as the safety net whenever a studio clip cannot play.
+      function startEngineSpeech() {
+        try {
+          if (bridge && bridge.speakJa) bridge.speakJa(text, rate, !!opts.isKana, id);
+          else if (!bridge && global.speechSynthesis) {
+            var voices = global.speechSynthesis.getVoices();
+            var voice = voices.find(function (v) { return /^ja(?:-|_|\b)/i.test(v.lang); });
+            if (!voice) return failUtterance(id);
+            var utterance = new SpeechSynthesisUtterance(text);
+            utterance.voice = voice;
+            utterance.lang = 'ja-JP';
+            utterance.rate = rate;
+            utterance.onend = function () { onNativeTtsDone(id, true); };
+            utterance.onerror = function () { onNativeTtsDone(id, false); };
+            global.speechSynthesis.speak(utterance);
+          } else failUtterance(id);
+        } catch (e) { failUtterance(id); }
+      }
+
+      // An isolated kana / yoon syllable hits the cached studio clip first.
+      var kanaClip = lookupKanaAudio(text);
+      var audio = kanaClip ? kanaAudioFor(kanaClip) : null;
+      if (audio) {
+        var fellBack = false;
+        var fallBack = function () {
+          // Missing file, unsupported codec or a blocked autoplay must never
+          // go silent: hand the very same utterance to the native engine.
+          if (fellBack) return;
+          fellBack = true;
+          if (activeKanaAudio === audio) activeKanaAudio = null;
+          try { audio.onended = null; audio.onerror = null; } catch (e) {}
+          try { audio.pause(); } catch (e) {}
+          // The session may have been stopped while the clip was loading.
+          if (!pending || pending.id !== id) return;
+          startEngineSpeech();
+        };
+        if (activeKanaAudio && activeKanaAudio !== audio) releaseKanaAudio(activeKanaAudio);
+        activeKanaAudio = audio;
+        try { audio.currentTime = 0; } catch (e) {}
+        audio.playbackRate = Math.max(0.65, Math.min(1.25, rate || 1.0));
+        audio.onended = function () {
+          if (activeKanaAudio === audio) activeKanaAudio = null;
+          onNativeTtsDone(id, true);
+        };
+        audio.onerror = function () { fallBack(); };
+        var p = null;
+        try { p = audio.play(); } catch (e) { fallBack(); return; }
+        if (p && typeof p.catch === 'function') p.catch(function () { fallBack(); });
+        return;
+      }
+      startEngineSpeech();
     });
   }
 
@@ -947,17 +1095,51 @@
     if (token === speechToken) clearSpeaking();
   }
 
+  var PURE_KANA_READING = /^[\u3041-\u3096\u30A1-\u30FC・\s]+$/;
+  var SENTENCE_PUNCT = /[。！？!?、]/;
+
+  // Standalone kanji words are ambiguous to OpenJTalk (会う → あう, 家 →
+  // いえ / うち / け). Trust the dictionary reading only for short,
+  // punctuation-free tokens: long sentences still need their real context.
+  function usableReading(text, opts) {
+    var reading = opts && opts.reading != null ? String(opts.reading).trim() : '';
+    if (!reading || !PURE_KANA_READING.test(reading)) return '';
+    var token = String(text || '').trim();
+    if (token.length > 8 || SENTENCE_PUNCT.test(token)) return '';
+    return reading.replace(/[\s・]+/g, '');
+  }
+
+  function speakOptions(opts, reading) {
+    var out = opts;
+    if ((reading && !opts.isKana) || (!reading && opts.reading)) {
+      out = {};
+      Object.keys(opts).forEach(function (key) { out[key] = opts[key]; });
+      if (reading) {
+        // Mark the exact kana reading so the native engine uses its kana
+        // query instead of running G2P over the original kanji token.
+        out.reading = reading;
+        out.isKana = true;
+      } else {
+        // An unusable reading must not make unrelated text look speakable.
+        out.reading = '';
+      }
+    }
+    return out;
+  }
+
   function speak(text, opts) {
     opts = opts || {};
-    var value = opts.reading || text;
+    var reading = usableReading(text, opts);
+    var value = reading || text;
+    var speechOpts = speakOptions(opts, reading);
     var runs;
-    if (opts.isJa || opts.isKana || opts.reading) {
+    if (opts.isJa || opts.isKana || reading) {
       runs = [value];
     } else {
-      runs = extractJapaneseRuns(value, opts);
-      if (!runs.length && canSpeak(value, opts)) runs = [value];
+      runs = extractJapaneseRuns(value, speechOpts);
+      if (!runs.length && canSpeak(value, speechOpts)) runs = [value];
     }
-    return speakQueue(runs, opts);
+    return speakQueue(runs, speechOpts);
   }
 
   function speakJapaneseIn(text, opts) { return speakQueue(extractJapaneseRuns(text, opts), opts); }
@@ -1163,6 +1345,7 @@
     internalNav = false;
     var hit = matchRoute(path);
     if (!hit) { hit = { name: '/home', params: {} }; }
+    document.body.setAttribute('data-route', hit.name);
     var animCls = pickTransition(prevRouteName, hit.name);
     navOrigin = null;
     prevRouteName = hit.name;
@@ -1200,15 +1383,16 @@
   var actions = {};
   function action(name, fn) { actions[name] = fn; }
 
-  var playElement = function (el) {
-    var text = el.getAttribute('data-text');
-    if (text == null) text = el.textContent || '';
+  var playElement = function (node) {
+    var text = node.getAttribute('data-text');
+    if (text == null) text = node.textContent || '';
+    var reading = node.getAttribute('data-reading') || '';
     speak(text, {
-      el: el,
+      el: node,
       user: true,
-      isJa: el.hasAttribute('data-ja'),
-      isKana: el.hasAttribute('data-kana'),
-      reading: el.getAttribute('data-reading') || ''
+      isJa: node.hasAttribute('data-ja'),
+      isKana: node.hasAttribute('data-kana'),
+      reading: reading
     });
   };
   action('speak', playElement);
@@ -1419,12 +1603,12 @@
           cls: wordCls,
           tag: wordTag
         }) +
-        itemHtml('05', '系统课与例句', '/learn/lessons', {
+        itemHtml('05', '系统课程', '/learn/lessons', {
           on: cur === '/learn/lessons' || cur === '/lesson' || cur === '/lesson/:id',
           tag: '30 课'
         }) +
-        itemHtml('06', '汉字', '/learn/kanji', {
-          on: cur === '/learn/kanji' || cur === '/kanji',
+        itemHtml('06', '汉字精修', '/kanji', {
+          on: cur === '/kanji' || cur === '/learn/kanji',
           cls: kanjiCls,
           tag: kanjiTag
         }) +
@@ -1448,6 +1632,10 @@
           on: cur === '/lab',
           cls: 'secondary'
         }) +
+        itemHtml('', '手写练习', '/write', {
+          on: cur === '/write',
+          cls: 'secondary'
+        }) +
       '</div>';
 
     var foot = [
@@ -1458,6 +1646,16 @@
       return '<button type="button" class="dr-foot-btn" data-act="drawerGo" data-to="' + esc(f.to) + '">' + esc(f.label) + '</button>';
     }).join('');
 
+    // Utility controls live here instead of clogging the /home header.
+    var quickTheme = isDark() ? '浅色' : '深色';
+    var quickFz = fontSizeLabel();
+    var quick =
+      '<div class="dr-quick" aria-label="快捷设置" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:7px 14px 8px;background:var(--surface-soft);border-bottom:1px solid var(--line);">' +
+        '<button type="button" class="dr-foot-btn dr-theme-quick" data-act="toggleThemeQuick" aria-label="切换到' + quickTheme + '">' + quickTheme + '</button>' +
+        '<button type="button" class="dr-foot-btn dr-fz-quick" data-act="cycleFontSize" aria-label="切换字号，当前' + quickFz + '">字号·' + quickFz + '</button>' +
+        '<button type="button" class="dr-foot-btn dr-guide-quick" data-act="drawerGuide" aria-label="打开本页引导">本页引导</button>' +
+      '</div>';
+
     box.innerHTML =
       '<div class="dr-head">' +
         '<div class="dr-brand">' + dots + '<div class="dr-title">YAKIQUIZ</div></div>' +
@@ -1467,6 +1665,7 @@
         '<button type="button" class="dr-stage-pill" data-act="drawerStage" aria-label="切换学习起点">' + esc(stageLabel) + ' · 切换起点</button>' +
         '<span class="dr-head-stats">连续 ' + streak() + ' 天 · 今日 ' + todayCount() + ' 题</span>' +
       '</div>' +
+      quick +
       '<div class="dr-scroll">' + primary + curriculum + tools + '</div>' +
       '<div class="dr-footer" aria-label="系统"><div class="dr-footer-grid">' + foot + '</div></div>';
   }
@@ -1500,19 +1699,23 @@
       var unseenGuide = !!(gid && global.YQ_GUIDE && global.YQ_GUIDE.hasUnseen && (function () {
         try { return global.YQ_GUIDE.hasUnseen(guideRoute); } catch (e) { return false; }
       })());
+      var isHome = cur === '/home';
+      // ≡ is the single menu entrance on every screen now that the bottom bar
+      // carries only the four study tabs; deep sub-pages keep their own ← back
+      // button inside the page. 大字 / 深浅色 moved into the ≡ quick bar (and
+      // /settings), so the right side keeps at most one quiet page-guide entry.
+      var guideBtn = gid
+        ? '<div class="tb-right"><button type="button" class="tb-guide' + (unseenGuide ? ' unseen has-dot' : '') +
+            '" data-act="openPageGuide" aria-label="打开本页引导" title="本页引导">' +
+            (isHome ? '?' : '引导') +
+          '</button></div>'
+        : '';
       bar.innerHTML =
-        '<button type="button" class="tb-menu" data-act="toggleDrawer" aria-label="菜单">' +
+        '<button type="button" id="tb-menu" class="tb-menu" data-act="toggleDrawer" aria-label="菜单">' +
           '<span class="tb-burger" aria-hidden="true"><i></i><i></i><i></i></span>' +
         '</button>' +
         '<div class="tb-crumb"><b class="tb-c2">' + esc(title) + '</b></div>' +
-        '<div class="tb-right">' +
-          '<button type="button" class="tb-fz" data-act="cycleFontSize" aria-label="切换字号">' +
-            (state.settings.fontSize === 'large' ? '大字' : (state.settings.fontSize === 'compact' ? '紧凑' : '字号')) +
-          '</button>' +
-          '<button type="button" class="tb-guide' + (unseenGuide ? ' unseen has-dot' : '') + '" data-act="openPageGuide">引导</button>' +
-          '<button type="button" class="theme-quick-btn tb-theme" data-act="toggleThemeQuick" aria-label="' +
-            (isDark() ? '浅色">浅色' : '深色">深色') + '</button>' +
-        '</div>';
+        guideBtn;
     }
     var tnav = $('#thumb-nav');
     if (tnav) {
@@ -1550,11 +1753,12 @@
           (reviewBadge ? '<i class="tn-badge on">' + esc(reviewBadge) + '</i>' : '') +
           '<span class="tn-code">04</span>' +
           '<b class="tn-label">复习</b>' +
-        '</button>' +
-        '<button type="button" class="tn-btn' + (drawerOpen ? ' on' : '') + '" data-act="toggleDrawer" aria-label="打开全部菜单">' +
-          '<span class="tn-code">≡</span>' +
-          '<b class="tn-label">菜单</b>' +
         '</button>';
+      // Four study tabs only: the ≡ drawer at the top-left is the single menu
+      // entrance now. Pin the grid to four equal columns in place so the tabs
+      // always fill the bar, even if app.css still ships the legacy 5-column
+      // template.
+      tnav.style.gridTemplateColumns = 'repeat(4, minmax(0, 1fr))';
     }
     if (drawerOpen) renderDrawer();
   }
@@ -1562,6 +1766,11 @@
   action('toggleDrawer', toggleDrawer);
   action('closeDrawer', closeDrawer);
   action('drawerStage', function () { closeDrawer(); if (YQ.Progress && YQ.Progress.openStageModal) YQ.Progress.openStageModal(); });
+  action('drawerGuide', function () {
+    closeDrawer();
+    if (actions.openPageGuide) actions.openPageGuide();
+    else go('/guides');
+  });
   action('goto', function (el) {
     var to = el.getAttribute('data-to');
     if (to) go(to);
@@ -1615,6 +1824,7 @@
     updateChrome: updateChrome,
     confirm: confirmBox,
     speak: speak,
+    lookupKanaAudio: lookupKanaAudio,
     karaokeHtml: karaokeHtml,
     onTtsTimings: onTtsTimings,
     canSpeak: canSpeak,

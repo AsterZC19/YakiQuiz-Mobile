@@ -5,8 +5,8 @@
  *   /review  每日科学复习 · 遗忘曲线
  *   /kanji   N5–N1 常用汉字
  *
- * UI strings are escaped and all custom styles are scoped with lab-/srs-/kj-
- * prefixes, so the module can be dropped into the existing app.css theme
+ * UI strings are escaped and all custom styles are scoped with lab-/srs-/kj-/
+ * rv- prefixes, so the module can be dropped into the existing app.css theme
  * without touching it.  Every colour is a CSS custom property with a literal
  * fallback, which keeps dark mode correct on the existing palette.
  */
@@ -219,7 +219,7 @@
 .kj-cell span{font-size:8.5px;color:var(--ink3);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px;font-family:var(--font-jp)}
 .kj-count{font-family:var(--font-mono);font-size:11px;color:var(--ink3);margin:9px 0 2px;line-height:1.5}
 .kj-detail-head{display:flex;align-items:center;gap:14px;margin-bottom:6px}
-.kj-detail-char{width:82px;height:82px;background:#000000;border:1px solid var(--pink);color:var(--hg-volt);display:grid;place-items:center;font-size:48px;font-weight:700;flex:none;font-family:var(--font-jp)}
+.kj-detail-char{width:82px;height:82px;background:var(--surface-2,#F8F8F6);border:1px solid var(--line,#E4E4DF);border-left:3px solid var(--hg-volt-d,#9EA800);color:var(--ink,#18181B);display:grid;place-items:center;font-size:48px;font-weight:700;flex:none;font-family:var(--font-jp)}
 .kj-detail-meta{flex:1;min-width:0}
 .kj-detail-meta h3{font-size:18px;font-weight:700;letter-spacing:.06em;margin:0 0 4px}
 .kj-detail-meta p{margin:0;font-size:12px;color:var(--ink2);line-height:1.6}
@@ -251,6 +251,112 @@
   }
   injectStyles();
 
+  // ---------------------------------------------------------------------
+  // Micro-batch / micro-drill styles (v2.4)
+  // Kept in a separate <style> so the legacy sheet can be cached untouched.
+  // Strict Hypergryph geometry: every component is 0px radius and every
+  // colour resolves through an existing token with a literal fallback.
+  // ---------------------------------------------------------------------
+  function ensureLabMicroStyles() {
+    if (!global.document || typeof global.document.createElement !== 'function') return;
+    try {
+      if (typeof document.getElementById === 'function' && document.getElementById('yq-lab-micro-style')) return;
+    } catch (e) { return; }
+    var css = [
+      '.rv-batch,.rv-batch-lobby{margin:0 0 4px;padding:20px 18px;background:var(--card,#FFFFFF);color:var(--ink,#18181B);border:1px solid var(--line,#E4E4DF);border-left:3px solid var(--hg-volt-d,#9EA800);border-radius:0;text-align:left;box-shadow:0 2px 10px rgba(0,0,0,.03)}',
+      '.rv-batch-kicker{font-family:var(--font-mono,monospace);font-size:10px;line-height:1.4;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--ink2,#52525B)}',
+      '.rv-batch-big{display:flex;align-items:baseline;gap:8px;margin:8px 0 2px;font-family:var(--font-display,sans-serif);font-size:52px;font-weight:800;line-height:1;letter-spacing:-.02em;color:var(--ink,#18181B)}',
+      '.rv-batch-big span{font-family:var(--font-sans,sans-serif);font-size:12.5px;font-weight:700;letter-spacing:.08em;color:var(--ink2,#52525B)}',
+      '.rv-batch-calm{margin:8px 0 2px;font-size:13px;line-height:1.7;color:var(--ink2,#52525B)}',
+      '.rv-thumb-dock{position:sticky;bottom:78px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:8;margin-top:12px;padding:8px 0 4px;background:var(--bg,#F4F4F2);border-radius:0}',
+      '.rv-cta-volt{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;padding:13px 14px;border:1px solid var(--hg-volt);border-radius:0;background:var(--hg-volt);color:var(--accent-ink,#14211A);font-family:var(--font-sans,sans-serif);font-size:14.5px;font-weight:800;letter-spacing:.01em;line-height:1.3;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:none}',
+      '.rv-cta-volt:active{background:var(--hg-volt-d,#9EA800);border-color:var(--hg-volt-d,#9EA800);color:var(--card,#FFFFFF);box-shadow:none}',
+      '.rv-batch-hint{margin-top:9px;text-align:center;font-size:11.5px;line-height:1.6;color:var(--ink3,#86868E)}',
+      '.rv-batch-hint b{color:var(--ink,#18181B);font-weight:700}',
+      '.rv-thumb-dock .btn{width:100%;min-height:46px;margin-top:8px;border-radius:0}',
+      '.rv-batch-done,.rv-batch-clear{margin:0 0 4px;padding:20px 18px;text-align:center;background:var(--card,#FFFFFF);color:var(--ink,#18181B);border:1px solid var(--line,#E4E4DF);border-left:3px solid var(--hg-volt-d,#9EA800);border-radius:0;box-shadow:0 2px 10px rgba(0,0,0,.03)}',
+      '.rv-batch-done h2{margin:2px 0 7px;font-size:21px;font-weight:800;line-height:1.35;letter-spacing:.02em;color:var(--ink,#18181B)}',
+      '.rv-batch-done-sub{margin:0 0 15px;font-size:13px;line-height:1.65;color:var(--ink2,#52525B)}',
+      '.rv-batch-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 0 4px}',
+      '.rv-batch-stat{border:1px solid var(--line,#E4E4DF);border-radius:0;background:var(--surface-2,#F8F8F6);padding:10px 4px}',
+      '.rv-batch-stat b{display:block;font-family:var(--font-display,sans-serif);font-size:21px;font-weight:800;line-height:1.1;color:var(--ink,#18181B)}',
+      '.rv-batch-stat span{display:block;margin-top:3px;font-size:10.5px;line-height:1.3;letter-spacing:.05em;color:var(--ink3,#86868E)}',
+      '.rv-batch-zero{margin:2px 0 4px;padding:17px 10px;border:1px dashed var(--hg-volt-d,#9EA800);border-radius:0;background:var(--hg-volt-bg,rgba(212, 225, 0, 0.14));font-size:15.5px;font-weight:800;line-height:1.5;letter-spacing:.02em;color:var(--ink,#18181B)}',
+      '.rv-segwrap{margin:2px 0 12px}',
+      '.rv-segbar{display:flex;gap:4px;width:100%;height:9px;border-radius:0}',
+      '.rv-segbar i{display:block;flex:1 1 0;min-width:0;height:9px;border-radius:0;background:var(--line,#E4E4DF);transition:background .16s ease}',
+      '.rv-segbar i.done{background:var(--hg-volt-d,#9EA800)}',
+      '.rv-segbar i.cur{background:var(--ink,#18181B)}',
+      '.rv-segline{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:6px}',
+      '.rv-segline b{font-family:var(--font-display,sans-serif);font-size:12.5px;font-weight:800;letter-spacing:.05em;color:var(--ink,#18181B)}',
+      '.rv-segline span{font-family:var(--font-mono,monospace);font-size:10.5px;color:var(--ink3,#86868E)}',
+      '.review.rv-batch-active .srs-card{justify-content:flex-start;min-height:0;padding-bottom:12px}',
+      '.review.rv-batch-active .srs-grades{position:sticky;bottom:78px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:6;margin-top:14px;padding:7px 0 3px;background:var(--card,#FFFFFF);border-top:1px solid var(--line,#E4E4DF)}',
+      '.review.rv-batch-active .srs-grade{min-height:56px}',
+      '.review.rv-batch-active .srs-grade small{font-size:10.5px}',
+      '.kj-switch{display:flex;gap:3px;margin:0 0 12px;padding:3px;border:1px solid var(--line,#E4E4DF);border-radius:0;background:var(--bg2,#ECEEE9)}',
+      '.kj-switch-btn{flex:1 1 0;min-width:0;min-height:44px;padding:9px 6px;border:1px solid transparent;border-radius:0;background:transparent;color:var(--ink2,#52525B);font-family:var(--font-sans,sans-serif);font-size:12.5px;font-weight:700;line-height:1.35;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.kj-switch-btn.on{background:var(--card,#FFFFFF);color:var(--ink,#18181B);font-weight:700;border:1px solid var(--line,#E4E4DF);box-shadow:0 1px 2px rgba(0,0,0,.03)}',
+      '.kj-switch-btn:active{background:var(--card,#FFFFFF);color:var(--ink,#18181B)}',
+      '.kj-micro-hero{margin:0;padding:20px 18px;border:1px solid var(--line,#E4E4DF);border-left:3px solid var(--hg-volt-d,#9EA800);border-radius:0;background:var(--card,#FFFFFF);color:var(--ink,#18181B);text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.03)}',
+      '.kj-micro-kicker{font-family:var(--font-mono,monospace);font-size:10px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--ink3,#86868E)}',
+      '.kj-micro-preview{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;max-width:230px;margin:14px auto 12px}',
+      '.kj-micro-preview i{display:grid;place-items:center;aspect-ratio:1/1;min-height:42px;border:1px solid var(--line,#E4E4DF);border-radius:0;background:var(--surface-2,#F8F8F6);color:var(--ink3,#86868E);font-family:var(--font-jp,sans-serif);font-size:20px;font-style:normal;font-weight:700}',
+      '.kj-micro-preview i:first-child{border-color:var(--hg-volt-d,#9EA800);background:var(--hg-volt-bg,rgba(212, 225, 0, 0.14));color:var(--hg-volt-d,#9EA800)}',
+      '.kj-micro-hero h2{margin:0 0 6px;font-size:22px;font-weight:800;line-height:1.3;letter-spacing:.04em;color:var(--ink,#18181B)}',
+      '.kj-micro-hero p{margin:0 auto 15px;max-width:340px;font-size:12.5px;line-height:1.7;color:var(--ink2,#52525B)}',
+      '.kj-micro-hero-note{margin-top:9px;font-family:var(--font-mono,monospace);font-size:10.5px;line-height:1.5;letter-spacing:.04em;color:var(--ink3,#86868E)}',
+      '.kj-micro-progress{display:flex;gap:4px;margin:0 0 9px;border-radius:0}',
+      '.kj-micro-progress i{display:block;flex:1 1 0;height:7px;border-radius:0;background:var(--line,#E4E4DF)}',
+      '.kj-micro-progress i.done{background:var(--hg-volt-d,#9EA800)}',
+      '.kj-micro-progress i.cur{background:var(--ink,#18181B)}',
+      '.kj-micro-progressline{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0 0 4px}',
+      '.kj-micro-progressline b{font-family:var(--font-display,sans-serif);font-size:12px;font-weight:800;letter-spacing:.06em;color:var(--ink,#18181B)}',
+      '.kj-micro-progressline span{font-family:var(--font-mono,monospace);font-size:10px;color:var(--ink3,#86868E)}',
+      '.kj-micro-card{position:relative;margin:0;padding:20px 18px;border:1px solid var(--line,#E4E4DF);border-left:3px solid var(--hg-volt-d,#9EA800);border-radius:0;background:var(--card,#FFFFFF);color:var(--ink,#18181B);text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.03)}',
+      '.kj-micro-level{margin:2px 0 0;font-family:var(--font-mono,monospace);font-size:10.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--ink3,#86868E)}',
+      '.kj-micro-glyph{margin:2px 0 4px;font-family:var(--font-jp,sans-serif);font-size:96px;font-weight:700;line-height:1.08;letter-spacing:0;color:var(--ink,#18181B)}',
+      '.kj-micro-wordlabel{margin:8px 0 5px;font-family:var(--font-display,sans-serif);font-size:10.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--ink3,#86868E)}',
+      '.kj-micro-word{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px;margin:0;padding:11px 12px;border:1px solid var(--line,#E4E4DF);border-radius:0;background:var(--surface-2,#F8F8F6)}',
+      '.kj-micro-word b{font-family:var(--font-jp,sans-serif);font-size:23px;font-weight:700;line-height:1.25;letter-spacing:.05em;color:var(--ink,#18181B);word-break:break-word}',
+      '.kj-micro-word b .kj-micro-hit{border-bottom:2px solid var(--hg-volt-d,#9EA800);padding-bottom:1px}',
+      '.kj-micro-speak{min-height:44px;padding:9px 12px;border:1px solid var(--line-strong,#C8C8C2);border-radius:0;background:var(--card,#FFFFFF);color:var(--ink,#18181B);font-family:var(--font-sans,sans-serif);font-size:12.5px;font-weight:700;line-height:1.3}',
+      '.kj-micro-speak:active{background:var(--hg-volt-bg,rgba(212, 225, 0, 0.14));border-color:var(--hg-volt-d,#9EA800);color:var(--hg-volt-d,#9EA800)}',
+      '.kj-micro-toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;margin:12px 0 0;padding:10px 12px;border:1px dashed var(--line-strong,#C8C8C2);border-radius:0;background:transparent;color:var(--ink2,#52525B);font-family:var(--font-sans,sans-serif);font-size:12px;font-weight:700;line-height:1.4;text-align:left}',
+      '.kj-micro-toggle:active{border-color:var(--hg-volt-d,#9EA800);color:var(--ink,#18181B)}',
+      '.kj-micro-toggle em{flex:none;font-family:var(--font-mono,monospace);font-size:9.5px;font-style:normal;font-weight:500;letter-spacing:.02em;color:var(--ink3,#86868E)}',
+      '.kj-micro-source{margin:10px 0 0;padding:12px;border:0;border-left:2px solid var(--hg-volt-d,#9EA800);border-radius:0;background:var(--surface-soft,#F5F5F2);text-align:left}',
+      '.kj-micro-source-wrap[hidden]{display:none !important}',
+      '.kj-micro-source .kj-label{margin-top:10px}',
+      '.kj-micro-origin{margin-top:3px;font-size:12.5px;line-height:1.75;color:var(--ink2,#52525B)}',
+      '.kj-micro-facts{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:10px}',
+      '.kj-micro-facts span{display:block;padding:7px 5px;border:1px solid var(--line,#E4E4DF);border-radius:0;background:var(--card,#FFFFFF);font-size:11px;line-height:1.35;color:var(--ink2,#52525B);text-align:center}',
+      '.kj-micro-facts b{display:block;margin-bottom:2px;font-family:var(--font-display,sans-serif);font-size:9.5px;letter-spacing:.1em;color:var(--ink3,#86868E)}',
+      '.kj-micro-actions{position:sticky;bottom:78px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:7;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0 0;padding:8px 0 4px;background:var(--bg,#F4F4F2);border-radius:0}',
+      '.kj-micro-btn{min-height:52px;padding:10px 7px;border:1px solid var(--line-strong,#C8C8C2);border-radius:0;background:var(--card,#FFFFFF);color:var(--ink,#18181B);font-family:var(--font-sans,sans-serif);font-size:12px;font-weight:700;line-height:1.4;letter-spacing:.01em}',
+      '.kj-micro-btn.volt{background:var(--hg-volt);border-color:var(--hg-volt);color:var(--accent-ink,#14211A)}',
+      '.kj-micro-btn:active{border-color:var(--hg-volt-d,#9EA800);background:var(--surface-2,#F8F8F6);color:var(--ink,#18181B)}',
+      '.kj-micro-btn.volt:active{border-color:var(--hg-volt-d,#9EA800);background:var(--hg-volt-d,#9EA800);color:var(--card,#FFFFFF)}',
+      '.kj-micro-done{margin:0;padding:20px 18px;border:1px solid var(--line,#E4E4DF);border-left:3px solid var(--hg-volt-d,#9EA800);border-radius:0;background:var(--card,#FFFFFF);color:var(--ink,#18181B);text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.03)}',
+      '.kj-micro-done h2{margin:0 0 7px;font-size:20px;font-weight:800;line-height:1.4;letter-spacing:.02em;color:var(--ink,#18181B)}',
+      '.kj-micro-done p{margin:0 auto 15px;max-width:340px;font-size:12.5px;line-height:1.7;color:var(--ink2,#52525B)}',
+      '.kj-micro-done-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 0 15px}',
+      '.kj-micro-done-stats span{display:block;padding:9px 4px;border:1px solid var(--line,#E4E4DF);border-radius:0;background:var(--surface-2,#F8F8F6);font-size:10.5px;line-height:1.35;color:var(--ink3,#86868E)}',
+      '.kj-micro-done-stats b{display:block;margin-bottom:2px;font-family:var(--font-display,sans-serif);font-size:18px;line-height:1.1;color:var(--ink,#18181B)}',
+      '.lab-link-banner{margin:0;line-height:1.2}',
+      '.lab-link-banner:empty{display:none}',
+      '@media(max-width:359px){.kj-micro-glyph{font-size:78px}.kj-micro-btn{font-size:11px;padding:9px 5px}.kj-switch-btn{font-size:11.5px;padding:8px 4px}.rv-cta-volt{font-size:13px;padding:12px 8px;letter-spacing:0}.rv-batch-big{font-size:44px}.review.rv-batch-active .srs-grade{min-height:48px}}'
+    ].join('');
+    var style = document.createElement('style');
+    style.id = 'yq-lab-micro-style';
+    style.textContent = css;
+    try {
+      var host = document.head || document.documentElement;
+      if (host && typeof host.appendChild === 'function') host.appendChild(style);
+    } catch (e) { /* non-DOM test sandbox */ }
+  }
+  ensureLabMicroStyles();
+
   function pageHead(title, sub, right) {
     return '<header class="page-head"><div><h1>' + esc(title) + '</h1>' +
       (sub ? '<p>' + esc(sub) + '</p>' : '') + '</div>' + (right || '') + '</header>';
@@ -263,9 +369,18 @@
     return global.YQ && global.YQ.Progress ? global.YQ.Progress : null;
   }
 
+  // Optional YQ.Progress banner.  Emits no markup at all when the bridge is
+  // missing or returns an empty banner, so /review, /kanji and /lab never
+  // open with a blank strip above the first card.
   function linkBanner(where) {
     var p = progressRef();
-    return p && typeof p.renderLinkBanner === 'function' ? p.renderLinkBanner(where) : '';
+    var html = '';
+    if (p && typeof p.renderLinkBanner === 'function') {
+      try { html = p.renderLinkBanner(where) || ''; } catch (e) { html = ''; }
+    }
+    html = String(html);
+    if (!html.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, '').replace(/\s+/g, '')) return '';
+    return '<div class="lab-link-banner">' + html + '</div>';
   }
 
   function pulseGain(where, payload) {
@@ -1687,6 +1802,7 @@
     return { key: key, round: 1, mistakes: 0, q: null, picked: null, typed: '', hintShown: false, verdict: null };
   }
 
+  var BATCH_SIZE = 10;
   var reviewSession = null;
   var reviewScreenRoute = null;
   var reviewHash = null;
@@ -1707,23 +1823,31 @@
     var keys = [];
     var seen = Object.create(null);
 
-    var due = engine.getDueCards(level === '自建' ? 'u' : 'all', 30);
+    // Due cards are always pooled across levels (the level tabs refine new
+    // vocabulary), so one batch never punishes the learner for a level tag.
+    // A custom-card tab with no custom due items falls back to the shared
+    // due pool instead of dead-ending on a false completion screen.
+    var dueFilter = level === '自建' ? 'u' : 'all';
+    var due = engine.getDueCards(dueFilter, 30);
+    if (!due.length && level === '自建') due = engine.getDueCards('all', 30);
     due.forEach(function (card) {
       if (!card || !card.key || seen[card.key]) return;
       seen[card.key] = 1;
       keys.push(card.key);
     });
 
-    if (includeNew !== false && level !== '自建') {
-      var newLimit = Math.max(0, 8 - keys.length);
-      if (newLimit > 0) {
-        engine.getNewCards(level, newLimit).forEach(function (item) {
-          if (!item || !item.key || seen[item.key]) return;
-          engine.ensureEnrolled(item.key, item);
-          seen[item.key] = 1;
-          keys.push(item.key);
-        });
-      }
+    // A micro-batch is strictly due work.  New vocabulary is only introduced
+    // when there is no due backlog, which keeps the 10-item promise honest.
+    var batchKeys = keys.slice(0, BATCH_SIZE);
+    keys = batchKeys.slice();
+
+    if (!keys.length && includeNew !== false && level !== '自建') {
+      engine.getNewCards(level, 8).forEach(function (item) {
+        if (!item || !item.key || seen[item.key]) return;
+        engine.ensureEnrolled(item.key, item);
+        seen[item.key] = 1;
+        keys.push(item.key);
+      });
     }
 
     var safeMode = mode === 'flash' ? 'flash' : 'drill';
@@ -1736,8 +1860,30 @@
       completedCards: 0,
       initialCount: keys.length,
       total: 0,
-      correct: 0
+      correct: 0,
+      // Micro-batch state.  batchKeys is the current 10-item promise; the
+      // queue can re-order drill items but membership stays stable.
+      batchKeys: batchKeys.slice(),
+      batchTotal: batchKeys.length,
+      batchStarted: false,
+      batchCleared: false
     };
+  }
+
+  function reviewBatchLeft(engine, session) {
+    if (!session || !session.batchKeys || !session.batchKeys.length) return 0;
+    var left = 0;
+    for (var i = 0; i < session.batchKeys.length; i++) {
+      var key = session.batchKeys[i];
+      var queued = false;
+      for (var j = 0; j < session.queue.length; j++) {
+        if (session.queue[j].key === key) { queued = true; break; }
+      }
+      if (!queued) continue;
+      if (engine && typeof engine.getCard === 'function' && !engine.getCard(key)) continue;
+      left += 1;
+    }
+    return left;
   }
 
   function currentItem(engine, session) {
@@ -1940,9 +2086,82 @@
       '</div></section>';
   }
 
+  function reviewBatchLobbyHTML(summary, batchCount) {
+    var dueCount = Math.max(0, Math.round(num(summary.dueCount, 0)));
+    var mins = Math.max(1, Math.round(batchCount * 0.25));
+    var calm = dueCount > BATCH_SIZE
+      ? '当前共待复习 ' + dueCount + ' 项 · 每次只清 10 项，碎片时间轻松搞定'
+      : '只剩 ' + dueCount + ' 项，几分钟就能清空，不用一次学完';
+    return '<section class="card rv-batch rv-batch-lobby">' +
+        '<div class="rv-batch-kicker">MICRO BATCH · 小步清空</div>' +
+        '<div class="rv-batch-big">' + batchCount + '<span>项 · 本批</span></div>' +
+        '<p class="rv-batch-calm">' + esc(calm) + '</p>' +
+        '<div class="rv-batch-hint">清完自动结算 · 随时可以休息，不用一次学完</div>' +
+      '</section>' +
+      '<div class="rv-thumb-dock">' +
+        '<button type="button" class="rv-cta-volt" data-act="reviewBatchStart" data-guide="review-batch-cta">' +
+          '▶ 先清 ' + batchCount + ' 项 · 约 ' + mins + ' 分钟' +
+        '</button>' +
+      '</div>';
+  }
+
+  function reviewBatchSegHTML(session, batchDone, batchCount) {
+    var total = session.batchTotal || batchCount || BATCH_SIZE;
+    var done = Math.max(0, Math.min(total, batchDone));
+    var pos = Math.min(total, done + 1);
+    var segs = '';
+    for (var i = 0; i < total; i++) {
+      segs += '<i class="' + (i < done ? 'done' : (i === done ? 'cur' : '')) + '"></i>';
+    }
+    return '<div class="rv-segwrap">' +
+        '<div class="rv-segbar" role="progressbar" aria-label="本批进度" aria-valuemin="0" aria-valuemax="' + total + '" aria-valuenow="' + done + '">' + segs + '</div>' +
+        '<div class="rv-segline"><b>本批第 ' + pos + ' / ' + total + ' 项</b><span>清完这 ' + total + ' 项就休息</span></div>' +
+      '</div>';
+  }
+
+  function reviewBatchClearHTML(summary, session) {
+    var cleared = Math.max(0, session.batchTotal);
+    var remaining = Math.max(0, Math.round(num(summary.dueCount, 0)));
+    var accuracy = session.total > 0 ? Math.round((session.correct / session.total) * 100) : 100;
+    var mins = Math.max(1, Math.round(cleared * 0.25));
+    var nextCount = Math.min(BATCH_SIZE, remaining);
+    var nextMins = Math.max(1, Math.round(nextCount * 0.25));
+
+    var html = '<section class="card rv-batch-done rv-batch-clear">' +
+        '<h2>✓ 本批 ' + cleared + ' 项已清空！</h2>' +
+        '<p class="rv-batch-done-sub">约 ' + mins + ' 分钟 · 今日已学 ' + Math.max(0, Math.round(num(summary.todayCount, 0))) + ' 项 · 保持率 ' + Math.max(0, Math.round(num(summary.retention7d, 0))) + '%</p>' +
+        '<div class="rv-batch-stats">' +
+          '<div class="rv-batch-stat"><b>' + cleared + '</b><span>本批清空</span></div>' +
+          '<div class="rv-batch-stat"><b>' + accuracy + '%</b><span>本批正确率</span></div>' +
+          '<div class="rv-batch-stat"><b>' + remaining + '</b><span>剩余待复习</span></div>' +
+        '</div>' +
+        (remaining > 0 ? '' : '<div class="rv-batch-zero">🎉 今日待复习已全部清零！</div>') +
+      '</section>';
+
+    html += '<div class="rv-thumb-dock">';
+    if (remaining > 0) {
+      html += '<button type="button" class="rv-cta-volt" data-act="reviewBatchNext" data-guide="review-batch-cta">' +
+          '▶ 再清 ' + nextCount + ' 项 · 约 ' + nextMins + ' 分钟' +
+        '</button>' +
+        '<button type="button" class="btn ghost wide rv-rest-btn" data-act="goto" data-to="/home">先休息一下（回首页）</button>';
+    } else {
+      html += '<button type="button" class="btn primary wide" data-act="reviewMore">再学 8 个新词</button>' +
+        '<button type="button" class="btn ghost wide rv-rest-btn" data-act="goto" data-to="/home">先休息一下（回首页）</button>';
+    }
+    html += '</div>';
+    return html;
+  }
+
   function afterReview() {
+    try {
+      if (global.YQ_GUIDE && typeof global.YQ_GUIDE.maybeAutoShowDrill === 'function') {
+        global.YQ_GUIDE.maybeAutoShowDrill('review-batch');
+      }
+    } catch (e) { /* guide is optional */ }
+
     var session = reviewSession;
     if (!global.document || !session) return;
+    if (session.batchTotal > 0 && !session.batchStarted) return;
     var engine = engineRef();
     var cur = currentItem(engine, session);
     if (!cur) return;
@@ -1991,6 +2210,7 @@
   }
 
   function reviewScreen() {
+    ensureLabMicroStyles();
     var engine = engineRef();
     if (!engine) return '<div class="pad"><div class="card error">复习引擎未加载</div></div>';
 
@@ -2005,8 +2225,17 @@
     var session = reviewSession;
     var cur = currentItem(engine, session);
     var summary = engine.getSummary();
-    var totalSteps = Math.max(1, session.initialCount);
-    var pct = clamp(Math.round((session.completedCards / totalSteps) * 100), 0, 100);
+
+    // The micro-batch contract: never more than 10 items per active batch.
+    var dueCount = Math.max(0, Math.round(num(summary.dueCount, 0)));
+    var batchCount = Math.min(BATCH_SIZE, dueCount);
+    var batchLeft = reviewBatchLeft(engine, session);
+    var isBatch = session.batchTotal > 0;
+    var batchStarted = !!session.batchStarted;
+    var batchCleared = isBatch && batchStarted && batchLeft === 0;
+    var batchDone = isBatch ? Math.max(0, session.batchTotal - batchLeft) : 0;
+    var batchActive = isBatch && batchStarted && !batchCleared && !!cur;
+    var lobby = isBatch && !batchStarted && dueCount > 0;
 
     var modeButtons = [['drill', '三轮强化'], ['flash', '快速闪卡']].map(function (item) {
       return '<button type="button" class="seg-btn' + (session.mode === item[0] ? ' on' : '') +
@@ -2018,20 +2247,32 @@
         '" data-act="reviewLevel" data-v="' + lv + '">' + lv + '</button>';
     }).join('');
 
-    var html = '<div class="pad review">' +
+    var html = '<div class="pad review' + (batchActive ? ' rv-batch-active' : '') + '">' +
       linkBanner('review') +
       '<div class="seg small">' + modeButtons + '</div>' +
       '<div class="tabs-scroll" style="margin-bottom:6px">' + levelChips + '</div>' +
       '<div class="srs-statline">' +
-        '<span>待复习 <b>' + summary.dueCount + '</b></span>' +
-        '<span>本组 <b>' + session.completedCards + '/' + session.initialCount + '</b></span>' +
+        '<span>待复习 <b>' + dueCount + '</b></span>' +
+        (isBatch
+          ? '<span>本批 <b>' + batchDone + '/' + session.batchTotal + '</b></span>'
+          : '<span>本组 <b>' + session.completedCards + '/' + session.initialCount + '</b></span>') +
         '<span>保持率 <b>' + summary.retention7d + '%</b></span>' +
-      '</div>' +
-      '<div class="progress" style="margin-bottom:12px"><i style="width:' + pct + '%"></i></div>';
+      '</div>';
 
-    if (!cur) {
+    if (lobby) {
+      html += reviewBatchLobbyHTML(summary, Math.min(batchCount, session.batchTotal || batchCount));
+    } else if (batchCleared) {
+      html += reviewBatchClearHTML(summary, session);
+    } else if (!cur) {
       html += completionHTML(summary);
     } else {
+      if (isBatch) {
+        html += reviewBatchSegHTML(session, batchDone, batchCount);
+      } else {
+        var totalSteps = Math.max(1, session.initialCount);
+        var pct = clamp(Math.round((session.completedCards / totalSteps) * 100), 0, 100);
+        html += '<div class="progress" style="margin-bottom:12px"><i style="width:' + pct + '%"></i></div>';
+      }
       html += '<section class="card srs-card srs-thumb-stage" id="srs-card">' +
         (session.mode === 'drill' ? drillCardHTML(cur, session, engine) : flashCardHTML(cur, session, engine)) +
       '</section>';
@@ -2040,6 +2281,27 @@
 
     return { html: html, after: afterReview };
   }
+
+  YQ.action('reviewBatchStart', function () {
+    var session = reviewSession;
+    if (!session) return;
+    session.batchStarted = true;
+    session.batchCleared = false;
+    haptic(8);
+    YQ.render();
+  });
+
+  YQ.action('reviewBatchNext', function () {
+    var engine = engineRef();
+    var session = reviewSession;
+    if (!engine || !session) return;
+    var next = createReviewSession(engine, session.level, session.mode, false);
+    next.batchStarted = true;
+    reviewSession = next;
+    reviewScreenRoute = '/review';
+    haptic(10);
+    YQ.render();
+  });
 
   YQ.action('reviewMode', function (el) {
     if (!reviewSession) return;
@@ -2198,7 +2460,9 @@
   YQ.action('reviewResume', function () {
     var engine = engineRef();
     if (!engine || !reviewSession) return;
-    reviewSession = createReviewSession(engine, reviewSession.level, reviewSession.mode, false);
+    var next = createReviewSession(engine, reviewSession.level, reviewSession.mode, false);
+    next.batchStarted = true;
+    reviewSession = next;
     reviewScreenRoute = '/review';
     YQ.render();
   });
@@ -2211,7 +2475,9 @@
     var pool = engine.getNewCards(level, 8);
     if (!pool.length) { toast('这个级别的新词已学完'); return; }
     pool.forEach(function (item) { engine.ensureEnrolled(item.key, item); });
-    reviewSession = createReviewSession(engine, level, session.mode, true);
+    var next = createReviewSession(engine, level, session.mode, true);
+    next.batchStarted = true;
+    reviewSession = next;
     toast('已载入 ' + pool.length + ' 个新词');
     YQ.render();
   });
@@ -2256,6 +2522,16 @@
   // INHERITED tab wins whenever there is at least one inherited kanji.
   var kjLevelPicked = false;
 
+  // "Drill first, lookup second": the micro drill is the default view; the
+  // searchable 2,383-character table stays one tap away and is untouched.
+  var KJ_MICRO_SIZE = 5;
+  var kjView = 'micro';
+  var kjViewRoute = null;
+  var kjMicro = null;
+  var kjMicroExpanded = false;
+  var kjMicroCursor = 0;
+  var kjMicroRounds = 0;
+
   function inheritedKanjiData() {
     var p = progressRef();
     if (!p || typeof p.getInheritedKanji !== 'function') return { list: [], sources: {} };
@@ -2287,12 +2563,16 @@
   }
 
   function kanjiSource() {
-    var list = Array.isArray(global.YQ_KANJI) ? global.YQ_KANJI : [];
-    return list.length ? list : FALLBACK_KANJI;
+    var packed = global.YQ_DATA && global.YQ_DATA.KANJI;
+    if (Array.isArray(global.YQ_KANJI) && global.YQ_KANJI.length) return global.YQ_KANJI;
+    if (Array.isArray(packed) && packed.length) return packed;
+    return FALLBACK_KANJI;
   }
 
   function usingFallbackKanji() {
-    return !(Array.isArray(global.YQ_KANJI) && global.YQ_KANJI.length);
+    var packed = global.YQ_DATA && global.YQ_DATA.KANJI;
+    return !((Array.isArray(global.YQ_KANJI) && global.YQ_KANJI.length) ||
+      (Array.isArray(packed) && packed.length));
   }
 
   function kanjiData() {
@@ -2312,7 +2592,8 @@
         on: splitReadings(raw.on || raw.onyomi),
         kun: splitReadings(raw.kun || raw.kunyomi),
         ws: asArray(raw.ws || raw.words || raw.compounds),
-        m: String(raw.m || raw.meaning || '')
+        m: String(raw.m || raw.meaning || ''),
+        rad: String(raw.rad || raw.radical || raw.bu || '')
       };
       if (map[ch]) continue;
       map[ch] = item;
@@ -2407,10 +2688,237 @@
     if (wrap) wrap.innerHTML = kanjiGridHTML();
   }
 
+  // ---------------------------------------------------------------------
+  // "先刷后查" kanji micro-drill helpers
+  // ---------------------------------------------------------------------
+  function groupThousands(value) {
+    var s = String(Math.max(0, Math.round(num(value, 0))));
+    var out = '';
+    var count = 0;
+    for (var i = s.length - 1; i >= 0; i--) {
+      out = s.charAt(i) + out;
+      count += 1;
+      if (count % 3 === 0 && i > 0) out = ',' + out;
+    }
+    return out;
+  }
+
+  function kjMicroLevel() {
+    var settings = state.settings || {};
+    var lv = settings.level;
+    if (LEVELS.indexOf(lv) < 0) lv = settings.srsLevel;
+    if (LEVELS.indexOf(lv) < 0) lv = 'N5';
+    return lv;
+  }
+
+  function kjMicroPool() {
+    var all = kanjiData().list;
+    var level = kjMicroLevel();
+    var preferred = all.filter(function (item) {
+      return !!(item && item.c && item.lv === level);
+    });
+    return preferred.length >= KJ_MICRO_SIZE ? preferred : all;
+  }
+
+  function kjMicroPick() {
+    var pool = kjMicroPool();
+    var max = pool.length;
+    var picked = [];
+    var seen = Object.create(null);
+    var guard = 0;
+    while (picked.length < KJ_MICRO_SIZE && max > 0 && guard < max * 2 + 10) {
+      var idx = kjMicroCursor % max;
+      kjMicroCursor = (kjMicroCursor + 1) % max;
+      guard += 1;
+      var item = pool[idx];
+      if (!item || !item.c || seen[item.c]) continue;
+      seen[item.c] = 1;
+      picked.push(item);
+    }
+    // A very small custom bank may not hold 5 unique glyphs.
+    for (var i = 0; i < max && picked.length < KJ_MICRO_SIZE; i++) {
+      var extra = pool[i];
+      if (extra && extra.c) picked.push(extra);
+    }
+    return picked;
+  }
+
+  function kjMicroWord(item) {
+    var c = item && item.c ? String(item.c) : '';
+    var words = item && item.ws ? item.ws : [];
+    var fallback = '';
+    for (var i = 0; i < words.length; i++) {
+      var word = String(words[i] == null ? '' : words[i]);
+      if (!word) continue;
+      if (!fallback) fallback = word;
+      if (word.length >= 2 && (!c || word.indexOf(c) >= 0)) return word;
+    }
+    return fallback || c;
+  }
+
+  function kjMicroWordHTML(word, c) {
+    var text = String(word == null ? '' : word);
+    var ch = String(c == null ? '' : c);
+    var at = ch ? text.indexOf(ch) : -1;
+    if (at < 0) return esc(text);
+    return esc(text.slice(0, at)) +
+      '<span class="kj-micro-hit">' + esc(ch) + '</span>' +
+      esc(text.slice(at + ch.length));
+  }
+
+  function kjMicroSegmentsHTML() {
+    var total = (kjMicro && kjMicro.total) || KJ_MICRO_SIZE;
+    var done = kjMicro ? Math.min(total, kjMicro.firstDone) : 0;
+    var repeating = !!(kjMicro && kjMicro.queue.length && kjMicro.queue[0].repeat);
+    var segs = '';
+    for (var i = 0; i < total; i++) {
+      segs += '<i class="' + (i < done ? 'done' : (i === done && !repeating ? 'cur' : '')) + '"></i>';
+    }
+    var pos = Math.min(total, done + 1);
+    return '<div class="kj-micro-progress" role="progressbar" aria-label="本组汉字进度" aria-valuemin="0" aria-valuemax="' + total + '" aria-valuenow="' + done + '">' + segs + '</div>' +
+      '<div class="kj-micro-progressline">' +
+        '<b>' + (repeating ? '补练 · 还剩 ' + kjMicro.queue.length + ' 字' : '第 ' + pos + ' / ' + total + ' 字') + '</b>' +
+        '<span>本组 ' + total + ' 字</span>' +
+      '</div>';
+  }
+
+  function kjMicroSourceHTML(item, word) {
+    var on = (item.on || []).map(readingChip).join('');
+    var kun = (item.kun || []).map(readingChip).join('');
+    var radical = item.rad || item.radical || item.bu || '';
+    var meaning = item.m || item.meaning || '';
+    return '<div class="kj-micro-source">' +
+        '<div class="kj-label">音读 ON</div><div class="kj-reads">' + (on || '<span class="muted small">—</span>') + '</div>' +
+        '<div class="kj-label">训读 KUN</div><div class="kj-reads">' + (kun || '<span class="muted small">—</span>') + '</div>' +
+        '<div class="kj-micro-facts">' +
+          '<span><b>笔画</b>' + (item.s ? esc(item.s + ' 画') : '—') + '</span>' +
+          '<span><b>部首</b>' + esc(radical || '—') + '</span>' +
+          '<span><b>级别</b>' + esc(item.lv || '—') + '</span>' +
+        '</div>' +
+        '<div class="kj-label">释义 / 字源</div>' +
+        '<div class="kj-micro-origin">' +
+          esc(meaning || ('先记常用词「' + word + '」，在真实语境里认字，比孤立背字更牢。')) +
+        '</div>' +
+      '</div>';
+  }
+
+  function kjMicroHeroHTML() {
+    var cells = '';
+    for (var i = 0; i < KJ_MICRO_SIZE; i++) {
+      cells += '<i>' + (i === 0 ? '?' : '·') + '</i>';
+    }
+    return '<section class="kj-micro-hero" data-guide="kanji-micro-hero">' +
+        '<div class="kj-micro-kicker">3-MINUTE KANJI MICRO DRILL</div>' +
+        '<div class="kj-micro-preview">' + cells + '</div>' +
+        '<h2>今日微识字</h2>' +
+        '<p>结合真实常用词记忆，不孤立死背单个字 · 约 2 分钟</p>' +
+        '<button type="button" class="rv-cta-volt" data-act="kjMicroStart" data-guide="kanji-micro-start">▶ 开始微识字 · ' + KJ_MICRO_SIZE + ' 字</button>' +
+        '<div class="kj-micro-hero-note">当前级别 ' + esc(kjMicroLevel()) + ' · 5 字一组 · 先刷后查</div>' +
+      '</section>';
+  }
+
+  function kjMicroCardHTML() {
+    var entry = kjMicro.queue[0];
+    var item = entry.item;
+    var word = kjMicroWord(item);
+    var expanded = !!kjMicroExpanded;
+    return '<section class="kj-micro-card" data-guide="kanji-micro-card">' +
+        kjMicroSegmentsHTML() +
+        '<div class="kj-micro-level">' + esc(item.lv || 'N5') + ' · 常用字</div>' +
+        '<div class="kj-micro-glyph" aria-label="汉字 ' + esc(item.c) + '">' + esc(item.c) + '</div>' +
+        '<div class="kj-micro-wordlabel">常用词</div>' +
+        '<div class="kj-micro-word">' +
+          '<b>' + kjMicroWordHTML(word, item.c) + '</b>' +
+          '<button type="button" class="kj-micro-speak" data-act="kjMicroSpeak" data-text="' + esc(word) + '" aria-label="朗读 ' + esc(word) + '">🔊 听词读音</button>' +
+        '</div>' +
+        '<button type="button" class="kj-micro-toggle" id="kj-micro-toggle" data-act="kjMicroExpand" aria-expanded="' + (expanded ? 'true' : 'false') + '">' +
+          '<span>' + (expanded ? '收起字源与读音 ▴' : '展开字源与全部读音 ▾') + '</span>' +
+          '<em>' + (expanded ? 'ON / KUN' : '先猜再展开') + '</em>' +
+        '</button>' +
+        '<div class="kj-micro-source-wrap" id="kj-micro-source"' + (expanded ? '' : ' hidden') + '>' +
+          kjMicroSourceHTML(item, word) +
+        '</div>' +
+      '</section>' +
+      '<div class="kj-micro-actions">' +
+        '<button type="button" class="kj-micro-btn" data-act="kjMicroLater">有点生疏（稍后再见）</button>' +
+        '<button type="button" class="kj-micro-btn volt" data-act="kjMicroNext">记住了，下一个 →</button>' +
+      '</div>';
+  }
+
+  function kjMicroDoneHTML() {
+    var total = (kjMicro && kjMicro.total) || KJ_MICRO_SIZE;
+    var again = kjMicro ? kjMicro.againCount : 0;
+    return '<section class="kj-micro-done" data-guide="kanji-micro-done">' +
+        '<h2>✓ 本组 ' + total + ' 个汉字已过关</h2>' +
+        '<p>' + (again > 0
+          ? '其中 ' + again + ' 字多认了一遍，记得更牢 · 约 2 分钟'
+          : '一次认全，节奏很稳 · 约 2 分钟') + '</p>' +
+        '<div class="kj-micro-done-stats">' +
+          '<span><b>' + total + '</b>本组汉字</span>' +
+          '<span><b>' + again + '</b>生疏重练</span>' +
+          '<span><b>≈2</b>分钟</span>' +
+        '</div>' +
+        '<button type="button" class="rv-cta-volt" data-act="kjMicroRestart" data-guide="kanji-micro-restart">▶ 再刷 ' + KJ_MICRO_SIZE + ' 个汉字</button>' +
+      '</section>';
+  }
+
+  function kjMicroHTML() {
+    if (!kjMicro) return kjMicroHeroHTML();
+    if (!kjMicro.queue.length) return kjMicroDoneHTML();
+    return kjMicroCardHTML();
+  }
+
+  function kjMicroStartDrill() {
+    var cards = kjMicroPick();
+    if (!cards.length) {
+      toast('字库还没准备好');
+      return;
+    }
+    kjMicro = {
+      queue: cards.map(function (item) { return { item: item, repeat: false }; }),
+      total: KJ_MICRO_SIZE,
+      firstDone: 0,
+      againCount: 0,
+      round: (kjMicroRounds += 1)
+    };
+    kjMicroExpanded = false;
+    haptic(8);
+    YQ.render();
+  }
+
+  function kjMicroAdvance(again) {
+    if (!kjMicro || !kjMicro.queue.length) return;
+    var entry = kjMicro.queue.shift();
+    if (!entry.repeat) {
+      kjMicro.firstDone = Math.min(kjMicro.total, kjMicro.firstDone + 1);
+      if (again) {
+        // Re-queue exactly once, at the tail of the current 5-card batch.
+        entry.repeat = true;
+        kjMicro.againCount += 1;
+        kjMicro.queue.push(entry);
+      }
+    }
+    kjMicroExpanded = false;
+    haptic(again ? 6 : 10);
+    YQ.render();
+  }
+
   function kanjiScreen() {
+    ensureLabMicroStyles();
     if (kjTimer) {
       clearTimeout(kjTimer);
       kjTimer = null;
+    }
+    // /kanji is drill-first.  The older /learn/kanji entry keeps its familiar
+    // full-table landing view; both expose the same two-tab switcher.
+    var routeName = '';
+    try {
+      routeName = global.YQ && typeof global.YQ.current === 'function'
+        ? String((global.YQ.current() || {}).name || '') : '';
+    } catch (e) { routeName = ''; }
+    if (kjViewRoute !== routeName) {
+      kjViewRoute = routeName;
+      kjView = routeName === '/learn/kanji' ? 'all' : 'micro';
     }
     var data = kanjiData();
     var inherited = inheritedKanjiData();
@@ -2432,24 +2940,56 @@
       '<button type="button" data-act="goto" data-to="/learn/lessons">入门课</button>' +
       '</div>';
 
+    // Tab stays stable at the full 2,383-character catalogue even while the
+    // lightweight fallback set is on screen.
+    var totalLabel = groupThousands(Math.max(2383, data.list.length || 0));
+    var switchHTML = '<div class="kj-switch" role="tablist" aria-label="汉字学习模式" data-guide="kanji-tab-switch">' +
+        '<button type="button" class="kj-switch-btn' + (kjView === 'micro' ? ' on' : '') + '" role="tab" aria-selected="' + (kjView === 'micro' ? 'true' : 'false') + '" data-act="kanjiTab" data-v="micro">今日微识字</button>' +
+        '<button type="button" class="kj-switch-btn' + (kjView === 'all' ? ' on' : '') + '" role="tab" aria-selected="' + (kjView === 'all' ? 'true' : 'false') + '" data-act="kanjiTab" data-v="all">汉字总表 (' + totalLabel + ')</button>' +
+      '</div>';
+
+    var sub = kjView === 'micro'
+      ? '先刷后查 · 3 分钟 5 字 · 结合常用词记忆'
+      : '笔画 · 音读 / 训读 · 例词，全部可朗读' +
+        (inherited.list.length ? ' · 已学词中出现 ' + inherited.list.length + ' 个' : '');
+
+    var body;
+    if (kjView === 'micro') {
+      body = kjMicroHTML();
+    } else {
+      body = '<div class="kj-tabs">' + tabs + '</div>' +
+        (usingFallbackKanji() ? '<div class="lab-note">当前展示内置示例字库；完整 2,383 字数据加载后会自动切换。</div>' : '') +
+        '<input id="kanji-search" class="input kj-search" type="search" inputmode="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="搜索汉字 / 假名读音（例：日、にち、ひ）" value="' + esc(kjQuery) + '">' +
+        '<div id="kj-grid-wrap">' + kanjiGridHTML() + '</div>' +
+        '<div class="foot-note">共 ' + data.list.length + ' 字已载入 · 点击汉字查看详情</div>';
+    }
+
     var html = '<div class="pad kanji">' +
       learnNav +
       linkBanner('kanji') +
-      pageHead('N5–N1 常用汉字',
-        '笔画 · 音读 / 训读 · 例词，全部可朗读' +
-          (inherited.list.length ? ' · 已学词中出现 ' + inherited.list.length + ' 个' : ''),
+      pageHead('N5–N1 常用汉字', sub,
         '<button type="button" class="btn sm ghost" data-act="goto" data-to="/review">去复习</button>') +
-      '<div class="kj-tabs">' + tabs + '</div>' +
-      (usingFallbackKanji() ? '<div class="lab-note">当前展示内置示例字库；完整 2,383 字数据加载后会自动切换。</div>' : '') +
-      '<input id="kanji-search" class="input kj-search" type="search" inputmode="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="搜索汉字 / 假名读音（例：日、にち、ひ）" value="' + esc(kjQuery) + '">' +
-      '<div id="kj-grid-wrap">' + kanjiGridHTML() + '</div>' +
-      '<div class="foot-note">共 ' + data.list.length + ' 字已载入 · 点击汉字查看详情</div>' +
+      switchHTML +
+      body +
       '</div>';
 
     return { html: html, after: bindKanji };
   }
 
   function bindKanji() {
+    var routeName = '';
+    try {
+      routeName = global.YQ && typeof global.YQ.current === 'function'
+        ? String((global.YQ.current() || {}).name || '') : '';
+    } catch (e) { routeName = ''; }
+    if (!routeName || routeName === '/kanji') {
+      try {
+        if (global.YQ_GUIDE && typeof global.YQ_GUIDE.maybeAutoShowDrill === 'function') {
+          global.YQ_GUIDE.maybeAutoShowDrill('kanji-first');
+        }
+      } catch (e2) { /* guide is optional */ }
+    }
+
     var input = byId('kanji-search');
     if (!input) return;
     input.value = kjQuery || '';
@@ -2478,6 +3018,51 @@
       updateKanjiGrid();
     });
   }
+
+  YQ.action('kanjiTab', function (el) {
+    kjView = el.getAttribute('data-v') === 'all' ? 'all' : 'micro';
+    YQ.render();
+  });
+
+  YQ.action('kjMicroStart', function () {
+    kjMicroStartDrill();
+  });
+
+  YQ.action('kjMicroNext', function () {
+    kjMicroAdvance(false);
+  });
+
+  YQ.action('kjMicroLater', function () {
+    kjMicroAdvance(true);
+  });
+
+  YQ.action('kjMicroExpand', function (el) {
+    if (!kjMicro || !kjMicro.queue.length) return;
+    kjMicroExpanded = !kjMicroExpanded;
+    var box = byId('kj-micro-source');
+    if (box) {
+      if (kjMicroExpanded) box.removeAttribute('hidden');
+      else box.setAttribute('hidden', 'hidden');
+    }
+    var label = el && el.querySelector ? el.querySelector('span') : null;
+    var meta = el && el.querySelector ? el.querySelector('em') : null;
+    if (label) label.textContent = kjMicroExpanded ? '收起字源与读音 ▴' : '展开字源与全部读音 ▾';
+    if (meta) meta.textContent = kjMicroExpanded ? 'ON / KUN' : '先猜再展开';
+    if (el && el.setAttribute) el.setAttribute('aria-expanded', kjMicroExpanded ? 'true' : 'false');
+  });
+
+  YQ.action('kjMicroRestart', function () {
+    kjMicroStartDrill();
+  });
+
+  YQ.action('kjMicroSpeak', function (el) {
+    var text = el.getAttribute('data-text') || '';
+    if (!text || typeof YQ.speak !== 'function') return;
+    stopSpeak();
+    try {
+      YQ.speak(text, { isJa: true, el: el, user: true });
+    } catch (e) { /* speech is optional */ }
+  });
 
   function openKanjiSheet(kanji) {
     if (!kanji) return;
@@ -2624,6 +3209,12 @@
       kjShown = 60;
       kjQuery = '';
       kjCurrent = null;
+      kjView = 'micro';
+      kjViewRoute = null;
+      kjMicro = null;
+      kjMicroExpanded = false;
+      kjMicroCursor = 0;
+      kjMicroRounds = 0;
       return result;
     };
   }
@@ -2646,6 +3237,7 @@
         reviewAutoTimer = null;
       }
       reviewScreenRoute = null;
+      kjViewRoute = null;
     });
   }
 

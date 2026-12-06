@@ -21,6 +21,18 @@ import java.util.regex.Pattern;
  * {@code Synthesizer#createAudioQueryFromKana(String, int)}. Every returned syllable
  * carries an explicit accent nucleus ({@code '}) so one isolated kana is not flattened
  * into a whispered monotone.
+ *
+ * <p>Keeping an isolated kana on the kana query also matters for articulation: it is the
+ * only path that gives {@code JaTtsEngine} a {@code Mora} whose {@code consonant} and
+ * {@code consonantLength} can be inspected and stretched, so き keeps a real /k/ instead
+ * of reaching the phone speaker as a bare い. A kana that fell through to the OpenJTalk
+ * text path has no such mora.
+ *
+ * <p>Runs of two to four bare vowels (あお / あう / あい / いえ / あおい) are handed to the
+ * kana query as well, with the accent nucleus on the first mora. OpenJTalk reads such a
+ * run as one flat accent phrase, which is exactly the contour that lets the vocoder glide
+ * あ into お and sound like the single Chinese diphthong "奥"; a pitch step right after the
+ * first mora keeps the two vowels apart.
  */
 public final class JaG2p {
 
@@ -123,12 +135,14 @@ public final class JaG2p {
     }
 
     /**
-     * Converts a single kana (or a short pure-kana syllable such as きゃ / ファ / ティ)
-     * to VOICEVOX's AquesTalk-like kana notation, with an explicit accent mark.
+     * Converts a single kana (or a short pure-kana syllable such as きゃ / ファ / ティ),
+     * or a run of two to four bare vowels (あお / あう / いえ / あおい), to VOICEVOX's
+     * AquesTalk-like kana notation with an explicit accent mark.
      *
      * @return the kana notation, or {@code null} when the input is not a single pure-kana
-     *         syllable (kanji, latin letters, digits, punctuation, several morae, ...).
-     *         Callers must then fall back to {@code createAudioQuery(text, styleId)}.
+     *         syllable or a bare-vowel run (kanji, latin letters, digits, punctuation,
+     *         mixed kana consonants, ...). Callers must then fall back to
+     *         {@code createAudioQuery(text, styleId)}.
      */
     public static String toAquesTalkKana(String raw) {
         if (raw == null) return null;
@@ -143,8 +157,8 @@ public final class JaG2p {
         }
         String kana = katakana.toString();
 
-        // One mora, optionally followed by a small vowel / yoon: at most three chars.
-        if (kana.length() > 3) return null;
+        // At most four morae: one mora (plus optional small kana) or a four-vowel run.
+        if (kana.length() > 4) return null;
         for (int i = 0; i < kana.length(); i++) {
             char c = kana.charAt(i);
             if (c < '\u30A1' || c > '\u30FA') return null;
@@ -153,12 +167,36 @@ public final class JaG2p {
         String special = SPECIAL_MORA.get(kana);
         if (special != null) return special;
 
-        char head = kana.charAt(0);
-        if (!isMoraHead(head)) return null;
-        for (int i = 1; i < kana.length(); i++) {
-            if (!isMoraTail(kana.charAt(i))) return null;
+        // One mora, optionally followed by a small vowel / yoon: at most three chars.
+        if (kana.length() <= 3 && isMoraHead(kana.charAt(0)) && allMoraTails(kana, 1)) {
+            return kana + "'";
         }
-        return kana + "'";
+
+        // 連母音: two to four bare vowels with no consonant between them. The accent
+        // nucleus goes on the first mora, so the pitch steps down before the next vowel
+        // instead of holding one flat contour across both.
+        if (kana.length() >= 2 && isPureVowelKana(kana)) {
+            return kana.charAt(0) + "'" + kana.substring(1);
+        }
+        return null;
+    }
+
+    /**
+     * True when the input is a run of two to four bare vowels (あお / あう / いえ / あおい),
+     * i.e. 連母音 with no consonant to separate the vowels. Callers use this to route a
+     * plain-text reading through the kana query as well.
+     */
+    public static boolean isVowelRun(String raw) {
+        if (raw == null) return false;
+        String text = Normalizer.normalize(raw, Normalizer.Form.NFKC).trim();
+        int length = text.length();
+        if (length < 2 || length > 4) return false;
+        for (int i = 0; i < length; i++) {
+            char c = text.charAt(i);
+            if (c >= '\u3041' && c <= '\u3096') c = (char) (c + 0x60);
+            if ("アイウエオ".indexOf(c) < 0) return false;
+        }
+        return true;
     }
 
     private static boolean isMoraHead(char c) {
@@ -182,6 +220,22 @@ public final class JaG2p {
             default:
                 return false;
         }
+    }
+
+    /** True when every char from {@code from} on is a small kana that rides the head mora. */
+    private static boolean allMoraTails(String kana, int from) {
+        for (int i = from; i < kana.length(); i++) {
+            if (!isMoraTail(kana.charAt(i))) return false;
+        }
+        return true;
+    }
+
+    /** The five bare vowels: a run of them is exactly where 連母音 gliding happens. */
+    private static boolean isPureVowelKana(String kana) {
+        for (int i = 0; i < kana.length(); i++) {
+            if ("アイウエオ".indexOf(kana.charAt(i)) < 0) return false;
+        }
+        return true;
     }
 
     /**

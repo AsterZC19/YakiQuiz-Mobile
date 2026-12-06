@@ -1,4 +1,4 @@
-name: Build Unsigned iOS IPA (VOICEVOX Nemo)
+name: Build Unsigned iOS IPA (VOICEVOX 0.vvm)
 
 on:
   workflow_dispatch:
@@ -27,7 +27,7 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
-      - name: Download VOICEVOX Core 0.17.1 iOS Frameworks & Nemo Assets
+      - name: Download VOICEVOX Core 0.17.1 iOS Frameworks & 四国めたん Assets
         run: |
           set -euo pipefail
           mkdir -p Frameworks Resources/tts /tmp/vv
@@ -56,8 +56,8 @@ jobs:
             fi
           done
 
-          echo ">>> Downloading VOICEVOX Nemo n0.vvm"
-          curl -fSL "https://github.com/VOICEVOX/voicevox_vvm/releases/download/0.17.1/n0.vvm" -o Resources/tts/n0.vvm
+          echo ">>> Downloading VOICEVOX 0.vvm (四国めたん)"
+          curl -fSL "https://github.com/VOICEVOX/voicevox_vvm/releases/download/0.17.1/0.vvm" -o Resources/tts/0.vvm
 
           echo ">>> Downloading OpenJTalk UTF-8 1.11 dictionary"
           curl -fSL --retry 4 --retry-delay 3 -A "curl/8.0" "https://sourceforge.net/projects/open-jtalk/files/Dictionary/open_jtalk_dic-1.11/open_jtalk_dic_utf_8-1.11.tar.gz/download" -o /tmp/vv/dic.tar.gz
@@ -92,15 +92,15 @@ jobs:
           plutil -p "$APP_PATH/Info.plist" | grep -q 'UILaunchStoryboardName.*LaunchScreen'
           plutil -p "$APP_PATH/Info.plist" | grep -q 'UIApplicationSceneManifest'
 
-          rm -rf Payload YakiQuiz-iOS-3.0.3.ipa
+          rm -rf Payload YakiQuiz-iOS-3.0.8.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/YakiQuiz.app
-          zip -qry YakiQuiz-iOS-3.0.3.ipa Payload
-          ls -lh YakiQuiz-iOS-3.0.3.ipa
+          zip -qry YakiQuiz-iOS-3.0.8.ipa Payload
+          ls -lh YakiQuiz-iOS-3.0.8.ipa
 
       - name: Upload Unsigned IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: YakiQuiz-iOS-3.0.3-unsigned-ipa
-          path: ios/YakiQuiz-iOS-3.0.3.ipa
+          name: YakiQuiz-iOS-3.0.8-unsigned-ipa
+          path: ios/YakiQuiz-iOS-3.0.8.ipa
           retention-days: 30

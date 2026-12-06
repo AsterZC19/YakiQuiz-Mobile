@@ -1,4 +1,4 @@
-/* YakiQuiz Android — Hypergryph Spotlight Visual Guide (crisp frame, brackets, beacon, arrow) */
+/* YakiQuiz Android — Hypergryph Spotlight Visual Guide (crisp frame, brackets, pulsing beacon, action micro-guides) */
 (function (global) {
   'use strict';
 
@@ -6,27 +6,71 @@
   if (!YQ) return;
 
   var SEEN_KEY = 'yq_guides_seen_v5';
+  var DONE_PREFIX = 'yq_guide_done_';
   var seen = {};
   try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '{}') || {}; } catch (e) { seen = {}; }
   function saveSeen() { try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch (e) {} }
 
-  // `target` lists a primary [data-guide] hook followed by graceful
+  // Per-guide one-shot flag. "seen" is the legacy aggregate map; this exact
+  // key shape is also what the native bridge / QA scripts look for, so the
+  // two are kept in sync by markGuideDone().
+  function doneKey(id) { return DONE_PREFIX + id; }
+  function isGuideDone(id) {
+    if (!id) return true;
+    if (seen[id]) return true;
+    try { return localStorage.getItem(doneKey(id)) === '1'; } catch (e) { return false; }
+  }
+  function markGuideDone(id) {
+    if (!id) return;
+    if (!seen[id]) { seen[id] = true; saveSeen(); }
+    try { localStorage.setItem(doneKey(id), '1'); } catch (e) {}
+  }
+  function clearDoneFlags() {
+    try {
+      var keys = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf(DONE_PREFIX) === 0) keys.push(k);
+      }
+      for (var j = 0; j < keys.length; j++) localStorage.removeItem(keys[j]);
+    } catch (e) {}
+  }
+
+  // "target" lists a primary [data-guide] hook followed by graceful
   // fallbacks. findTarget() tries each selector in order.
   var GUIDES = [
     {
       id: 'home', code: '01', name: '今日任务',
       steps: [
         {
-          target: '.stage-step.next, .quest-card.active, [data-guide="daily-plan"]',
-          title: '按 01 → 02 → 03 做今日任务',
-          body: '每天只需按顺序完成这 3 项定量小任务，上一项达标自动解锁下一项。',
-          link: '联动：学完假名立刻解锁第 2 步可拼真词'
+          target: '.hm-status-bar',
+          title: '顶部状态条：阶段与连胜',
+          body: '左侧切换 S0–N1 学习阶段，右侧查看连续天数并调整每日目标。',
+          link: '联动：完成今日任务后连胜自动续上'
         },
         {
-          target: '[data-guide="daily-next"], .quest-launch-box .btn, #thumb-nav',
-          title: '单手点底部大按钮直接开练',
-          body: '所有主按钮和导航都在大拇指自然够得到的下半屏，单手就能轻松学完。',
-          link: '提示：顶栏「字号」可随时一键放大文字'
+          target: '.hm-path-track',
+          title: '按 01 → 02 → 03 走今日路径',
+          body: '路径条只标出当前这一步，完成上一项才会解锁下一项。',
+          link: '联动：每完成一步自动点亮下一节点'
+        },
+        {
+          target: '.hm-main-cta',
+          title: '拇指区的唯一主按钮',
+          body: '点一下直接进入当前任务或继续上次进度，单手也能轻松开练。',
+          link: '提示：主按钮始终停在下半屏拇指区'
+        },
+        {
+          target: '#thumb-nav',
+          title: '底部四栏随时切换',
+          body: '今日、五十音、词库与复习四栏常驻底部，一按即达。',
+          link: '提示：进入答题等沉浸页时底栏会自动隐藏'
+        },
+        {
+          target: '#tb-menu, [data-act="openDrawer"], .tb-menu, [data-act="toggleDrawer"]',
+          title: '左上角 ≡ 打开全部功能',
+          body: '汉字、系统课、错题本与设置都收在左上角菜单里，点一下即可展开。',
+          link: '提示：菜单只在左上角，不再占用底部导航'
         }
       ]
     },
@@ -40,7 +84,7 @@
           link: '联动：每完成一步实时推进主线漏斗'
         },
         {
-          target: '[data-guide="daily-next"], .daily-step-card, .stage-step.next',
+          target: '[data-guide="daily-next"], .quest-launch-box .btn, .quest-card.active',
           title: '逐步解锁不跳级',
           body: '上一步通过才会解锁下一步；S0 先学 5 个假名，随即用它们拼出第一批真实单词。',
           link: '联动：S0 学满 5 假名自动解锁第 2 步真词'
@@ -51,21 +95,21 @@
       id: 'learn', code: '03', name: '五十音',
       steps: [
         {
-          target: '[data-guide="link-banner"], [data-guide="kana-hero"], .kana-hero',
-          title: '假名掌握度与下游解锁',
-          body: '顶部热度条汇总平假名 / 片假名掌握度，并提示下一批可解锁的真词与课程。',
-          link: '联动：每学会假名 → 自动解锁词库里的「当前可学」真词'
+          target: '[data-guide="kana-hero"], .hg-hero-drill, .kana-hero',
+          title: '先刷后查的假名主卡',
+          body: '顶部主卡汇总平假名与片假名掌握度，并给出下一组 5 字与一键开练按钮。',
+          link: '联动：每学会一个假名，自动解锁可拼的真实单词'
         },
         {
-          target: '[data-guide="kana-modes"], .drill-modes',
-          title: '四大高效训练模式',
-          body: '60 秒冲刺、近音听辨、薄弱专练与平片同步：短时高频，按行推进。',
+          target: '[data-guide="kana-modes"], .hg-drill-grid, .drill-modes',
+          title: '三种短时训练模式',
+          body: '平片同步、听音辨形与混淆专练，短时高频按行推进。',
           link: '联动：平片同步从 あ⇄ア 按行推进，片假名落后自动 1.8× 追赶'
         },
         {
-          target: '[data-guide="kana-grid"], .kana-grid',
+          target: '[data-guide="kana-grid"], .hg-kana-link, .kana-grid',
           title: '平片同格热力总表',
-          body: '每格同屏显示平假名与片假名；点开可看双字源口诀、笔顺动画并直接描红手写。',
+          body: '每格同屏显示平假名与片假名，点开可看双字源口诀、笔顺动画并直接描红手写。',
           link: '联动：点格子看双字源口诀 + 平片双格笔顺描红，写完计入假名积累'
         }
       ]
@@ -87,8 +131,8 @@
         },
         {
           target: '#kdr-teach-cta, #kdr-dock',
-          title: '③ 写完点底部亮黄大按钮答题',
-          body: '两个假名都写完后，底部大按钮会变亮黄色，大拇指点一下直接进入答题！',
+          title: '③ 写完点底部亮色大按钮答题',
+          body: '两个假名都写完后，底部大按钮会变成柔和的亮色，大拇指点一下直接进入答题！',
           link: '联动：答对后自动解锁包含它的真实单词'
         }
       ]
@@ -105,7 +149,7 @@
         {
           target: '.kdr-choice-grid, .mp-grid, #kdr-dock',
           title: '② 下半屏大字选答案 → 点下一题',
-          body: '大号选项就在拇指区；选完答案后直接点最下方亮黄「下一题 →」继续。',
+          body: '大号选项就在拇指区；选完答案后直接点最下方亮色「下一题 →」继续。',
           link: '联动：答对提升假名热力色并解锁新词'
         }
       ]
@@ -114,22 +158,22 @@
       id: 'words', code: '05', name: '词库词典',
       steps: [
         {
-          target: '[data-guide="link-banner"], [data-guide="word-modes"], .drill-modes',
+          target: '[data-guide="words-micro-hero"], .hg-hero-drill, .hg-micro-hero',
+          title: '先刷后查的今日微背词',
+          body: '打开直接进入 5 词微背，约 2 分钟背完，再按需切右栏查词。',
+          link: '联动：优先练当前级别未学词，点词即读'
+        },
+        {
+          target: '[data-guide="word-modes"], .hg-drill-grid, .drill-modes',
           title: '字块拼词 & 卡片快刷',
-          body: '字块拼词把单词拆成可点假名，卡片快刷用三档自评快速过词。',
+          body: '字块拼词把单词拆成可点假名，快刷词卡用三档自评快速过词。',
           link: '联动：优先练已学假名/完课解锁词，零陌生词挫败感'
         },
         {
-          target: '[data-guide="word-tabs"], .seg',
+          target: '[data-guide="words-tab-switch"], .hg-tabs, [data-guide="word-tabs"], .seg',
           title: '五十音词典 & 已学单词库',
-          body: 'あ〜わ十行索引离线词典；「已学单词」集中回看练过、收藏与完课解锁的词。',
+          body: '切到「词库查词」可按あ〜わ十行检索，词条里的假名会逐拍高亮跟读。',
           link: '联动：所有练过的词自动沉淀进「已学单词」与汉字库'
-        },
-        {
-          target: '[data-guide="word-list"], .word-list',
-          title: '实时逐拍高亮朗读',
-          body: '朗读时每个假名逐拍高亮，长音、促音与节奏一眼看清，跟读更准。',
-          link: '联动：学过的词会自动点亮「汉字」页对应汉字'
         }
       ]
     },
@@ -222,7 +266,13 @@
       id: 'practice', code: '11', name: '语法刷题',
       steps: [
         {
-          target: '[data-guide="practice-inherit"], .card',
+          target: '[data-guide="practice-hero"], .hg-micro-hero',
+          title: '3 分钟语法微刷入口',
+          body: '顶部主卡直接开刷 5 题，答完即刻朗读整句并给出 1 句核心解析。',
+          link: '联动：错题本局自动回炉，做对才算通关'
+        },
+        {
+          target: '[data-guide="practice-inherit"], .hg-fold-panel, .card',
           title: '承接当前阶段语法',
           body: '按当前等级与已完课语法推荐题目，也可输入今天学过的语法点定向出题。',
           link: '联动：优先推荐你当前等级与已完课解锁的语法题'
@@ -245,7 +295,7 @@
           link: '联动：点击任意日语句段即时朗读'
         },
         {
-          target: '.opts, .options, .opt-row',
+          target: '.options, .opt-row, .opt',
           title: '作答与自动错题收录',
           body: '选项作答后自动判分并收录错题，交卷同步更新语法掌握度与错题本。',
           link: '联动：交卷后自动更新语法掌握度与错题本'
@@ -318,8 +368,80 @@
           link: '联动：写完点「写对了」立即点亮该字积累进度'
         }
       ]
+    },
+    // -----------------------------------------------------------------------
+    // 动作型微引导 (action-first micro guides)
+    // These are deliberately 1–2 steps long: open → do the thing → get out of
+    // the way. They are registered for maybeAutoShowDrill(id), so a drill can
+    // trigger its own first-visit tip exactly once, and they all remain
+    // replayable from /guides.
+    // -----------------------------------------------------------------------
+    {
+      id: 'quiz-micro', code: '18', name: '3分钟微刷', micro: true,
+      steps: [
+        {
+          target: '.q-segbar, .quiz-top',
+          title: '3 分钟微刷 · 每局 5 题',
+          body: '不用再硬啃整张长试卷！选完答案会立刻朗读整句并弹出 1 句核心点拨。'
+        },
+        {
+          target: '.qcard .options, .hg-quiz-foot',
+          title: '答错自动回炉',
+          body: '本局答错的题会自动排到最后再考一遍，做对才算通关，碎片时间也能真记住。'
+        }
+      ]
+    },
+    {
+      id: 'lesson-card', code: '19', name: '微卡片课', micro: true,
+      steps: [
+        {
+          target: '.ls-segbar, .lesson-micro-card, #view',
+          title: '微卡片闯关课',
+          body: '把长讲义拆成了 4–5 张单屏卡片，坐两站地铁就能刷完一课并完成随堂秒测。'
+        },
+        {
+          target: '[data-guide="lesson-mode-toggle"], .lesson-mode-btn',
+          title: '随时切换全文讲义',
+          body: '想当参考书通读整课？点右上角即可一键切回完整图文版。'
+        }
+      ]
+    },
+    {
+      id: 'review-batch', code: '20', name: '10项复习', micro: true,
+      steps: [
+        {
+          target: '[data-guide="review-batch-cta"], .rv-segbar, #view',
+          title: '每次只清 10 项，告别积压焦虑',
+          body: '不管待复习攒了多少，我们都帮你切成 2 分钟一小包，清完一包随时可停。'
+        }
+      ]
+    },
+    {
+      id: 'words-first', code: '21', name: '先刷后查', micro: true,
+      steps: [
+        {
+          target: '[data-guide="words-tab-switch"], #view',
+          title: '先刷后查，打开即背',
+          body: '默认直接进入「今日微背词」3 分钟开刷；需要查 8,564 词典时点右侧 Tab 即可。'
+        }
+      ]
+    },
+    {
+      id: 'kanji-first', code: '22', name: '汉字微识', micro: true,
+      steps: [
+        {
+          target: '[data-guide="kanji-tab-switch"], #view',
+          title: '结合真词微识字',
+          body: '默认每次刷 5 个高频常用汉字配真实词例；需要查 2,383 汉字总表可随时切换。'
+        }
+      ]
     }
   ];
+
+  // IDs that the drill screens may fire through maybeAutoShowDrill(). Kept as
+  // an explicit list so /guides and QA can tell the short, action-first guides
+  // apart from the longer hub tours.
+  var MICRO_GUIDES = ['quiz-micro', 'lesson-card', 'review-batch', 'words-first', 'kanji-first'];
 
   var GUIDE_MAP = {};
   GUIDES.forEach(function (g) { GUIDE_MAP[g.id] = g; });
@@ -342,7 +464,12 @@
     lab: '/lab',
     me: '/me',
     wrong: '/me/wrong',
-    write: '/write'
+    write: '/write',
+    'quiz-micro': '/quiz',
+    'lesson-card': '/learn/lessons',
+    'review-batch': '/review',
+    'words-first': '/learn/words',
+    'kanji-first': '/kanji'
   };
 
   // Auto-spotlight only on calm hub screens. Mid-drill screens stay quiet
@@ -389,8 +516,8 @@
   function ensureStyles() {
     if (document.getElementById('yq-guide-extra-styles')) return;
     var css = [
-      '.guide-link-tag{margin-top:9px;padding:6px 9px;background:var(--signal-tint,#F4F6DC);border-left:2px solid var(--hg-volt,#D4E100);font-size:11px;line-height:1.55;color:var(--ink2,#555);letter-spacing:.01em;}',
-      '.guide-map{margin:0 0 16px;padding:13px;background:var(--card,#fff);border:1px solid var(--line,#ddd);border-top:3px solid var(--hg-volt,#D4E100);box-shadow:var(--shadow,0 6px 18px rgba(0,0,0,.08));}',
+      '.guide-link-tag{margin-top:9px;padding:6px 9px;background:var(--signal-tint,#F4F6DC);border-left:2px solid var(--hg-volt, #D4E100);font-size:11px;line-height:1.55;color:var(--ink2,#555);letter-spacing:.01em;}',
+      '.guide-map{margin:0 0 16px;padding:13px;background:var(--card,#fff);border:1px solid var(--line,#ddd);border-top:3px solid var(--hg-volt, #D4E100);box-shadow:var(--shadow,0 6px 18px rgba(0,0,0,.08));}',
       '.guide-map-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:11px;}',
       '.guide-map-head b{font-size:14.5px;letter-spacing:.02em;color:var(--ink,#222);}',
       '.guide-map-head span{font-size:10px;color:var(--ink3,#888);letter-spacing:.06em;white-space:nowrap;}',
@@ -400,7 +527,7 @@
       '.guide-map-node{display:inline-flex;flex-direction:column;align-items:flex-start;gap:1px;min-height:38px;padding:5px 8px;border:1px solid var(--line,#ddd);background:var(--surface-soft,#f5f5f2);color:var(--ink,#222);font-size:11.5px;font-weight:700;line-height:1.3;text-align:left;}',
       '.guide-map-node b{font-size:11.5px;font-weight:700;}',
       '.guide-map-node em{font-style:normal;font-size:9.5px;font-weight:500;color:var(--ink3,#888);letter-spacing:.02em;}',
-      '.guide-map-node:active{border-color:var(--pink,#D4E100);background:var(--signal-tint,#F4F6DC);}',
+      '.guide-map-node:active{border-color:var(--hg-volt, #D4E100);background:var(--signal-tint,#F4F6DC);}',
       '.guide-map-arrow{flex:none;font-size:11px;color:var(--pink-d,#9aa300);}',
       '.guide-map-amp{font-size:10px;color:var(--ink3,#888);}',
       '.guide-map-side{flex-direction:row;align-items:center;gap:6px;margin-top:7px;}',
@@ -408,7 +535,28 @@
       '.guide-list .guide-row .gr-main{flex:1 1 120px;}',
       '.guide-open-btn{flex:none;font-size:10.5px;padding:6px 8px;white-space:nowrap;}',
       '.guides-screen .page-head{align-items:flex-start;}',
-      '@media (max-width:420px){.guide-map{padding:11px;}.guide-map-flow{gap:6px;}.guide-map-node{padding:4px 7px;}.guide-map-head span{display:none;}}'
+      '@media (max-width:420px){.guide-map{padding:11px;}.guide-map-flow{gap:6px;}.guide-map-node{padding:4px 7px;}.guide-map-head span{display:none;}}',
+      /* ---- v6: action micro-guide visual affordances ----
+         0px radius is preserved everywhere: the only round things are the
+         ● ○ ○ step glyphs themselves. */
+      '#spot-box{position:absolute;top:-6px;left:-6px;right:-6px;bottom:-6px;border:2px solid var(--hg-volt, #D4E100);box-shadow:0 0 0 1px rgba(212, 225, 0, 0.20),0 0 16px rgba(212, 225, 0, 0.28);pointer-events:none;animation:yqSpotPulse 1.9s cubic-bezier(.4,0,.2,1) infinite;}',
+      ':root[data-theme="dark"] #spot-box{border-color:var(--hg-volt, #D4E100);}',
+      '@keyframes yqSpotPulse{0%,100%{opacity:.52;}50%{opacity:1;}}',
+      '#spot-frame .guide-beacon{background:var(--hg-volt, #D4E100);box-shadow:0 0 0 3px rgba(212, 225, 0, 0.18),0 0 12px rgba(212, 225, 0, 0.45);animation:yqSpotPulse 1.9s ease-in-out infinite;}',
+      '#spot-frame .guide-corner{border-color:var(--hg-volt, #D4E100);}',
+      '#spot-card .guide-card-head{gap:8px;align-items:center;}',
+      '#spot-card .guide-dots{display:inline-flex;align-items:center;gap:3px;flex:none;margin-left:4px;font-size:10px;line-height:1;}',
+      '#spot-card .guide-dots i{display:inline-block;font-style:normal;color:rgba(244,244,246,.42);}',
+      '#spot-card .guide-dots i.on{color:var(--hg-volt, #D4E100);text-shadow:0 0 6px rgba(212, 225, 0, 0.45);}',
+      ':root[data-theme="dark"] #spot-card .guide-dots i.on{color:var(--hg-volt, #D4E100);}',
+      '#spot-card .guide-card-foot{display:flex;align-items:stretch;gap:8px;}',
+      '#spot-card .guide-card-foot .guide-skip{flex:0 0 auto;min-width:44px;min-height:42px;padding:0 10px;border:0 !important;background:transparent !important;color:rgba(244,244,246,.62) !important;font-size:12px;font-weight:600;letter-spacing:.06em;text-decoration:underline;}',
+      '#spot-card .guide-card-foot .guide-skip:active{color:var(--hg-volt, #D4E100) !important;background:transparent !important;}',
+      '#spot-card .guide-card-foot .guide-prev{flex:0 0 auto;min-width:66px;min-height:42px !important;padding:0 10px !important;font-size:13px !important;}',
+      '#spot-card .guide-card-foot .guide-next{flex:1 1 auto;min-height:42px !important;padding:8px 12px !important;font-size:13.5px !important;}',
+      '#spot-card .guide-card-foot .guide-next b{font-size:13px;}',
+      '#spot-card.guide-card.guide-fallback{max-height:calc(100vh - 40px);overflow-y:auto;-webkit-overflow-scrolling:touch;box-shadow:0 18px 44px rgba(0,0,0,.55) !important;}',
+      '@media (prefers-reduced-motion: reduce){#spot-box,#spot-frame .guide-beacon{animation:none !important;}}'
     ].join('');
     var style = document.createElement('style');
     style.id = 'yq-guide-extra-styles';
@@ -429,6 +577,7 @@
     layer.innerHTML =
       '<div id="guide-dim" class="spot-scrim guide-dim"></div>' +
       '<div id="spot-frame" class="spot-ring guide-spot-frame" aria-hidden="true">' +
+        '<span id="spot-box" class="guide-pulse-box" aria-hidden="true"></span>' +
         '<i class="guide-corner guide-corner-tl"></i>' +
         '<i class="guide-corner guide-corner-tr"></i>' +
         '<i class="guide-corner guide-corner-bl"></i>' +
@@ -461,21 +610,31 @@
 
   function isVisible(el) {
     if (!el || el.nodeType !== 1) return false;
-    var r = el.getBoundingClientRect();
-    return r.width > 6 && r.height > 6;
+    try {
+      var r = el.getBoundingClientRect();
+      return r.width > 6 && r.height > 6;
+    } catch (e) {
+      return false;
+    }
   }
 
   function findTarget(selector) {
     if (!selector) return null;
-    // Try the primary [data-guide] hook first, then each fallback.
-    var parts = String(selector).split(',');
+    // Try the primary [data-guide] hook first, then each fallback. Every probe
+    // is individually guarded: an unsupported selector, a detached node or a
+    // mid-animation layout can never take the whole guide down.
+    var raw = '';
+    try { raw = String(selector); } catch (e) { return null; }
+    var parts = raw.split(',');
     for (var p = 0; p < parts.length; p++) {
       var part = parts[p].replace(/^\s+|\s+$/g, '');
       if (!part) continue;
       try {
         var list = document.querySelectorAll(part);
         for (var i = 0; i < list.length; i++) {
-          if (isVisible(list[i])) return list[i];
+          try {
+            if (isVisible(list[i])) return list[i];
+          } catch (eVisible) {}
         }
       } catch (e) { /* invalid selector: try the next fallback */ }
     }
@@ -513,12 +672,13 @@
   function scrollTargetIntoView(el) {
     if (!el || typeof el.scrollIntoView !== 'function') return;
     var vh = window.innerHeight || 800;
-    var r = el.getBoundingClientRect();
+    var r = null;
+    try { r = el.getBoundingClientRect(); } catch (e) { return; }
     if (r.top < 62 || r.bottom > vh - 84) {
       try {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      } catch (e) {
-        try { el.scrollIntoView(); } catch (e2) {}
+      } catch (e2) {
+        try { el.scrollIntoView(); } catch (e3) {}
       }
       settle(1000);
     }
@@ -529,6 +689,19 @@
     card.style.left = '';
     card.style.top = '';
     card.style.width = Math.min(vw - 32, 336) + 'px';
+  }
+
+  // Safe landing when the step target is gone (tab switched, list re-rendered,
+  // selector unsupported). Hide the frame + click hole entirely so no empty
+  // ring or ghost hit-area is left behind, then center the callout on screen.
+  function showCenteredCard(card, dim, frame, hole, arrow, vw) {
+    if (dim) dim.style.display = 'block';
+    if (frame) frame.style.display = 'none';
+    if (hole) hole.style.display = 'none';
+    if (arrow) arrow.style.display = 'none';
+    if (!card) return;
+    card.classList.add('guide-fallback');
+    centerCard(card, Math.max(240, vw || 360));
   }
 
   function reposition() {
@@ -547,75 +720,73 @@
     if (global.visualViewport && global.visualViewport.height) {
       vh = Math.min(vh, Math.round(global.visualViewport.height));
     }
-    var el = findTarget(step.target);
+    var el = null;
+    try { el = findTarget(step.target); } catch (eTarget) { el = null; }
 
     if (!el) {
-      dim.style.display = 'block';
-      frame.style.display = 'none';
-      hole.style.display = 'none';
-      if (arrow) arrow.style.display = 'none';
-      centerCard(card, vw);
+      showCenteredCard(card, dim, frame, hole, arrow, vw);
       return;
     }
 
-    var r = el.getBoundingClientRect();
-    var pad = 6;
-    var left = Math.max(6, r.left - pad);
-    var right = Math.min(vw - 6, r.right + pad);
-    var top = Math.max(6, r.top - pad);
-    var bottom = Math.min(vh - 6, r.bottom + pad);
-    var width = right - left;
-    var height = bottom - top;
+    try {
+      var r = el.getBoundingClientRect();
+      var pad = 6;
+      var left = Math.max(6, r.left - pad);
+      var right = Math.min(vw - 6, r.right + pad);
+      var top = Math.max(6, r.top - pad);
+      var bottom = Math.min(vh - 6, r.bottom + pad);
+      var width = right - left;
+      var height = bottom - top;
 
-    // While a long smooth scroll is in flight the target can be fully
-    // off-screen; show a clean dim + centred card until it arrives.
-    if (width < 16 || height < 16) {
-      dim.style.display = 'block';
-      frame.style.display = 'none';
-      hole.style.display = 'none';
-      if (arrow) arrow.style.display = 'none';
-      centerCard(card, vw);
-      return;
-    }
+      // While a long smooth scroll is in flight the target can be fully
+      // off-screen; show a clean dim + centred card until it arrives.
+      if (width < 16 || height < 16) {
+        showCenteredCard(card, dim, frame, hole, arrow, vw);
+        return;
+      }
 
-    dim.style.display = 'none';
-    frame.style.display = 'block';
-    hole.style.display = 'block';
-    frame.style.top = top + 'px';
-    frame.style.left = left + 'px';
-    frame.style.width = width + 'px';
-    frame.style.height = height + 'px';
-    hole.style.top = top + 'px';
-    hole.style.left = left + 'px';
-    hole.style.width = width + 'px';
-    hole.style.height = height + 'px';
+      dim.style.display = 'none';
+      frame.style.display = 'block';
+      hole.style.display = 'block';
+      frame.style.top = top + 'px';
+      frame.style.left = left + 'px';
+      frame.style.width = width + 'px';
+      frame.style.height = height + 'px';
+      hole.style.top = top + 'px';
+      hole.style.left = left + 'px';
+      hole.style.width = width + 'px';
+      hole.style.height = height + 'px';
 
-    card.classList.remove('centered', 'guide-centered');
-    var cardW = Math.min(vw - 32, 336);
-    card.style.width = cardW + 'px';
-    var targetCenterX = left + width / 2;
-    // Keep 16px of breathing room on both sides so the callout never touches
-    // the viewport edge (comfortable one-handed tapping).
-    var cardLeft = Math.max(16, Math.min(vw - cardW - 16, targetCenterX - cardW / 2));
-    card.style.left = cardLeft + 'px';
+      card.classList.remove('centered', 'guide-centered', 'guide-fallback');
+      var cardW = Math.min(vw - 32, 336);
+      card.style.width = cardW + 'px';
+      var targetCenterX = left + width / 2;
+      // Keep 16px of breathing room on both sides so the callout never touches
+      // the viewport edge (comfortable one-handed tapping).
+      var cardLeft = Math.max(16, Math.min(vw - cardW - 16, targetCenterX - cardW / 2));
+      card.style.left = cardLeft + 'px';
 
-    // Hard viewport clamp: top stays inside [16, vh - cardHeight - 20] so
-    // the 下一步 → button can never clip below window.innerHeight - 20.
-    var cardH = Math.min(card.offsetHeight || 150, Math.max(120, vh - 36));
-    var spaceBelow = vh - bottom - 14;
-    var spaceAbove = top - 14;
-    var placeBelow = spaceBelow >= cardH + 8 || spaceBelow >= spaceAbove;
-    var cardTop = placeBelow ? bottom + 10 : top - cardH - 10;
-    var minTop = 16;
-    var maxTop = Math.max(minTop, vh - cardH - 20);
-    cardTop = Math.max(minTop, Math.min(maxTop, cardTop));
-    card.style.top = cardTop + 'px';
+      // Hard viewport clamp: top stays inside [16, vh - cardHeight - 20] so
+      // the 知道了 ✓ button can never clip below window.innerHeight - 20.
+      var cardH = Math.min(card.offsetHeight || 150, Math.max(120, vh - 36));
+      var spaceBelow = vh - bottom - 14;
+      var spaceAbove = top - 14;
+      var placeBelow = spaceBelow >= cardH + 8 || spaceBelow >= spaceAbove;
+      var cardTop = placeBelow ? bottom + 10 : top - cardH - 10;
+      var minTop = 16;
+      var maxTop = Math.max(minTop, vh - cardH - 20);
+      cardTop = Math.max(minTop, Math.min(maxTop, cardTop));
+      card.style.top = cardTop + 'px';
 
-    if (arrow) {
-      var arrowX = Math.round(Math.max(16, Math.min(cardW - 16, targetCenterX - cardLeft)));
-      arrow.style.display = 'block';
-      arrow.style.left = (arrowX - 7) + 'px';
-      arrow.className = 'guide-arrow ' + (placeBelow ? 'up' : 'down');
+      if (arrow) {
+        var arrowX = Math.round(Math.max(16, Math.min(cardW - 16, targetCenterX - cardLeft)));
+        arrow.style.display = 'block';
+        arrow.style.left = (arrowX - 7) + 'px';
+        arrow.className = 'guide-arrow ' + (placeBelow ? 'up' : 'down');
+      }
+    } catch (eLayout) {
+      // Never leave a half-positioned frame behind.
+      showCenteredCard(card, dim, frame, hole, arrow, vw);
     }
   }
 
@@ -626,30 +797,39 @@
     var card = document.getElementById('spot-card');
     if (!card) return;
 
-    var steps = activeGuide.steps;
+    var steps = activeGuide.steps || [];
+    if (!steps.length) { close(false); return; }
     var step = steps[activeStep] || steps[0];
+    if (!step) { close(false); return; }
     var isFirst = activeStep === 0;
     var isLast = activeStep >= steps.length - 1;
 
+    // Progress is shown twice on purpose: a slim bar for long tours and crisp
+    // ● ○ ○ dots in the header for quick scanning on the 1–2 step micro-guides.
     var progress = '';
+    var dots = '';
     for (var i = 0; i < steps.length; i++) {
-      progress += '<i class="' + (i === activeStep ? 'on' : '') + '"></i>';
+      var cls = (i === activeStep) ? ' class="on"' : '';
+      progress += '<i' + cls + '></i>';
+      dots += '<i' + cls + '>' + (i === activeStep ? '●' : '○') + '</i>';
     }
 
     card.innerHTML =
       '<span id="spot-arrow" class="guide-arrow up" aria-hidden="true"></span>' +
       '<div class="guide-card-head">' +
-        '<span class="guide-step-pill"><b>STEP ' + pad2(activeStep + 1) + '</b><em>/ ' + pad2(steps.length) + '</em></span>' +
-        '<button type="button" class="guide-skip" data-act="guideSkip">跳过</button>' +
+        '<span class="guide-step-pill"><b>' + (activeStep + 1) + ' / ' + steps.length + '</b>' +
+          '<em>STEP ' + pad2(activeStep + 1) + '</em></span>' +
+        '<span class="guide-dots" aria-hidden="true">' + dots + '</span>' +
       '</div>' +
       '<div class="guide-progress" aria-hidden="true">' + progress + '</div>' +
-      '<div class="spot-title guide-title">' + YQ.esc(step.title) + '</div>' +
-      '<div class="spot-desc guide-desc">' + YQ.esc(step.body) + '</div>' +
+      '<div class="spot-title guide-title">' + YQ.esc(step.title || '') + '</div>' +
+      '<div class="spot-desc guide-desc">' + YQ.esc(step.body || '') + '</div>' +
       (step.link ? '<div class="guide-link-tag">⇄ ' + YQ.esc(step.link) + '</div>' : '') +
       '<div class="guide-card-foot">' +
+        '<button type="button" class="guide-skip" data-act="guideSkip" aria-label="跳过引导">跳过</button>' +
         '<button type="button" class="btn ghost xs guide-prev" data-act="guidePrev"' + (isFirst ? ' disabled' : '') + '>上一步</button>' +
         '<button type="button" class="btn primary xs guide-next" data-act="guideNext">' +
-          (isLast ? '开始体验' : '下一步') + ' <b aria-hidden="true">→</b>' +
+          (isLast ? '知道了' : '下一步') + ' <b aria-hidden="true">' + (isLast ? '✓' : '→') + '</b>' +
         '</button>' +
       '</div>';
 
@@ -659,7 +839,8 @@
     void card.offsetWidth;
     card.classList.add('step-in');
 
-    var target = findTarget(step.target);
+    var target = null;
+    try { target = findTarget(step.target); } catch (eTarget) { target = null; }
     scrollTargetIntoView(target);
     reposition();
     raf(reposition);
@@ -700,8 +881,7 @@
 
   function close(markDone) {
     if (markDone && activeGuide) {
-      seen[activeGuide.id] = true;
-      saveSeen();
+      markGuideDone(activeGuide.id);
       if (YQ.updateChrome) YQ.updateChrome();
     }
     activeGuide = null;
@@ -717,7 +897,7 @@
   function maybeAutoShow(routeName) {
     if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
     var id = guideIdForRoute(routeName);
-    if (!id || !AUTO_HUB[id] || seen[id]) return;
+    if (!id || !AUTO_HUB[id] || isGuideDone(id)) return;
     autoTimer = setTimeout(function () {
       autoTimer = null;
       if (activeGuide) return;
@@ -731,12 +911,25 @@
 
   // Drills are not "calm hubs", so they never spam the scrim on every visit.
   // Screens call this once when entering a drill; it walks a first-timer
-  // through the exact 3-step flow (listen → trace → answer) only once.
+  // through the exact flow (listen → trace → answer) only once.
+  //
+  // Action micro-guides use the same entry point:
+  //   quiz-micro · lesson-card · review-batch · words-first · kanji-first
+  //
+  // One-shot contract: yq_guide_done_<id> is written the moment the auto-guide
+  // opens, so repeated drill mounts / re-renders are idempotent. Manual launches
+  // (top-bar 引导, /guides replay) call open() directly and still work forever.
   function maybeAutoShowDrill(guideId) {
     if (!guideId || !GUIDE_MAP[guideId]) return false;
-    if (seen[guideId]) return false;
-    if (isOpen()) return false;
-    return open(guideId, false);
+    if (isGuideDone(guideId)) return false;
+    if (activeGuide || isOpen()) return false;
+    // Never fire underneath a sheet / drawer: the guide would be invisible
+    // yet still consume its one-shot flag.
+    if (YQ.isSheetOpen && YQ.isSheetOpen()) return false;
+    if (YQ.isDrawerOpen && YQ.isDrawerOpen()) return false;
+    var shown = open(guideId, false);
+    if (shown) markGuideDone(guideId);
+    return shown;
   }
 
   function isOpen() {
@@ -746,12 +939,13 @@
 
   function hasUnseen(routeName) {
     var id = guideIdForRoute(routeName);
-    return !!(id && !seen[id]);
+    return !!(id && !isGuideDone(id));
   }
 
   function resetAll() {
     seen = {};
     saveSeen();
+    clearDoneFlags();
     if (YQ.updateChrome) YQ.updateChrome();
   }
 
@@ -820,14 +1014,15 @@
   function guidesScreen() {
     ensureStyles();
     var rows = GUIDES.map(function (g) {
-      var done = !!seen[g.id];
+      var done = isGuideDone(g.id);
       var firstTitle = g.steps[0] ? g.steps[0].title : '';
       return '<div class="guide-row" data-guide-id="' + YQ.esc(g.id) + '">' +
         '<div class="gr-code">' + YQ.esc(g.code) + '</div>' +
         '<div class="gr-main">' +
           '<div class="gr-top"><b>' + YQ.esc(g.name) + '</b>' +
             '<span class="badge' + (done ? ' src-jlpt' : '') + '">' + (done ? '已读' : '未读') + '</span></div>' +
-          '<div class="gr-desc">' + g.steps.length + ' 步 · ' + YQ.esc(firstTitle) + '</div>' +
+          '<div class="gr-desc">' + g.steps.length + ' 步 · ' + YQ.esc(firstTitle) +
+            (g.micro ? ' · 动作型微引导' : '') + '</div>' +
         '</div>' +
         '<button type="button" class="btn ghost xs guide-open-btn" data-act="replayGuide" data-id="' +
           YQ.esc(g.id) + '" data-to="' + YQ.esc(guideRoute(g.id)) + '">去看看并开启引导 →</button>' +
@@ -894,6 +1089,7 @@
 
   global.YQ_GUIDE = {
     GUIDES: GUIDES,
+    MICRO_GUIDES: MICRO_GUIDES,
     open: open,
     start: open,
     close: close,
@@ -901,6 +1097,8 @@
     maybeAutoShow: maybeAutoShow,
     maybeAutoShowDrill: maybeAutoShowDrill,
     hasUnseen: hasUnseen,
+    isGuideDone: isGuideDone,
+    markGuideDone: markGuideDone,
     guideIdForRoute: guideIdForRoute,
     resetAll: resetAll
   };

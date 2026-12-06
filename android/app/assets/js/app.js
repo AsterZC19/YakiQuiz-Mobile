@@ -7,6 +7,7 @@
     'data/kana.js',
     'data/kana_aid.js',
     'data/kana_strokes.js',
+    'data/kana_audio.js',
     'data/lessons.js',
     'data/vocab.js',
     'data/kanji.js',
