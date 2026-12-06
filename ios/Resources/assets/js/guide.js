@@ -77,8 +77,8 @@
         {
           target: '[data-guide="kana-grid"], .kana-grid',
           title: '平片同格热力总表',
-          body: '每格同时显示平假名、片假名与罗马音；点开可看字源口诀与易混对比。',
-          link: '联动：点格子看双字源口诀与「别和它们搞混」对比'
+          body: '每格同屏显示平假名与片假名；点开可看双字源口诀、笔顺动画并直接描红手写。',
+          link: '联动：点格子看双字源口诀 + 平片双格笔顺描红，写完计入假名积累'
         }
       ]
     },
@@ -86,10 +86,10 @@
       id: 'kana-drill', code: '04', name: '假名实战',
       steps: [
         {
-          target: '#view .card, .sprint-hud, .mp-cats',
-          title: '假名实战与即时积累',
-          body: '在限时与听辨中答题，答对即累积假名热力，并同步解锁可拼读的新词。',
-          link: '联动：答对自动提升假名热力色，并解锁对应新单词'
+          target: '[data-guide="kana-trace"], #view .card, .sprint-hud, .mp-cats',
+          title: '双假名笔顺描红与实战积累',
+          body: '新假名先看笔顺动画，再把平假名和片假名两个都逐笔描红写完，随后答题检验并解锁新词。',
+          link: '联动：平片双描红 + 答对提升假名热力色，自动解锁对应新单词'
         },
         {
           target: '.comfort-dock',

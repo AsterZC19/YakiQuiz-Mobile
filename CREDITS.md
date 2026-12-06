@@ -10,6 +10,7 @@
 | **[ONNX Runtime](https://github.com/VOICEVOX/onnxruntime-builder)** | Microsoft / VOICEVOX | 端侧神经网络推理运行时（Android `arm64-v8a` / iOS `xcframework`） | MIT License |
 | **[JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project)** | EDRDG | 8,564 个 N5–N1 日语词汇词条与释义 | CC BY-SA 4.0 |
 | **[KANJIDIC2](https://www.edrdg.org/wiki/index.php/KANJIDIC_Project)** | EDRDG | 2,383 个常用汉字的音读、训读、笔画与组词 | CC BY-SA 4.0 |
+| **[KanjiVG](https://kanjivg.tagaini.net/)** | Ulrich Apel | 平假名与片假名标准笔顺笔画矢量数据（184 字） | CC BY-SA 3.0 |
 | **Kotoba JLPT / OpenJLPT** | 开源日语社区 | JLPT N5–N1 词表分级参考 | 开放数据 |
 | **jpnotes.dev** | jpnotes.dev | 部分语法模拟题语料 | CC BY-NC 4.0 |
 | **[FSRS](https://github.com/open-spaced-repetition/fsrs4anki)** | Open Spaced Repetition | 每日遗忘曲线复习（FSRS-lite）调度思路 | MIT License |

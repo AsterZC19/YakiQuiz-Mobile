@@ -1225,9 +1225,15 @@
     '.kdr-mp-pair .kdp-side p{font-size:11px;}',
     '.kdr-mp-pair .kdr-speak-inline{margin-top:6px;}',
     '.kdr-teach{padding:2px 0 4px;}',
-    '.kdr-teach .kana-dual-pair{margin-top:0;}',
-    '.kdr-teach-actions{margin-top:10px;}',
-    '.kdr-teach .mp-tip{margin-top:9px;}',
+    '.kdr-teach .kana-dual-pair.sync{margin-top:0;margin-bottom:6px;}',
+    '.kdr-trace-host{margin:6px 0 7px;}',
+    '.kdr-teach-actions{margin-top:8px;}',
+    '.kdr-teach .mp-tip{margin-top:6px;line-height:1.5;}',
+    '.kdr-teach-cta{width:100%;margin:0;}',
+    '.kdr-teach-cta.pending{background:var(--surface-soft);border:1px dashed var(--line-strong);color:var(--ink2);font-weight:600;}',
+    '.kdr-teach-cta.pending.half{border-color:var(--signal-border);color:var(--ink);}',
+    '.kdr-skip-trace{display:block;width:100%;margin:7px 0 0;padding:4px;background:none;border:0;color:var(--ink3);font-size:10.5px;line-height:1.4;text-decoration:underline;text-underline-offset:2px;}',
+    '.kdr-skip-trace[hidden]{display:none;}',
 
     '.kdr-result{padding:6px 0 10px;}',
     '.kdr-result-kicker{font-family:var(--font-display);font-size:10px;font-weight:700;letter-spacing:.18em;color:var(--ink3);text-transform:uppercase;}',
@@ -1527,7 +1533,10 @@
         (isKata(ch) ? '片' : '平') + '</span></button>';
     }).join('');
 
-    return '<section class="kana-aid" data-hira="' + esc(hira) + '" data-kata="' + esc(kata) + '">' +
+    var canTrace = !!(YQ.KanaTrace && typeof YQ.KanaTrace.hasStrokes === 'function' &&
+      (YQ.KanaTrace.hasStrokes(hira) || YQ.KanaTrace.hasStrokes(kata)));
+
+    var html = '<section class="kana-aid" data-hira="' + esc(hira) + '" data-kata="' + esc(kata) + '">' +
       '<div class="kdr-aid-head">' +
         '<div><div class="kh-kicker">DUAL-SCRIPT MEMORY</div><div class="kdr-aid-title">平片同步记忆</div></div>' +
         '<div class="kdr-aid-romaji">' + esc(romaji || '—') + '</div>' +
@@ -1537,6 +1546,8 @@
         '<div class="kana-dual-pair-badge"><b>' + esc(hira || '—') + ' ⇄ ' + esc(kata || '—') +
           '</b> · ' + esc(romaji || '—') + '</div>' +
       '</div>' +
+      (canTrace ? '<div class="kt-sheet-host" data-kt-auto="1" data-kt-compact="1" data-kt-hira="' +
+        esc(hira) + '" data-kt-kata="' + esc(kata) + '"></div>' : '') +
       '<div class="kana-aid-row"><b>字源演变</b><span>' +
         esc(originText.join('　／　')) + '</span></div>' +
       '<div class="kana-aid-row"><b>记忆口诀</b><span>' +
@@ -1549,6 +1560,16 @@
       '</div>' +
       '<div class="kdr-compare-box" hidden></div>' +
     '</section>';
+
+    if (canTrace && global.setTimeout && YQ.KanaTrace &&
+        typeof YQ.KanaTrace.hydratePending === 'function') {
+      global.setTimeout(function () {
+        try {
+          YQ.KanaTrace.hydratePending(global.document && global.document.getElementById('sheet'));
+        } catch (e) {}
+      }, 24);
+    }
+    return html;
   }
 
   // -------------------------------------------------------------------------
@@ -1587,6 +1608,9 @@
     if (!S) return;
     S.dead = true;
     clearSessionTimers();
+    if (YQ && YQ.KanaTrace && typeof YQ.KanaTrace.unmount === 'function') {
+      try { YQ.KanaTrace.unmount(); } catch (e) {}
+    }
     S = null;
     if (YQ && typeof YQ.stopSpeak === 'function') {
       try { YQ.stopSpeak(); } catch (e) {}
@@ -2756,6 +2780,8 @@
   function teachHtml(q) {
     var h = aidFor(q.pair.hira);
     var k = aidFor(q.pair.kata);
+    var hasTrace = !!(YQ.KanaTrace && typeof YQ.KanaTrace.hasStrokes === 'function' &&
+      (YQ.KanaTrace.hasStrokes(q.pair.hira) || YQ.KanaTrace.hasStrokes(q.pair.kata)));
     return '<div class="kdr-teach">' +
       '<div class="kh-kicker">NEW PAIR · 平片一起记</div>' +
       '<div class="kana-dual-pair sync">' +
@@ -2777,15 +2803,56 @@
         '<div class="kana-dual-pair-badge"><b>' + esc(q.pair.hira) + ' ⇄ ' + esc(q.pair.kata) +
           '</b> · ' + esc(q.pair.romaji) + '</div>' +
       '</div>' +
-      '<div class="mp-tip">先听一遍这一对同音假名：平假名更圆润，片假名更方折。记住字形后，用这一题检验。</div>' +
+      (hasTrace ? '<div id="kdr-trace-mount" class="kdr-trace-host"></div>' : '') +
+      (hasTrace
+        ? '<div class="mp-tip kdr-teach-tip">先听发音看字源，再把平假名和片假名<b>两个都描红写一遍</b>，肌肉记忆最牢。</div>'
+        : '<div class="mp-tip">先听一遍这一对同音假名：平假名更圆润，片假名更方折。记住字形后，用这一题检验。</div>') +
       '<div class="kdr-teach-actions">' +
-        '<button type="button" class="btn primary wide" data-act="kdSyncTeachDone">记住了，开始答题 →</button>' +
+        (hasTrace
+          ? '<button type="button" id="kdr-teach-cta" class="btn wide kdr-teach-cta pending" data-act="kdSyncTeachDone">请先描红写完平/片两个假名 (0 / 2)</button>' +
+            '<button type="button" id="kdr-teach-skip" class="kdr-skip-trace" data-act="kdSyncTeachSkip">暂时不方便手写，直接答题 →</button>'
+          : '<button type="button" class="btn primary wide" data-act="kdSyncTeachDone">记住了，开始答题 →</button>') +
       '</div>' +
     '</div>';
   }
 
   function renderSyncTeach(q) {
+    if (YQ.KanaTrace && YQ.KanaTrace.unmount) YQ.KanaTrace.unmount('kdr-trace-mount');
+    q.traceBothDone = false;
+    q.traceCtrl = null;
     setHtml('kdr-stage', teachHtml(q));
+    if (S) S.traceCtrl = null;
+    if (!byId('kdr-trace-mount') || !YQ.KanaTrace ||
+        typeof YQ.KanaTrace.mountDualWidget !== 'function') return;
+
+    var ctrl = YQ.KanaTrace.mountDualWidget('kdr-trace-mount', {
+      hira: q.pair.hira,
+      kata: q.pair.kata,
+      compact: true,
+      autoDemo: true,
+      onStateChange: function (st) {
+        if (!S || S.dead || S.current !== q) return;
+        st = st || {};
+        q.traceBothDone = !!st.bothDone;
+        var cta = byId('kdr-teach-cta');
+        var skipBtn = byId('kdr-teach-skip');
+        if (st.bothDone && skipBtn) skipBtn.hidden = true;
+        if (!cta) return;
+        if (st.bothDone) {
+          cta.className = 'btn primary wide kdr-teach-cta ready';
+          cta.textContent = '✓ 平片都写完了，开始答题 →';
+        } else if (st.doneCount === 1) {
+          var leftChar = !st.hiraDone ? q.pair.hira : q.pair.kata;
+          var leftLabel = !st.hiraDone ? '平假名' : '片假名';
+          cta.className = 'btn wide kdr-teach-cta pending half';
+          cta.textContent = '还差' + leftLabel + '「' + leftChar + '」· 写完解锁答题 (1 / 2)';
+        } else {
+          cta.className = 'btn wide kdr-teach-cta pending';
+          cta.textContent = '请先描红写完平/片两个假名 (0 / ' + (st.totalPads || 2) + ')';
+        }
+      }
+    });
+    if (S) S.traceCtrl = ctrl || null;
   }
 
   function questionHtml(q) {
@@ -2909,6 +2976,19 @@
 
   function nextQuiz() {
     if (!S || S.dead || S.phase !== 'quiz') return;
+    if (S.mode === 'sync' && S.current && S.current.teach && !S.current.taught) {
+      if (S.traceCtrl && !S.current.traceBothDone) {
+        if (S.traceCtrl.pulsePending) S.traceCtrl.pulsePending();
+        toast('请先描红写完平假名和片假名两个假名');
+        return;
+      }
+      if (YQ.KanaTrace && YQ.KanaTrace.unmount) YQ.KanaTrace.unmount();
+      S.traceCtrl = null;
+      S.current.taught = true;
+      renderQuizStage();
+      autoSpeakText(S.current.autoChar);
+      return;
+    }
     if (!S.answered) {
       toast('先选一个答案');
       return;
@@ -3108,10 +3188,36 @@
 
     YQ.action('kdSyncTeachDone', function () {
       if (!S || S.dead || S.mode !== 'sync' || !S.current) return;
+      if (S.traceCtrl && !S.current.traceBothDone) {
+        var st = S.traceCtrl.getState ? S.traceCtrl.getState() : null;
+        if (st && !st.bothDone) {
+          if (S.traceCtrl.pulsePending) S.traceCtrl.pulsePending();
+          if (st.doneCount === 1) {
+            var miss = !st.hiraDone ? ('平假名「' + S.current.pair.hira + '」') : ('片假名「' + S.current.pair.kata + '」');
+            toast('两个假名都要书写哦！请把' + miss + '也描红写完');
+          } else {
+            toast('请先在手写格里描红写完「' + S.current.pair.hira + '」和「' + S.current.pair.kata + '」两个假名');
+          }
+          haptic(14);
+          return;
+        }
+      }
+      if (YQ.KanaTrace && YQ.KanaTrace.unmount) YQ.KanaTrace.unmount();
+      S.traceCtrl = null;
       S.current.taught = true;
       renderQuizStage();
       autoSpeakText(S.current.autoChar);
       haptic(8);
+    });
+
+    YQ.action('kdSyncTeachSkip', function () {
+      if (!S || S.dead || S.mode !== 'sync' || !S.current) return;
+      if (YQ.KanaTrace && YQ.KanaTrace.unmount) YQ.KanaTrace.unmount();
+      S.traceCtrl = null;
+      S.current.taught = true;
+      renderQuizStage();
+      autoSpeakText(S.current.autoChar);
+      haptic(6);
     });
 
     YQ.action('kdRestartMode', function (el) {
@@ -3127,9 +3233,17 @@
   // -------------------------------------------------------------------------
   // boot
   // -------------------------------------------------------------------------
+  function cleanupSheetTrace() {
+    if (!global.document || !YQ.KanaTrace || typeof YQ.KanaTrace.unmount !== 'function') return;
+    var host = global.document.querySelector('#sheet .kt-sheet-host');
+    if (!host) return;
+    try { YQ.KanaTrace.unmount(host); } catch (e) {}
+  }
+
   function bindCleanup() {
     if (!global.addEventListener) return;
     global.addEventListener('hashchange', function () {
+      cleanupSheetTrace();
       // Tear down when leaving the drill. If we are entering (or switching
       // drill modes), keep the new session alive: the route handler owns the
       // old-session teardown and this listener may run before or after it.
@@ -3137,6 +3251,18 @@
       if (hash.indexOf('/kana-drill') !== 0) teardown();
     }, false);
     global.addEventListener('beforeunload', function () { teardown(); }, false);
+
+    var mask = global.document && global.document.getElementById('sheet-mask');
+    if (mask && global.MutationObserver) {
+      var wasOpen = mask.classList.contains('open');
+      try {
+        new global.MutationObserver(function () {
+          var open = mask.classList.contains('open');
+          if (wasOpen && !open) cleanupSheetTrace();
+          wasOpen = open;
+        }).observe(mask, { attributes: true, attributeFilter: ['class'] });
+      } catch (e) {}
+    }
   }
 
   function installRoute() {

@@ -6,6 +6,7 @@
   var DATA = [
     'data/kana.js',
     'data/kana_aid.js',
+    'data/kana_strokes.js',
     'data/lessons.js',
     'data/vocab.js',
     'data/kanji.js',
@@ -13,7 +14,7 @@
     'data/questions.js',
     'data/stats.js'
   ];
-  var CODE = ['js/data.js', 'js/srs.js', 'js/progress.js', 'js/guide.js', 'js/lab.js', 'js/quiz.js', 'js/write.js', 'js/kana_drills.js', 'js/word_drills.js', 'js/screens.js'];
+  var CODE = ['js/data.js', 'js/srs.js', 'js/progress.js', 'js/guide.js', 'js/lab.js', 'js/quiz.js', 'js/write.js', 'js/kana_trace.js', 'js/kana_drills.js', 'js/word_drills.js', 'js/screens.js'];
   var ALL = DATA.concat(CODE);
 
   var loaded = 0;
