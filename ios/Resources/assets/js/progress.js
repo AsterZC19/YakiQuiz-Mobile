@@ -9,6 +9,7 @@
  *     getEnrolledLessons, getLearnedKanaSet, getUnlockedWords,
  *     getInheritedKanji, getLessonGrammarQuestions, getSnapshot,
  *     getNextStep, runNextStep, renderHomeSpine, renderHandoffCard,
+ *     renderLinkBanner, renderAccumulationDashboard, pulseGain,
  *     openStageModal, confirmStage, getCurrentStage, getStagePlan,
  *     runPlanStep
  *   }
@@ -2026,6 +2027,403 @@
   }
 
   // -------------------------------------------------------------------------
+  // real-time accumulation gain pulse
+  // -------------------------------------------------------------------------
+  var ACCUM_KEY = 'yq_accum_v1';
+  var GAIN_THROTTLE_MS = 900;
+  var GAIN_VISIBLE_MS = 2400;
+
+  var gainHostEl = null;
+  var gainPillEl = null;
+  var gainHideTimer = null;
+  var gainRemoveTimer = null;
+  var gainLastAt = 0;
+  var lastUnlockedCount = -1;
+  var lastKanjiCount = -1;
+
+  function dayKey() {
+    var d = new Date();
+    var month = d.getMonth() + 1;
+    var day = d.getDate();
+    return d.getFullYear() + '-' + (month < 10 ? '0' + month : month) +
+      '-' + (day < 10 ? '0' + day : day);
+  }
+
+  function freshAccum() {
+    return { totalPulses: 0, byKind: {}, todayGains: 0, day: '' };
+  }
+
+  function readAccum() {
+    var out = freshAccum();
+    var raw = null;
+    try { raw = global.localStorage.getItem(ACCUM_KEY); } catch (e) { raw = null; }
+    if (raw) {
+      var parsed = null;
+      try { parsed = JSON.parse(raw); } catch (e2) { parsed = null; }
+      if (parsed && typeof parsed === 'object') {
+        out.totalPulses = Math.max(0, num(parsed.totalPulses, 0));
+        out.todayGains = Math.max(0, num(parsed.todayGains, 0));
+        out.day = str(parsed.day);
+        if (parsed.byKind && typeof parsed.byKind === 'object' && !Array.isArray(parsed.byKind)) {
+          Object.keys(parsed.byKind).forEach(function (kind) {
+            if (!kind) return;
+            out.byKind[kind] = Math.max(0, num(parsed.byKind[kind], 0));
+          });
+        }
+      }
+    }
+    var today = dayKey();
+    if (out.day !== today) {
+      out.day = today;
+      out.todayGains = 0;
+    }
+    return out;
+  }
+
+  function saveAccum(data) {
+    try { global.localStorage.setItem(ACCUM_KEY, JSON.stringify(data)); } catch (e) { /* ignore */ }
+    return data;
+  }
+
+  function bumpAccum(kind) {
+    var data = readAccum();
+    data.totalPulses = num(data.totalPulses, 0) + 1;
+    data.byKind[kind] = num(data.byKind[kind], 0) + 1;
+    data.todayGains = num(data.todayGains, 0) + 1;
+    data.day = dayKey();
+    return saveAccum(data);
+  }
+
+  function refreshGainCounters() {
+    try { lastUnlockedCount = getUnlockedWords(120).length; } catch (e) { /* ignore */ }
+    try { lastKanjiCount = getInheritedKanji().list.length; } catch (e2) { /* ignore */ }
+  }
+
+  function ensureGainHost() {
+    if (!global.document || !global.document.body) return null;
+    var host = global.document.getElementById('yq-gain-host');
+    if (!host) {
+      host = global.document.createElement('div');
+      host.id = 'yq-gain-host';
+      host.className = 'gain-toast-host';
+      host.setAttribute('aria-live', 'polite');
+      host.setAttribute('aria-atomic', 'true');
+      global.document.body.appendChild(host);
+    }
+    host.style.pointerEvents = 'none';
+    gainHostEl = host;
+    return host;
+  }
+
+  function gainMessage(kind, info) {
+    if (kind === 'kana') {
+      var unlockedNow = getUnlockedWords(120).length;
+      var wordDelta = unlockedNow - lastUnlockedCount;
+      var previousWords = lastUnlockedCount;
+      lastUnlockedCount = unlockedNow;
+      if (previousWords >= 0 && wordDelta > 0) {
+        return '✦ 假名积累 +1 · 新解锁 ' + wordDelta + ' 个可拼单词！';
+      }
+      return '✦ 假名熟练 +1 · 已掌握 ' +
+        learnedCountOf(buildLearnedMap(readKanaStats(), appState())) + ' 假名';
+    }
+    if (kind === 'word') {
+      var kanjiNow = getInheritedKanji().list.length;
+      var kanjiDelta = kanjiNow - lastKanjiCount;
+      var previousKanji = lastKanjiCount;
+      lastKanjiCount = kanjiNow;
+      if (previousKanji >= 0 && kanjiDelta > 0) {
+        return '✦ 词汇入库 +1 · 新点亮 ' + kanjiDelta + ' 个关联汉字！';
+      }
+      return '✦ 词汇积累 +1 · 已入库单词稳步增长';
+    }
+    if (kind === 'lesson') {
+      return '✦ 完课勋章 +1 · 已继承 ' + num(info.wordsAdded, 0) + ' 词入主线';
+    }
+    if (kind === 'kanji') {
+      return '✦ 汉字点亮 +1 · 书写记忆已记录';
+    }
+    if (kind === 'grammar') {
+      return '✦ 语法实战 +' + (num(info.correct, 0) || 1) + ' · 错题已同步巩固队列';
+    }
+    if (kind === 'review') {
+      return '✦ 记忆升阶 +1 · 遗忘曲线稳定度提升';
+    }
+    if (kind === 'lab') {
+      return '✦ 自写词收录 +1 · 已加入词库与复习队列';
+    }
+    return '✦ 积累 +1 · 学习记录已同步';
+  }
+
+  function pulseGain(kind, info) {
+    try {
+      kind = str(kind || 'gain');
+      info = info && typeof info === 'object' ? info : {};
+
+      var message = gainMessage(kind, info);
+      refreshGainCounters();
+      bumpAccum(kind);
+
+      ensureStyles();
+      var host = ensureGainHost();
+      if (!host || !global.document) return false;
+
+      var at = now();
+      var throttled = !!(gainPillEl && gainPillEl.parentNode === host &&
+        (at - gainLastAt) < GAIN_THROTTLE_MS);
+      gainLastAt = at;
+
+      var pill = gainPillEl && gainPillEl.parentNode === host ? gainPillEl : null;
+      if (!pill) {
+        pill = global.document.createElement('div');
+        pill.className = 'gain-pill';
+        pill.setAttribute('role', 'status');
+        host.appendChild(pill);
+      }
+      gainPillEl = pill;
+      pill.textContent = message;
+
+      if (gainHideTimer) {
+        try { global.clearTimeout(gainHideTimer); } catch (e) { /* ignore */ }
+        gainHideTimer = null;
+      }
+      if (gainRemoveTimer) {
+        try { global.clearTimeout(gainRemoveTimer); } catch (e2) { /* ignore */ }
+        gainRemoveTimer = null;
+      }
+
+      if (!throttled) {
+        pill.classList.remove('show');
+        // Reading offsetWidth restarts the enter transition when a pill is replaced.
+        if (pill.offsetWidth) { /* force reflow */ }
+      }
+      pill.classList.add('show');
+
+      gainHideTimer = global.setTimeout(function () {
+        if (!gainPillEl) return;
+        gainPillEl.classList.remove('show');
+        gainRemoveTimer = global.setTimeout(function () {
+          if (gainPillEl && gainPillEl.parentNode) {
+            gainPillEl.parentNode.removeChild(gainPillEl);
+          }
+          gainPillEl = null;
+          gainRemoveTimer = null;
+        }, 220);
+      }, GAIN_VISIBLE_MS);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // Seed the cross-module baselines once all data modules have loaded.
+  refreshGainCounters();
+
+  // -------------------------------------------------------------------------
+  // contextual upstream / downstream linkage banner
+  // -------------------------------------------------------------------------
+  function totalLessonsDone() {
+    var done = 0;
+    STAGES.forEach(function (stage) {
+      done += stageLessonProgress(stage).done;
+    });
+    return done;
+  }
+
+  function renderLinkBanner(screenId) {
+    screenId = str(screenId || '').toLowerCase();
+    if (!screenId) return '';
+
+    var snap;
+    try { snap = getSnapshot(); } catch (e) { return ''; }
+
+    var stage = snap.activeStage;
+    var stageName = stageLabel(stage);
+    var unlockedWordsCount = snap.unlockedWordCount;
+    var inheritedKanjiCount = snap.inheritedKanjiCount;
+    var wrongCount = snap.wrongGrammar;
+    var lessonsDone = totalLessonsDone();
+
+    var body = '';
+    var cta = '';
+    switch (screenId) {
+      case 'kana':
+        body = '已学 ' + snap.learnedKana + ' 假名 ➔ 已自动为你解锁 ' +
+          unlockedWordsCount + ' 个真实可拼词';
+        cta = '<button type="button" class="link-cta" data-prog-handoff="kana-words">去拼词 →</button>';
+        break;
+      case 'words':
+        body = '承接已学假名与课程词（当前可学 ' + unlockedWordsCount +
+          ' 词）➔ 已自动点亮 ' + inheritedKanjiCount + ' 个常用汉字';
+        cta = '<button type="button" class="link-cta" data-prog-chain="kanji">看已点亮汉字 →</button>';
+        break;
+      case 'kanji':
+        body = '已从你学过的单词中提取 ' + inheritedKanjiCount +
+          ' 个优先汉字 ➔ 手写或加复习后汇入巩固队列';
+        cta = '<button type="button" class="link-cta" data-prog-handoff="words-review">去遗忘巩固 →</button>';
+        break;
+      case 'lessons':
+        body = '已完成 ' + lessonsDone + '/30 课（当前 ' + stageName +
+          '）➔ 完课一键解锁本课词、汉字与语法题';
+        cta = '<button type="button" class="link-cta" data-prog-act="runNext">继续主线 →</button>';
+        break;
+      case 'practice':
+        body = '当前阶段 ' + stage + ' · 已随课程解锁关联语法 ➔ 做错自动收入错题本与巩固队列';
+        cta = '<button type="button" class="link-cta" data-act="goto" data-to="/me/wrong">看错题本 (' +
+          wrongCount + ') →</button>';
+        break;
+      case 'review':
+        body = '汇集词库、汉字与自写朗读的全部到期记忆 ➔ 三关通过升入「熟悉/巩固」';
+        cta = '<button type="button" class="link-cta" data-act="goto" data-to="/me">看积累总账 →</button>';
+        break;
+      case 'lab':
+        body = '输入任意日语自动识别你已掌握的词/字/语法 ➔ 陌生词可一键收入词库积累';
+        cta = '<button type="button" class="link-cta" data-act="goto" data-to="/learn/words">看已学词 →</button>';
+        break;
+      case 'wrong':
+        body = '当前待清零错题 ' + wrongCount + ' 道 ➔ 重做答对即扣减错次，清零自动毕业！';
+        break;
+      default:
+        return '';
+    }
+
+    ensureStyles();
+    return '<div class="link-banner" data-guide="link-banner" data-screen="' + esc(screenId) + '">' +
+      '<span class="link-tag">⇄ 联动积累</span>' +
+      '<span class="link-text">' + esc(body) + '</span>' +
+      cta +
+    '</div>';
+  }
+
+  // -------------------------------------------------------------------------
+  // accumulation trophy dashboard (/me)
+  // -------------------------------------------------------------------------
+  function barPct(value, total) {
+    var t = num(total, 0);
+    if (t <= 0) return 0;
+    return Math.max(0, Math.min(100, Math.round((num(value, 0) / t) * 100)));
+  }
+
+  function grammarRightCount(state) {
+    var idx = questions().byId;
+    var right = 0;
+    list(state.history).forEach(function (entry) {
+      if (!entry) return;
+      var qids = list(entry.qids);
+      var answers = list(entry.answers);
+      qids.forEach(function (qid, i) {
+        var q = idx[str(qid)];
+        if (q && answerCorrect(q, answers[i])) right++;
+      });
+    });
+    return right;
+  }
+
+  function writtenKanjiCount(state, cards, inherited) {
+    var count = 0;
+    list(inherited).forEach(function (row) {
+      if (!row) return;
+      var ch = str(row.c || row.kanji);
+      if (ch && isKanjiWritten(ch, state, cards)) count++;
+    });
+    return count;
+  }
+
+  function renderAccumulationDashboard() {
+    ensureStyles();
+    var ctx;
+    try { ctx = buildContext(); } catch (e) { return ''; }
+
+    var funnel = collectFunnel(ctx.learned, ctx.stats, ctx.state, ctx.cards).totals;
+    var funnelTotal = 0;
+    funnel.forEach(function (count) { funnelTotal += count; });
+
+    var segments = funnel.map(function (count, i) {
+      var pct = funnelTotal ? (count / funnelTotal) * 100 : 0;
+      return '<i class="fn-seg fn-s' + i + '" style="width:' + pct.toFixed(2) + '%"></i>';
+    }).join('');
+
+    var legend = funnel.map(function (count, i) {
+      return '<span class="spine-leg"><i class="dot d' + i + '"></i>' +
+        esc(FUNNEL_LABELS[i]) + '<b>' + count + '</b></span>';
+    }).join('');
+
+    var accum = readAccum();
+    var kanaLearned = ctx.learnedCount;
+    var learnedWords = ctx.practicedWords + ctx.enrolledUnpracticed.length;
+    var unlockedWordsCount = ctx.unlockedWords.length;
+    var inheritedKanjiCount = ctx.inheritedKanji.list.length;
+    var writtenKanji = writtenKanjiCount(ctx.state, ctx.cards, ctx.inheritedKanji.list);
+    var lessonsDone = totalLessonsDone();
+    var grammarRight = grammarRightCount(ctx.state);
+    var wrongCount = ctx.wrongGrammar;
+
+    var pillars = [
+      {
+        name: '五十音点亮', to: '/learn',
+        value: kanaLearned + ' / 208',
+        sub: '已学假名自动解锁真实可拼词',
+        pct: barPct(kanaLearned, 208)
+      },
+      {
+        name: '词汇金库', to: '/learn/words',
+        value: '已学 ' + learnedWords + ' 词 · 可学 ' + unlockedWordsCount,
+        sub: '课程词与自写词都汇入这一库',
+        pct: barPct(learnedWords, learnedWords + unlockedWordsCount)
+      },
+      {
+        name: '汉字点亮', to: '/learn/kanji',
+        value: '词中已见 ' + inheritedKanjiCount + ' · 手写 ' + writtenKanji,
+        sub: '从学过的词里提取，写一遍记得更牢',
+        pct: barPct(writtenKanji, Math.max(inheritedKanjiCount, 1))
+      },
+      {
+        name: '系统课勋章', to: '/learn/lessons',
+        value: lessonsDone + ' / 30 课',
+        sub: '完课会继承本课词、汉字与语法',
+        pct: barPct(lessonsDone, 30)
+      },
+      {
+        name: '语法攻克', to: '/practice',
+        value: '累计答对 ' + grammarRight + ' 题 · 待清错题 ' + wrongCount,
+        sub: '错题优先回到巩固队列，清零即毕业',
+        pct: barPct(grammarRight, grammarRight + wrongCount)
+      }
+    ];
+
+    var grid = pillars.map(function (pillar, i) {
+      return '<button type="button" class="accum-pillar' +
+          (i === pillars.length - 1 ? ' wide' : '') + '" data-act="goto" data-to="' +
+          esc(pillar.to) + '">' +
+        '<span class="accum-pillar-top">' +
+          '<span class="accum-pillar-name">' + esc(pillar.name) + '</span>' +
+          '<span class="accum-pillar-val">' + esc(pillar.value) + '</span>' +
+        '</span>' +
+        '<span class="accum-bar" aria-hidden="true"><i style="width:' + pillar.pct + '%"></i></span>' +
+        '<span class="accum-pillar-sub">' + esc(pillar.sub) + '</span>' +
+      '</button>';
+    }).join('');
+
+    return '<section class="card accum-dash" data-guide="me-trophy">' +
+      '<header class="accum-head">' +
+        '<div>' +
+          '<h2 class="accum-title">我的日语积累总账本</h2>' +
+          '<p class="accum-sub">词、字、语法与课程互相喂养，每次练习都在加厚底子</p>' +
+        '</div>' +
+        '<div class="accum-badges">' +
+          '<span class="accum-stage">' + esc(ctx.stage) + '</span>' +
+          '<span class="accum-today">今日积累 +' + num(accum.todayGains, 0) + ' 次</span>' +
+        '</div>' +
+      '</header>' +
+      '<div class="accum-funnel" aria-label="六级掌握漏斗">' +
+        '<div class="spine-fbar" role="img" aria-label="掌握度分布">' + segments + '</div>' +
+        '<div class="spine-legend">' + legend + '</div>' +
+      '</div>' +
+      '<div class="accum-pillar-grid" aria-label="五大积累支柱">' + grid + '</div>' +
+    '</section>';
+  }
+
+  // -------------------------------------------------------------------------
   // styles (self-contained; no external CSS edits required)
   // -------------------------------------------------------------------------
   function ensureStyles() {
@@ -2075,6 +2473,33 @@
       '.chain-pill:active{background:var(--ink);color:var(--card);}',
       '.chain-pill:active b{color:var(--card);}',
       '.chain-arrow{color:var(--ink3);font-size:10px;}',
+      '.gain-toast-host{position:fixed;left:50%;bottom:calc(78px + env(safe-area-inset-bottom,0px));z-index:1400;display:flex;flex-direction:column;align-items:center;gap:6px;width:max-content;max-width:calc(100vw - 28px);transform:translateX(-50%);pointer-events:none!important;}',
+      '.gain-pill{pointer-events:none!important;max-width:100%;padding:9px 14px;border:1px solid var(--ink);border-radius:999px;background:var(--ink);color:var(--card);font-size:12.5px;font-weight:600;line-height:1.4;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.18);opacity:0;transform:translateY(10px) scale(.97);transition:opacity .18s ease,transform .18s ease;}',
+      '.gain-pill.show{opacity:1;transform:translateY(0) scale(1);}',
+      '.link-banner{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 0;padding:9px 11px;border:1px solid var(--line);border-left:3px solid var(--signal);background:var(--surface-soft);}',
+      '.link-tag{flex:none;padding:3px 6px;border:1px solid var(--line);background:var(--card);color:var(--ink3);font-family:var(--font-display);font-size:9.5px;letter-spacing:.08em;white-space:nowrap;}',
+      '.link-text{flex:1 1 200px;min-width:0;font-size:11.5px;line-height:1.5;color:var(--ink2);}',
+      '.link-cta{flex:none;border:1px solid var(--line-strong);background:var(--card);color:var(--ink);font-size:11.5px;font-weight:600;padding:6px 9px;white-space:nowrap;cursor:pointer;}',
+      '.link-cta:active{background:var(--ink);color:var(--card);}',
+      '.accum-dash{display:flex;flex-direction:column;gap:13px;padding:16px;margin:0 0 14px;}',
+      '.accum-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;}',
+      '.accum-title{margin:0;font-size:15px;line-height:1.35;color:var(--ink);letter-spacing:.01em;}',
+      '.accum-sub{margin:4px 0 0;font-size:10.5px;line-height:1.45;color:var(--ink3);}',
+      '.accum-badges{display:flex;flex:none;flex-direction:column;align-items:flex-end;gap:5px;}',
+      '.accum-stage{display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:30px;padding:0 8px;background:var(--ink);color:var(--card);font-family:var(--font-display);font-weight:700;font-size:13px;}',
+      '.accum-today{padding:3px 6px;border:1px solid var(--line);background:var(--surface-soft);color:var(--ink2);font-family:var(--font-mono);font-size:9.5px;white-space:nowrap;}',
+      '.accum-funnel{display:flex;flex-direction:column;gap:7px;}',
+      '.accum-pillar-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;}',
+      '.accum-pillar{display:flex;flex-direction:column;gap:6px;min-width:0;padding:9px 10px;border:1px solid var(--line);background:var(--surface-soft);color:var(--ink);text-align:left;cursor:pointer;}',
+      '.accum-pillar:active{background:var(--surface-muted);}',
+      '.accum-pillar.wide{grid-column:1 / -1;}',
+      '.accum-pillar-top{display:flex;align-items:baseline;justify-content:space-between;gap:6px;}',
+      '.accum-pillar-name{font-size:12px;font-weight:700;color:var(--ink);white-space:nowrap;}',
+      '.accum-pillar-val{font-family:var(--font-mono);font-size:9.5px;line-height:1.35;color:var(--ink2);text-align:right;}',
+      '.accum-bar{display:block;height:5px;border:1px solid var(--line);background:var(--card);overflow:hidden;}',
+      '.accum-bar i{display:block;height:100%;background:var(--ink);transition:width .25s ease;}',
+      '.accum-pillar-sub{font-size:9.5px;line-height:1.4;color:var(--ink3);}',
+      '@media(min-width:640px){.gain-toast-host{bottom:24px;}}',
       '.stage-onboard{display:flex;flex-direction:column;gap:9px;padding:14px;margin:0 0 12px;border:1px solid var(--line-strong);border-left:3px solid var(--signal);background:var(--card);}',
       '.stage-onboard h3{margin:0;font-size:13.5px;line-height:1.45;color:var(--ink);}',
       '.stage-onboard p{margin:0;font-size:10.5px;line-height:1.5;color:var(--ink3);}',
@@ -2397,8 +2822,12 @@
     var lessonId = el.getAttribute('data-lesson') || '';
     var lesson = lessonId ? findLesson(lessonId) : null;
 
-    if (action === 'tiles') { openUnlockedWordDrill('tiles'); return; }
+    if (action === 'tiles' || action === 'kana-words') {
+      openUnlockedWordDrill('tiles');
+      return;
+    }
     if (action === 'quick') { openUnlockedWordDrill('quick'); return; }
+    if (action === 'words-review') { go('/review'); return; }
     if (action === 'sync') {
       if (!callFn(global.YQ.KanaDrills, 'openSyncDrill')) go('/learn');
       return;
@@ -2523,6 +2952,9 @@
     runNextStep: runNextStep,
     renderHomeSpine: renderHomeSpine,
     renderHandoffCard: renderHandoffCard,
+    renderLinkBanner: renderLinkBanner,
+    renderAccumulationDashboard: renderAccumulationDashboard,
+    pulseGain: pulseGain,
     openStageModal: openStageModal
   };
 
@@ -2556,12 +2988,14 @@
 
     var kanji = lessonKanji(lesson);
     var grammarCount = getLessonGrammarQuestions(lesson).length;
-    return {
+    var result = {
       lesson: lesson,
       wordsAdded: added,
       kanjiUnlocked: kanji.length,
       grammarCount: grammarCount
     };
+    pulseGain('lesson', result);
+    return result;
   }
 
   function seedLessonWords(words) {

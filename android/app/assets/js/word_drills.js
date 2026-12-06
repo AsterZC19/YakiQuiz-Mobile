@@ -557,6 +557,15 @@
     return result;
   }
 
+  // Accumulation pulse hook: fires once per successful word (tiles solve or
+  // quick-flash good/easy/hard grade) so the progress engine can award gains.
+  function pulseWordGain(word) {
+    if (!word || !word.w) return;
+    if (YQ && YQ.Progress && typeof YQ.Progress.pulseGain === 'function') {
+      try { YQ.Progress.pulseGain('word', { word: word.w, reading: word.r }); } catch (e) {}
+    }
+  }
+
   function learnedPool() {
     var out = [];
     var seen = Object.create(null);
@@ -1724,6 +1733,7 @@
         tile.gradeResult = gradeWord(word, grade);
         session.stats.graded++;
         if (grade === 4) session.stats.firstTry++;
+        pulseWordGain(word);
       }
       session.stats.correct++;
       paint(false);
@@ -1824,6 +1834,7 @@
     if (!q.results[kind]) q.results[kind] = [];
     q.results[kind].push(word);
     gradeWord(word, grade);
+    if (kind !== 'again') pulseWordGain(word);
     animateQuick(kind);
     haptic(kind === 'again' ? 20 : 10);
 

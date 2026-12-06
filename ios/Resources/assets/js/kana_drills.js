@@ -832,6 +832,8 @@
     var stats = getStats();
     var it = stats.items[char];
     if (!it) it = { ok: 0, wrong: 0, stability: 0, dueTs: 0, lastTs: 0 };
+    var prevOk = num(it.ok) || 0;
+    var prevLv = masteryFromStats(stats, char);
     var ok = !!isOk;
     it.ok = num(it.ok) + (ok ? 1 : 0);
     it.wrong = num(it.wrong) + (ok ? 0 : 1);
@@ -841,6 +843,13 @@
     stats.items[char] = it;
     stats.totalAnswered = num(stats.totalAnswered) + 1;
     saveStats(stats);
+
+    var newLv = masteryFromStats(stats, char);
+    if (ok && (prevOk === 0 || newLv > prevLv)) {
+      if (YQ && YQ.Progress && typeof YQ.Progress.pulseGain === 'function') {
+        try { YQ.Progress.pulseGain('kana', { char: char, level: newLv }); } catch (e) {}
+      }
+    }
     return it;
   }
 

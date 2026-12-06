@@ -321,6 +321,7 @@
   YQ.action('writeOk', function () {
     if (!s) return;
     var item = s.items[s.i];
+    var curChar = item && item.kana ? String(item.kana) : '';
     var key = keyOf(s.type, item.kana);
     var rec = state.kana.written[key] || { n: 0, ok: 0 };
     rec.n += 1;
@@ -329,6 +330,10 @@
     state.kana.written[key] = rec;
     YQ.recordStudy(1, 1);
     YQ.save();
+    // Instant accumulation feedback: the character was handwritten correctly.
+    if (YQ.Progress && typeof YQ.Progress.pulseGain === 'function') {
+      try { YQ.Progress.pulseGain('kanji', { char: curChar }); } catch (e) { /* optional API */ }
+    }
     advance();
   });
 

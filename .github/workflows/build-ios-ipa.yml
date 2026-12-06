@@ -92,15 +92,15 @@ jobs:
           plutil -p "$APP_PATH/Info.plist" | grep -q 'UILaunchStoryboardName.*LaunchScreen'
           plutil -p "$APP_PATH/Info.plist" | grep -q 'UIApplicationSceneManifest'
 
-          rm -rf Payload YakiQuiz-iOS-3.0.0.ipa
+          rm -rf Payload YakiQuiz-iOS-3.0.1.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/YakiQuiz.app
-          zip -qry YakiQuiz-iOS-3.0.0.ipa Payload
-          ls -lh YakiQuiz-iOS-3.0.0.ipa
+          zip -qry YakiQuiz-iOS-3.0.1.ipa Payload
+          ls -lh YakiQuiz-iOS-3.0.1.ipa
 
       - name: Upload Unsigned IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: YakiQuiz-iOS-3.0.0-unsigned-ipa
-          path: ios/YakiQuiz-iOS-3.0.0.ipa
+          name: YakiQuiz-iOS-3.0.1-unsigned-ipa
+          path: ios/YakiQuiz-iOS-3.0.1.ipa
           retention-days: 30

@@ -1207,6 +1207,7 @@
     '/learn':         '五十音',
     '/learn/words':   '词库',
     '/kanji':         '汉字',
+    '/learn/kanji':   '汉字',
     '/learn/lessons': '系统课',
     '/lesson/:id':    '课程详情',
     '/review':        '遗忘复习',
@@ -1370,8 +1371,8 @@
     var tools =
       '<div class="dr-group dr-tools">' +
         '<div class="dr-gtitle">辅助工具</div>' +
-        itemHtml('', '错题本', '/wrong', {
-          on: cur === '/wrong' || cur === '/me/wrong',
+        itemHtml('', '错题本', '/me/wrong', {
+          on: cur === '/me/wrong',
           badge: wrong > 0 ? wrong : '',
           cls: 'secondary'
         }) +
@@ -1426,17 +1427,18 @@
     if (bar) {
       var cur = current.name || '/home';
       var title = CRUMB_MAP[cur] || '今日';
-      var hasGuide = !!(global.YQ_GUIDE && global.YQ_GUIDE.guideIdForRoute && global.YQ_GUIDE.guideIdForRoute(cur));
-      var unseen = !!(global.YQ_GUIDE && global.YQ_GUIDE.hasUnseen && global.YQ_GUIDE.hasUnseen(cur));
+      var guideRoute = cur === '/learn/kanji' ? '/kanji' : cur;
+      var gid = (global.YQ_GUIDE && global.YQ_GUIDE.guideIdForRoute) ? global.YQ_GUIDE.guideIdForRoute(guideRoute) : null;
+      var unseenGuide = !!(gid && global.YQ_GUIDE && global.YQ_GUIDE.hasUnseen && (function () {
+        try { return global.YQ_GUIDE.hasUnseen(guideRoute); } catch (e) { return false; }
+      })());
       bar.innerHTML =
         '<button type="button" class="tb-menu" data-act="toggleDrawer" aria-label="菜单">' +
           '<span class="tb-burger" aria-hidden="true"><i></i><i></i><i></i></span>' +
         '</button>' +
         '<div class="tb-crumb"><b class="tb-c2">' + esc(title) + '</b></div>' +
         '<div class="tb-right">' +
-          (hasGuide
-            ? '<button type="button" class="tb-guide' + (unseen ? ' unseen' : '') + '" data-act="openPageGuide">引导</button>'
-            : '<button type="button" class="tb-guide" data-act="goto" data-to="/guides">引导</button>') +
+          '<button type="button" class="tb-guide' + (unseenGuide ? ' unseen has-dot' : '') + '" data-act="openPageGuide">引导</button>' +
           '<button type="button" class="theme-quick-btn tb-theme" data-act="toggleThemeQuick" aria-label="' +
             (isDark() ? '浅色">浅色' : '深色">深色') + '</button>' +
         '</div>';

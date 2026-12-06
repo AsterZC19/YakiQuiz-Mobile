@@ -230,6 +230,17 @@
 .kj-read span{font-size:11px;font-weight:400;opacity:.7}
 .kj-actions{display:flex;gap:8px;margin-top:17px}
 .kj-actions .btn{flex:1;min-width:0}
+.kj-cell{position:relative}
+.kj-cell .kanji-from-word{display:block;width:100%;margin:1px 0 0;padding:0 1px;border-left:none;background:none;text-align:center;font-size:7px;line-height:1.25;letter-spacing:0}
+.kj-cell.is-written{border-color:var(--pink);background:var(--pink-xl)}
+.kj-cell.is-written::before{content:"✓";position:absolute;top:1px;right:2px;font-size:8px;font-weight:700;line-height:1;color:var(--pink-d)}
+.kj-inherit-chips{display:flex;flex-wrap:wrap;gap:6px}
+.kj-inherit-chip{border-color:var(--pink-border);background:var(--pink-xl);color:var(--pink-d);padding:6px 10px;font-size:13px;display:inline-flex;align-items:center;gap:5px}
+.kj-inherit-chip:active{background:var(--pink);border-color:var(--pink);color:var(--accent-ink)}
+.lab-accum-badge{display:inline-flex;align-items:center;margin-top:5px;padding:2px 7px;border:1px solid var(--green-border);background:var(--green-bg);color:var(--green);font-size:10.5px;font-weight:700;letter-spacing:.03em;line-height:1.5}
+.lab-accum-btn{margin-top:5px;min-height:0;padding:2px 9px;font-size:10.5px;line-height:1.5}
+.seg.mb12>button{flex:1;min-width:0;border:1px solid transparent;background:transparent;padding:9px 5px;font-size:13px;color:var(--ink2);font-weight:700;letter-spacing:.04em}
+.seg.mb12>button.on{background:var(--pink);border-color:var(--pink);color:var(--accent-ink)}
 @media(min-width:520px){.kj-grid{grid-template-columns:repeat(7,1fr)}}
 @media(max-width:359px){.lab-save-grid{grid-template-columns:1fr}.srs-front{font-size:36px}.srs-grades{gap:5px}.srs-grade b{font-size:11px}.srs-grade small{font-size:9.5px}}
 `;
@@ -243,6 +254,64 @@
   function pageHead(title, sub, right) {
     return '<header class="page-head"><div><h1>' + esc(title) + '</h1>' +
       (sub ? '<p>' + esc(sub) + '</p>' : '') + '</div>' + (right || '') + '</header>';
+  }
+
+  // =====================================================================
+  // Personal accumulation bridge (YQ.Progress — optional, guarded)
+  // =====================================================================
+  function progressRef() {
+    return global.YQ && global.YQ.Progress ? global.YQ.Progress : null;
+  }
+
+  function linkBanner(where) {
+    var p = progressRef();
+    return p && typeof p.renderLinkBanner === 'function' ? p.renderLinkBanner(where) : '';
+  }
+
+  function pulseGain(where, payload) {
+    var p = progressRef();
+    if (p && typeof p.pulseGain === 'function') {
+      try { p.pulseGain(where, payload || {}); } catch (e) { /* optional API */ }
+    }
+  }
+
+  function savedWordList() {
+    var out = [];
+    if (state && Array.isArray(state.savedWords)) out = out.concat(state.savedWords);
+    if (state && state.words && Array.isArray(state.words.saved)) out = out.concat(state.words.saved);
+    return out;
+  }
+
+  // One pass over saved words + SRS cards, reused for a whole result list.
+  function collectedWordMap() {
+    var map = Object.create(null);
+    savedWordList().forEach(function (item) {
+      var w = item && item.w != null ? item.w : item;
+      if (w) map[String(w)] = 1;
+    });
+    var engine = global.YQ_SRS;
+    try {
+      if (engine && typeof engine.getAllCards === 'function') {
+        var all = engine.getAllCards() || [];
+        for (var i = 0; i < all.length; i++) {
+          var card = all[i];
+          if (card && card.w && (card.type === 'v' || card.type === 'u')) map[String(card.w)] = 1;
+        }
+      }
+    } catch (e) { /* ignore */ }
+    return map;
+  }
+
+  function isCollectedWord(map, w, r) {
+    if (map && map[String(w)]) return true;
+    var engine = global.YQ_SRS;
+    if (engine && typeof engine.getCard === 'function') {
+      try {
+        if (engine.getCard('v:' + w + '|' + (r || ''))) return true;
+        if (engine.getCard('u:' + w)) return true;
+      } catch (e) { /* ignore */ }
+    }
+    return false;
   }
 
   // =====================================================================
@@ -862,13 +931,19 @@
 
     if (result.vocab.length) {
       html += '<div class="lab-res-head">单词<span>' + result.vocab.length + ' 条</span></div>';
+      var collected = collectedWordMap();
       html += result.vocab.map(function (item) {
+        var inBank = isCollectedWord(collected, item.w, item.r);
         return '<div class="lab-item"><div class="lab-item-main">' +
           '<div class="lab-item-top"><span class="lab-w">' + esc(item.w) + '</span>' +
           (item.r ? '<span class="lab-r">' + esc(item.r) + '</span>' : '') +
           (item.lv ? '<span class="pill">' + esc(item.lv) + '</span>' : '') +
           '</div>' +
           '<div class="lab-m">' + esc(item.m || '暂无释义') + '</div>' +
+          (inBank
+            ? '<span class="lab-accum-badge on">✓ 已在你的积累库</span>'
+            : '<button type="button" class="btn xs ghost lab-accum-btn" data-act="labCollectWord" data-w="' + esc(item.w) +
+              '" data-r="' + esc(item.r || '') + '">＋ 收入积累</button>') +
           '</div>' +
           '<button type="button" class="lab-mini" data-act="labSpeakText" data-text="' + esc(item.w) + '"' +
           (item.r ? ' data-reading="' + esc(item.r) + '"' : '') +
@@ -1091,6 +1166,8 @@
 
     var t = labState.tab;
     var html = '<div class="pad lab">' +
+      pageHead('自写朗读', '输入任意日语 · 朗读 / 查词 / 收入积累') +
+      linkBanner('lab') +
       '<div class="seg">' +
         '<button type="button" class="seg-btn' + (t === 'speak' ? ' on' : '') + '" data-act="labTab" data-v="speak">朗读</button>' +
         '<button type="button" class="seg-btn' + (t === 'lookup' ? ' on' : '') + '" data-act="labTab" data-v="lookup">查词<span id="lab-tab-lookup-cnt">' + (hitCount ? ' ' + hitCount : '') + '</span></button>' +
@@ -1335,7 +1412,82 @@
         (enrolledOk ? '<button type="button" class="btn xs primary" data-act="goto" data-to="/review">去复习</button>' : '');
     }
     haptic(14);
+    pulseGain('lab', { word: word });
     toast(enrolledOk ? (existing ? '已更新生词本并加入复习' : '已存入生词本并加入复习') : '已存入生词本（复习引擎未加载）', 2200);
+  });
+
+  // One-tap “收入积累” from lookup results: saved words + SRS enrolment.
+  YQ.action('labCollectWord', function (el) {
+    var w = el.getAttribute('data-w') || '';
+    var r = el.getAttribute('data-r') || '';
+    if (!w) return;
+
+    var meaning = '';
+    var vocab = labState.lookup && labState.lookup.vocab ? labState.lookup.vocab : [];
+    for (var vi = 0; vi < vocab.length; vi++) {
+      var row = vocab[vi];
+      if (row && String(row.w) === w) {
+        meaning = String(row.m || '');
+        if (!r) r = String(row.r || '');
+        break;
+      }
+    }
+
+    if (!state.words) state.words = { known: {}, saved: [] };
+    if (!Array.isArray(state.words.saved)) state.words.saved = [];
+    var old = null;
+    for (var si = 0; si < state.words.saved.length; si++) {
+      var item = state.words.saved[si];
+      if (item && String(item.w) === w) { old = item; break; }
+    }
+    if (old) {
+      if (r) old.r = r;
+      if (meaning && !old.m) old.m = meaning;
+    } else {
+      state.words.saved.unshift({
+        w: w, r: r, m: meaning || '（自写朗读收藏，待补充释义）', p: '自写朗读', l: '自写朗读'
+      });
+    }
+    if (typeof YQ.save === 'function') YQ.save(true);
+
+    var engine = global.YQ_SRS;
+    if (engine && typeof engine.ensureEnrolled === 'function') {
+      var key = null;
+      var meta = null;
+      if (typeof engine.getAllCards === 'function') {
+        var all = engine.getAllCards() || [];
+        for (var ci = 0; ci < all.length; ci++) {
+          var card = all[ci];
+          if (!card || String(card.w || '') !== w) continue;
+          if (card.type !== 'v' && card.type !== 'u') continue;
+          if (r && card.r && String(card.r) !== r) continue;
+          key = card.key;
+          meta = card;
+          break;
+        }
+      }
+      if (!key && typeof engine.getCard === 'function') {
+        var probe = 'v:' + w + '|' + r;
+        var probeCard = engine.getCard(probe);
+        if (probeCard) { key = probe; meta = probeCard; }
+      }
+      if (key) {
+        engine.ensureEnrolled(key, {
+          type: (meta && meta.type) || 'v', w: w, r: r || (meta && meta.r) || '',
+          m: meaning || (meta && meta.m) || '', lv: (meta && meta.lv) || 'N5', ex: (meta && meta.ex) || ''
+        });
+      } else {
+        engine.ensureEnrolled('u:' + w, {
+          type: 'u', w: w, r: r, m: meaning || '（自写朗读收藏，待补充释义）', lv: '自建', ex: ''
+        });
+      }
+      if (typeof engine.flush === 'function') engine.flush();
+    }
+
+    pulseGain('lab', { word: w });
+    haptic(12);
+    toast('已收入积累库：' + w, 1800);
+    YQ.render();
   });
 
   // =====================================================================
@@ -1851,6 +2003,7 @@
     }).join('');
 
     var html = '<div class="pad review">' +
+      linkBanner('review') +
       '<div class="seg small">' + modeButtons + '</div>' +
       '<div class="tabs-scroll" style="margin-bottom:6px">' + levelChips + '</div>' +
       '<div class="srs-statline">' +
@@ -1989,7 +2142,11 @@
 
   YQ.action('srsDrillCommit', function (el) {
     var g = parseInt(el.getAttribute('data-g'), 10) || 3;
+    var cur = currentItem(engineRef(), reviewSession);
+    // Round 3 passed = the card cleared the full 3-round drill.
+    var mastered = !!(cur && cur.item && cur.item.round >= 3 && g >= 3);
     commitReviewGrade(g);
+    if (mastered) pulseGain('review', {});
   });
 
   YQ.action('reviewReveal', function () {
@@ -2016,7 +2173,10 @@
 
   YQ.action('srsGrade', function (el) {
     var grade = parseInt(el.getAttribute('data-g'), 10);
-    if (grade >= 1 && grade <= 4) commitReviewGrade(grade);
+    if (grade >= 1 && grade <= 4) {
+      commitReviewGrade(grade);
+      if (grade >= 3) pulseGain('review', {});
+    }
   });
 
   YQ.action('reviewResume', function () {
@@ -2076,6 +2236,39 @@
   var kjCurrent = null;
   var kjCache = { src: null, list: null, map: null };
   var kjTimer = null;
+  // False until the learner explicitly taps a level tab; while false the
+  // INHERITED tab wins whenever there is at least one inherited kanji.
+  var kjLevelPicked = false;
+
+  function inheritedKanjiData() {
+    var p = progressRef();
+    if (!p || typeof p.getInheritedKanji !== 'function') return { list: [], sources: {} };
+    try {
+      var data = p.getInheritedKanji() || {};
+      return {
+        list: Array.isArray(data.list) ? data.list : [],
+        sources: data.sources && typeof data.sources === 'object' ? data.sources : {}
+      };
+    } catch (e) {
+      return { list: [], sources: {} };
+    }
+  }
+
+  function isKanjiWrittenState(ch) {
+    if (!ch) return false;
+    if (state.kanji && state.kanji[ch]) return true;
+    var written = state.kana && state.kana.written;
+    if (!written) return false;
+    if (written[ch] || written['kanji:' + ch]) return true;
+    // write.js records keys as "<hira|kata>:<char>".
+    var keys = Object.keys(written);
+    for (var i = 0; i < keys.length; i++) {
+      var key = String(keys[i]);
+      var at = key.indexOf(':');
+      if (at >= 0 && key.slice(at + 1) === ch) return true;
+    }
+    return false;
+  }
 
   function kanjiSource() {
     var list = Array.isArray(global.YQ_KANJI) ? global.YQ_KANJI : [];
@@ -2128,7 +2321,17 @@
     var rawQuery = query.replace(/\s+/g, '');
     // With a query, search the whole N5–N1 bank; the level tab is only for
     // browsing so a common kanji is never "missing" from another level.
-    var list = query ? data.list : data.list.filter(function (item) { return item.lv === kjLevel; });
+    var list;
+    if (query) {
+      list = data.list;
+    } else if (kjLevel === 'INHERITED') {
+      // Kanji inherited from learned words, in the progress module's order.
+      list = inheritedKanjiData().list.map(function (item) {
+        return item && item.c && data.map[item.c] ? data.map[item.c] : item;
+      }).filter(function (item) { return !!(item && item.c); });
+    } else {
+      list = data.list.filter(function (item) { return item.lv === kjLevel; });
+    }
     if (!query) return list;
 
     return list.filter(function (item) {
@@ -2142,15 +2345,22 @@
     });
   }
 
-  function kanjiCell(item) {
+  function kanjiCell(item, inherited) {
     var reading = cleanReading(item.kun[0] || item.on[0] || '');
-    return '<button type="button" class="kj-cell" data-act="kjOpen" data-c="' + esc(item.c) + '">' +
-      '<b>' + esc(item.c) + '</b><span>' + esc(String(reading).slice(0, 7)) + '</span></button>';
+    var sources = inherited && inherited.sources ? inherited.sources[item.c] : null;
+    var from = sources && sources.length ? sources[0] : '';
+    var written = isKanjiWrittenState(item.c);
+    return '<button type="button" class="kj-cell' + (written ? ' is-written' : '') +
+      '" data-act="kjOpen" data-c="' + esc(item.c) + '">' +
+      '<b>' + esc(item.c) + '</b><span>' + esc(String(reading).slice(0, 7)) + '</span>' +
+      (from ? '<span class="kanji-from-word">出自：' + esc(from) + '</span>' : '') +
+      '</button>';
   }
 
   function kanjiGridHTML() {
     var list = kanjiFiltered();
     var shown = list.slice(0, kjShown);
+    var inherited = inheritedKanjiData();
 
     var head = '<div class="kj-count">' +
       (usingFallbackKanji() ? '内置示例 · ' : '') +
@@ -2160,11 +2370,17 @@
       '</div>';
 
     if (!list.length) {
+      if (kjLevel === 'INHERITED' && !kjQuery) {
+        return head + '<div class="empty"><div class="empty-title">还没有从已学词中继承汉字</div>' +
+          '<div class="empty-text">先背几个单词或完成一课，它们出现过的汉字会自动收拢到这里</div></div>';
+      }
       return head + '<div class="empty"><div class="empty-title">没有找到这个字</div>' +
         '<div class="empty-text">试试输入汉字，或输入「にち」「ひ」这样的假名读音</div></div>';
     }
 
-    var grid = '<div class="kj-grid">' + shown.map(kanjiCell).join('') + '</div>';
+    var grid = '<div class="kj-grid">' + shown.map(function (item) {
+      return kanjiCell(item, inherited);
+    }).join('') + '</div>';
     var more = shown.length < list.length ?
       '<button type="button" class="btn ghost wide" data-act="kjMore">加载更多（剩余 ' + (list.length - shown.length) + ' 字）</button>' : '';
     return head + grid + more;
@@ -2181,14 +2397,31 @@
       kjTimer = null;
     }
     var data = kanjiData();
+    var inherited = inheritedKanjiData();
+    if (!kjLevelPicked) {
+      kjLevel = inherited.list.length > 0 ? 'INHERITED' : 'N5';
+    }
     var counts = kanjiCounts();
-    var tabs = LEVELS.map(function (lv) {
-      return '<button type="button" class="kj-tab' + (lv === kjLevel ? ' on' : '') +
-        '" data-act="kjLevel" data-v="' + lv + '">' + lv + '<b>' + (counts[lv] || 0) + '</b></button>';
-    }).join('');
+    var tabs = '<button type="button" class="kj-tab' + (kjLevel === 'INHERITED' ? ' on' : '') +
+      '" data-act="kjLevel" data-v="INHERITED">已学词中出现<b>' + inherited.list.length + '</b></button>' +
+      LEVELS.map(function (lv) {
+        return '<button type="button" class="kj-tab' + (lv === kjLevel ? ' on' : '') +
+          '" data-act="kjLevel" data-v="' + lv + '">' + lv + '<b>' + (counts[lv] || 0) + '</b></button>';
+      }).join('');
+
+    var learnNav = '<div class="seg mb12">' +
+      '<button type="button" data-act="goto" data-to="/learn">五十音</button>' +
+      '<button type="button" data-act="goto" data-to="/learn/words">单词</button>' +
+      '<button type="button" class="on" data-act="goto" data-to="/learn/kanji">汉字</button>' +
+      '<button type="button" data-act="goto" data-to="/learn/lessons">入门课</button>' +
+      '</div>';
 
     var html = '<div class="pad kanji">' +
-      pageHead('N5–N1 常用汉字', '笔画 · 音读 / 训读 · 例词，全部可朗读',
+      learnNav +
+      linkBanner('kanji') +
+      pageHead('N5–N1 常用汉字',
+        '笔画 · 音读 / 训读 · 例词，全部可朗读' +
+          (inherited.list.length ? ' · 已学词中出现 ' + inherited.list.length + ' 个' : ''),
         '<button type="button" class="btn sm ghost" data-act="goto" data-to="/review">去复习</button>') +
       '<div class="kj-tabs">' + tabs + '</div>' +
       (usingFallbackKanji() ? '<div class="lab-note">当前展示内置示例字库；完整 2,383 字数据加载后会自动切换。</div>' : '') +
@@ -2248,6 +2481,16 @@
     var reading = firstReading(kanji);
     var meta = kanji.lv + (kanji.s ? ' · ' + kanji.s + ' 画' : ' · 笔画未知') + (kanji.m ? ' · ' + kanji.m : '');
 
+    // Words the learner already studied that contain this character.
+    var sources = inheritedKanjiData().sources[kanji.c] || [];
+    var fromWords = sources.length
+      ? '<div class="kj-label">你在这些已学词里见过它</div>' +
+        '<div class="kj-inherit-chips">' + sources.slice(0, 8).map(function (word) {
+          return '<button type="button" class="kj-read kj-inherit-chip" data-act="labSpeakText" data-text="' + esc(word) +
+            '" aria-label="朗读 ' + esc(word) + '">' + esc(word) + YQ.speakerIcon() + '</button>';
+        }).join('') + '</div>'
+      : '';
+
     var html = '<div class="kj-detail">' +
       '<div class="kj-detail-head">' +
         '<div class="kj-detail-char">' + esc(kanji.c) + '</div>' +
@@ -2259,6 +2502,7 @@
       '<div class="kj-label">音读 ON</div><div class="kj-reads">' + (on || '<span class="muted small">—</span>') + '</div>' +
       '<div class="kj-label">训读 KUN</div><div class="kj-reads">' + (kun || '<span class="muted small">—</span>') + '</div>' +
       '<div class="kj-label">例词</div><div>' + words + '</div>' +
+      fromWords +
       '<div class="kj-actions">' +
         '<button type="button" class="btn ghost" data-act="writeFromKana" data-k="' + esc(kanji.c) +
         '" data-r="' + esc(reading || kanji.c) + '">✍️ 去手写练习</button>' +
@@ -2281,8 +2525,9 @@
 
   YQ.action('kjLevel', function (el) {
     var level = el.getAttribute('data-v') || 'N5';
-    if (LEVELS.indexOf(level) < 0) return;
+    if (level !== 'INHERITED' && LEVELS.indexOf(level) < 0) return;
     kjLevel = level;
+    kjLevelPicked = true;
     kjShown = 60;
     kjQuery = '';
     YQ.render();
@@ -2311,6 +2556,7 @@
     el.textContent = '✓ 已在复习中';
     el.disabled = true;
     haptic(12);
+    pulseGain('kanji', { char: ch });
     toast('已把「' + ch + '」加入遗忘曲线复习', 2000);
   });
 
@@ -2358,6 +2604,7 @@
       reviewHash = null;
       reviewScreenRoute = null;
       kjLevel = 'N5';
+      kjLevelPicked = false;
       kjShown = 60;
       kjQuery = '';
       kjCurrent = null;
@@ -2388,7 +2635,24 @@
 
   YQ.route('/lab', labScreen);
   YQ.route('/review', reviewScreen);
-  YQ.route('/kanji', kanjiScreen);
+
+  // /kanji and /learn/kanji share this rich screen.  screens.js loads after
+  // this module and also registers '/learn/kanji' (the old light screen), so
+  // re-assert both routes before every render: the richer screen always wins
+  // regardless of script load order.
+  function registerKanjiRoutes() {
+    YQ.route('/kanji', kanjiScreen);
+    YQ.route('/learn/kanji', kanjiScreen);
+  }
+  registerKanjiRoutes();
+  if (typeof YQ.render === 'function' && !YQ.__labKanjiRouteGuard) {
+    YQ.__labKanjiRouteGuard = true;
+    var coreRender = YQ.render;
+    YQ.render = function () {
+      registerKanjiRoutes();
+      return coreRender.apply(YQ, arguments);
+    };
+  }
 
   global.YQ_LAB = {
     deinflect: deinflect,

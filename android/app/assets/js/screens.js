@@ -535,7 +535,7 @@
     var steps = (plan && plan.steps) || [];
     var total = (plan && plan.totalSteps) || steps.length;
     var done = plan && typeof plan.doneSteps === 'number' ? plan.doneSteps : 0;
-    return '<section class="card stage-plan-card" data-guide="stage-plan">' +
+    return '<section class="card stage-plan-card" data-guide="daily-plan">' +
       '<header class="stage-plan-head">' +
         '<div><span class="stage-plan-kicker">TODAY\'S PLAN</span><h2>今日循序计划</h2></div>' +
         (meta ? '<span class="stage-plan-meta">' + esc(meta) + '</span>' : '') +
@@ -805,6 +805,7 @@
       : ((data && data.hint) || '');
 
     return '<div class="pad">' +
+      (YQ.Progress && YQ.Progress.renderLinkBanner ? YQ.Progress.renderLinkBanner('kana') : '') +
       learnTabs('/learn') +
       '<div data-guide="kana-hero">' + hero + '</div>' +
       '<div class="card kana-card">' +
@@ -1052,6 +1053,7 @@
       : empty('没有找到匹配单词', '试试切换假名行、级别或换个关键词');
 
     return '<div class="pad">' +
+      (YQ.Progress && YQ.Progress.renderLinkBanner ? YQ.Progress.renderLinkBanner('words') : '') +
       scopeSeg +
       '<div data-guide="word-modes" data-level="' + esc(activeLevel) + '">' + wordModeBar + '</div>' +
       '<div class="card dict-panel">' +
@@ -1211,6 +1213,7 @@
     }).join('');
 
     return '<div class="pad">' +
+      (YQ.Progress && YQ.Progress.renderLinkBanner ? YQ.Progress.renderLinkBanner('lessons') : '') +
       learnTabs('/learn/lessons') +
       '<div class="card">' +
         '<div class="row-between"><div><div class="card-title">N5→N1 系统日语课</div>' +
@@ -1290,6 +1293,58 @@
   // =====================================================================
   // 语法练习（二级页签拆分：指定出题 / 随机错题 / 记录）
   // =====================================================================
+  function currentStageInfo() {
+    var st = null;
+    if (YQ.Progress && typeof YQ.Progress.getCurrentStage === 'function') {
+      try { st = YQ.Progress.getCurrentStage(); } catch (e) { st = null; }
+    }
+    if (!st || typeof st !== 'object') st = {};
+    var stage = st.stage || 'S0';
+    if (stage !== 'S0' && !/^N[1-5]$/.test(stage)) stage = 'S0';
+    return { stage: stage, label: st.label || (stage === 'S0' ? 'S0 零基础' : stage) };
+  }
+
+  function renderPracticeInheritCard() {
+    var info = currentStageInfo();
+    var isZero = info.stage === 'S0';
+    var note = isZero
+      ? '当前处于 S0 零基础阶段，建议先完成五十音与入门短句；也可随时提前体验 N5 入门语法'
+      : '基于你的当前阶段与已学系统课，优先抽取匹配语法题';
+    var cta = isZero
+      ? '<button type="button" class="btn primary sm" data-act="practiceStageStart" data-stage="N5" data-count="5">体验 N5 入门 5 题</button>'
+      : '<button type="button" class="btn primary sm" data-act="practiceStageStart" data-stage="' + esc(info.stage) + '" data-count="8">▶ 开始本阶段语法练习</button>';
+    return '<section class="card action-card practice-inherit" data-guide="practice-inherit">' +
+      '<div class="ac-text">' +
+        '<div class="ac-title">承接主线 · 本阶段推荐语法 <span class="hg-tag-en">' + esc(info.stage) + '</span></div>' +
+        '<div class="muted tiny">' + esc(note) + '</div>' +
+      '</div>' +
+      cta +
+      '</section>';
+  }
+
+  function stageInheritedGrammarQuestions(stage, count) {
+    var P = YQ.Progress;
+    var pool = [];
+    if (P && typeof P.getLessonGrammarQuestions === 'function' && typeof P.getEnrolledLessons === 'function') {
+      try {
+        (P.getEnrolledLessons() || []).forEach(function (lesson) {
+          if (!lesson || String(lesson.lv) !== String(stage)) return;
+          pool = pool.concat(P.getLessonGrammarQuestions(lesson) || []);
+        });
+      } catch (e) {}
+    }
+    var seen = {}, out = [];
+    pool.forEach(function (q) {
+      if (!q || q.i === undefined || seen[q.i]) return;
+      seen[q.i] = 1;
+      out.push(q);
+    });
+    if (!out.length && D && typeof D.randomQuestions === 'function') {
+      try { out = D.randomQuestions(stage, count) || []; } catch (e2) { out = []; }
+    }
+    return out.slice(0, count);
+  }
+
   function practice() {
     var level = state.settings.level;
     var tab = practiceTab || 'gen';
@@ -1339,6 +1394,8 @@
 
     return '<div class="pad">' +
       pageHead('语法题库刷题', '904 个 N5–N1 语法点 · 选择 / 排序 / 星号题') +
+      (YQ.Progress && YQ.Progress.renderLinkBanner ? YQ.Progress.renderLinkBanner('practice') : '') +
+      renderPracticeInheritCard() +
       tabs + body +
       '</div>';
   }
@@ -1354,6 +1411,7 @@
     var rate = answered ? Math.round((correct / answered) * 100) : 0;
 
     return '<div class="pad">' +
+      (YQ.Progress && YQ.Progress.renderAccumulationDashboard ? YQ.Progress.renderAccumulationDashboard() : '') +
       '<header class="me-head">' +
         '<div class="me-avatar">や</div>' +
         '<div><div class="me-name">YakiQuiz</div><div class="muted tiny">N5–N1 · 单词 · 汉字 · 遗忘曲线复习</div></div>' +
@@ -1401,6 +1459,7 @@
     return '<div class="pad">' +
       '<button class="back-btn" data-act="back" data-fallback="/me">← 返回' + esc(YQ.prevLabel('我的')) + '</button>' +
       pageHead('错题本', list.length ? '共 ' + list.length + ' 道待复习' : '', list.length ? '<button class="btn primary sm" data-act="startReview">复习</button>' : '') +
+      (YQ.Progress && YQ.Progress.renderLinkBanner ? YQ.Progress.renderLinkBanner('wrong') : '') +
       (list.length ? rows : empty('还没有错题', '做错的题会自动出现在这里')) +
       '</div>';
   }
@@ -1508,7 +1567,7 @@
     var lessonTotal = statNum('lessons', 30);
     return '<div class="pad">' +
       '<button class="back-btn" data-act="back" data-fallback="/me">← 返回' + esc(YQ.prevLabel('我的')) + '</button>' +
-      pageHead('关于', 'YAKIQUIZ ANDROID // v3.0.0') +
+      pageHead('关于', 'YAKIQUIZ ANDROID // v3.0.1') +
       '<section class="card">' +
         '<div class="card-title">这是什么</div>' +
         '<p class="about-p">这是把 Windows 版「YakiQuiz 做题机」移植到安卓的应用。v2.0 将它扩展为完整的 N5→N1 学习体系：五十音、' +
@@ -2169,6 +2228,27 @@
     });
   });
 
+  YQ.action('practiceStageStart', function (el) {
+    var stage = el && el.getAttribute ? (el.getAttribute('data-stage') || '') : '';
+    if (!/^N[1-5]$/.test(stage)) {
+      stage = currentStageInfo().stage;
+      if (!/^N[1-5]$/.test(stage)) stage = 'N5';
+    }
+    var count = el && el.getAttribute ? parseInt(el.getAttribute('data-count'), 10) : 8;
+    if (!(count > 0)) count = 8;
+    var qs = stageInheritedGrammarQuestions(stage, count);
+    if (!qs.length) { YQ.toast('本阶段题库准备中，稍后再试'); return; }
+    if (global.YQ_QUIZ && typeof global.YQ_QUIZ.startGrammar === 'function') {
+      global.YQ_QUIZ.startGrammar({
+        title: '本阶段语法练习',
+        subtitle: stage + ' · ' + qs.length + ' 题 · 承接主线',
+        questions: qs,
+        level: stage,
+        mode: 'stage'
+      });
+    }
+  });
+
   YQ.action('startReview', function () {
     if (!state.wrong.length) { YQ.toast('错题本是空的'); return; }
     var qmap = {};
@@ -2402,8 +2482,7 @@
   YQ.route('/learn', learnKana);
   YQ.route('/learn/kana', learnKana); // alias: drill 返回 / guide 深链兼容
   YQ.route('/learn/words', learnWords);
-  YQ.route('/learn/kanji', learnKanji);
-  YQ.route('/kanji', learnKanji); // alias: progress.js deep links
+  // 汉字页统一由 lab.js 的 kanjiScreen 提供（同时注册 /kanji 与 /learn/kanji）。
   YQ.route('/learn/lessons', learnLessons);
   YQ.route('/lesson/:id', lessonDetail);
   YQ.route('/practice', practice);

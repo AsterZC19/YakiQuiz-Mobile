@@ -5,108 +5,307 @@
   var YQ = global.YQ;
   if (!YQ) return;
 
-  var SEEN_KEY = 'yq_guides_seen_v4';
+  var SEEN_KEY = 'yq_guides_seen_v5';
   var seen = {};
   try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '{}') || {}; } catch (e) { seen = {}; }
   function saveSeen() { try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch (e) {} }
 
-  // `target` may list a primary [data-guide] hook followed by graceful
+  // `target` lists a primary [data-guide] hook followed by graceful
   // fallbacks. findTarget() tries each selector in order.
   var GUIDES = [
     {
       id: 'home', code: '01', name: '今日首页',
       steps: [
         {
-          target: '[data-guide="home-spine"], .spine-card, .hero-card',
+          target: '[data-guide="home-spine"], .spine-card',
           title: '统一进阶脊柱 S0 → N1',
-          body: '不会 → 巩固 统一成一条主线：自动继承上一步成果，右上角「切换起点」可随时切到零基础或 N5~N1。'
+          body: '不会 → 巩固 统一成一条主线：自动继承五十音、词库、汉字、系统课与语法的全部进度，右上角可随时切换起点。',
+          link: '联动：汇总五十音、词库、汉字、课程、语法全部进度'
         },
-        { target: '[data-guide="preview-words"]', title: '点词直接发声', body: '今日新词可直接点读试听 VOICEVOX 发音。' },
-        { target: '.tb-menu', title: '全部功能菜单', body: '五十音、词库、汉字、系统课、自写朗读都在这里。' },
-        { target: '.tb-guide', title: '随时重看引导', body: '首次自动弹一次，以后随时点这里重看。' }
+        {
+          target: '[data-guide="daily-plan"], .daily-stage-banner, .stage-plan-card, .card',
+          title: '今日循序计划',
+          body: '按当前等级拆成今天能完成的小步：零基础先假名、真词、短句，N5+ 再逐步加入语法与长文。',
+          link: '联动：零基础只推假名+真词+短句，N5+ 逐步解锁语法'
+        },
+        {
+          target: '.tb-menu',
+          title: '三级主次菜单',
+          body: '左侧菜单切换起点与全部模块；中部高亮当前主修，避免在功能之间迷路。',
+          link: '联动：顶部切换起点，中部高亮当前主修模块'
+        },
+        {
+          target: '.tb-guide',
+          title: '视觉引导与联动地图',
+          body: '第一次进入自动弹一次；以后任意页面点右上角「引导」，都能重看当前页的视觉说明。',
+          link: '联动：任意页面点此重看本页引导'
+        }
       ]
     },
     {
       id: 'daily', code: '02', name: '每日学习',
       steps: [
-        { target: '[data-guide="daily-next"]', title: '一键继续下一步', body: '自动跳到今天未完成的下一项任务。' },
-        { target: '[data-guide="daily-t2"]', title: '今日 10 词', body: '点词预听，点下方按钮速记并自动加入复习。' }
+        {
+          target: '[data-guide="daily-plan"], .daily-stage-banner, .stage-plan-card, .card',
+          title: '按等级定制今日任务',
+          body: '从 S0 到 N1 自动排程：当天任务、完成数与推荐下一步都随等级变化。',
+          link: '联动：每完成一步实时推进主线漏斗'
+        },
+        {
+          target: '[data-guide="daily-next"], .daily-step-card, .stage-step.next',
+          title: '逐步解锁不跳级',
+          body: '上一步通过才会解锁下一步；S0 先学 5 个假名，随即用它们拼出第一批真实单词。',
+          link: '联动：S0 学满 5 假名自动解锁第 2 步真词'
+        }
       ]
     },
     {
       id: 'learn', code: '03', name: '五十音',
       steps: [
         {
-          target: '[data-guide="kana-hero"], .kana-hero, .kana-card',
-          title: '掌握度热力总览 & 推荐入口',
-          body: '顶部四段热度条汇总平假名 / 片假名的掌握进度，并推荐今天最值得练的一组。'
+          target: '[data-guide="link-banner"], [data-guide="kana-hero"], .kana-hero',
+          title: '假名掌握度与下游解锁',
+          body: '顶部热度条汇总平假名 / 片假名掌握度，并提示下一批可解锁的真词与课程。',
+          link: '联动：每学会假名 → 自动解锁词库里的「当前可学」真词'
         },
         {
-          target: '[data-guide="kana-modes"], .drill-modes, .row-actions',
-          title: '趣味新玩法',
-          body: '60秒冲刺 / 近音听辨 / 薄弱专练：三种短时高效模式，随时开一局。'
+          target: '[data-guide="kana-modes"], .drill-modes',
+          title: '四大高效训练模式',
+          body: '60 秒冲刺、近音听辨、薄弱专练与平片同步：短时高频，按行推进。',
+          link: '联动：平片同步从 あ⇄ア 按行推进，片假名落后自动 1.8× 追赶'
         },
         {
           target: '[data-guide="kana-grid"], .kana-grid',
-          title: '五十音热力总表',
-          body: '点击看字源口诀与易混对比：每一格同时显示平假名、片假名与罗马音。'
+          title: '平片同格热力总表',
+          body: '每格同时显示平假名、片假名与罗马音；点开可看字源口诀与易混对比。',
+          link: '联动：点格子看双字源口诀与「别和它们搞混」对比'
         }
       ]
     },
     {
-      id: 'words', code: '04', name: '词库词典',
+      id: 'kana-drill', code: '04', name: '假名实战',
       steps: [
         {
-          target: '[data-guide="word-modes"], .drill-modes, .row-actions',
-          title: '词库主动玩法',
-          body: '字块拼词 & 卡片快刷：把单词拆成可拖拽的假名字块，或用三档评分快速过词。'
+          target: '#view .card, .sprint-hud, .mp-cats',
+          title: '假名实战与即时积累',
+          body: '在限时与听辨中答题，答对即累积假名热力，并同步解锁可拼读的新词。',
+          link: '联动：答对自动提升假名热力色，并解锁对应新单词'
+        },
+        {
+          target: '.comfort-dock',
+          title: '底部拇指操作条',
+          body: '拇指区集中重听、0.72× 慢速与提示，单手也能稳稳完成一局。',
+          link: '联动：单手随时重听标准音与 0.72× 慢速'
+        }
+      ]
+    },
+    {
+      id: 'words', code: '05', name: '词库词典',
+      steps: [
+        {
+          target: '[data-guide="link-banner"], [data-guide="word-modes"], .drill-modes',
+          title: '字块拼词 & 卡片快刷',
+          body: '字块拼词把单词拆成可点假名，卡片快刷用三档自评快速过词。',
+          link: '联动：优先练已学假名/完课解锁词，零陌生词挫败感'
         },
         {
           target: '[data-guide="word-tabs"], .seg',
-          title: '五十音十行分类 & 已学单词专区',
-          body: 'あ〜わ十行快速索引，右侧专区集中回看所有学过的词。'
+          title: '五十音词典 & 已学单词库',
+          body: 'あ〜わ十行索引离线词典；「已学单词」集中回看练过、收藏与完课解锁的词。',
+          link: '联动：所有练过的词自动沉淀进「已学单词」与汉字库'
         },
         {
           target: '[data-guide="word-list"], .word-list',
-          title: '单词发音与逐拍高亮',
-          body: '点朗读后每个假名逐拍亮起，跟着高亮跟读，节奏和长音一眼看清。'
+          title: '实时逐拍高亮朗读',
+          body: '朗读时每个假名逐拍高亮，长音、促音与节奏一眼看清，跟读更准。',
+          link: '联动：学过的词会自动点亮「汉字」页对应汉字'
         }
       ]
     },
     {
-      id: 'kanji', code: '05', name: '汉字',
+      id: 'word-drill', code: '06', name: '单词拼练',
       steps: [
-        { target: '.kj-tabs', title: '分级查字', body: '覆盖 N5–N1 共 2,383 个常用汉字。' },
-        { target: '.kj-grid', title: '看读音与组词', body: '点汉字查看音训读和可朗读例词，支持手写。' }
+        {
+          target: '[data-wd-scope], .seg, #view .card',
+          title: '默认「当前可学」继承词池',
+          body: '默认继承「当前可学」词池：只出现已学假名与系统课解锁的词，不塞陌生词。',
+          link: '联动：承接五十音与系统课已解锁词汇'
+        },
+        {
+          target: '.tile-tray, .qcard, .wd-quick-card, .wd-play, #view .card',
+          title: '主动拼词与三档自评',
+          body: '点字块主动拼词，答完用不会 / 吃力 / 秒认三档自评，结果直接写入 FSRS。',
+          link: '联动：答完直写 FSRS 遗忘曲线并点亮词中汉字'
+        }
       ]
     },
     {
-      id: 'lessons', code: '06', name: '系统课',
+      id: 'kanji', code: '07', name: '汉字',
       steps: [
-        { target: '.tabs-scroll', title: '六阶段路线', body: '按 S0 零基础 → N1 顺序推进 30 节系统课。' },
-        { target: '.lesson-card', title: '点进上课', body: '内含例句点读、核心词表与随堂小测。' }
+        {
+          target: '.kj-tabs',
+          title: '置顶「已学词中出现」',
+          body: '默认置顶「已学词中出现」：从你真正见过的单词里提取汉字，拒绝死背生字。',
+          link: '联动：优先提取你学过的单词里的汉字，拒绝死背生字'
+        },
+        {
+          target: '.kj-grid',
+          title: '音训读、例词与田字格手写',
+          body: '点字看音读、训读与可朗读例词；田字格描红手写，写完即计入积累。',
+          link: '联动：手写描红或 +复习 后自动计入汉字积累账本'
+        }
       ]
     },
     {
-      id: 'review', code: '07', name: '遗忘复习',
+      id: 'lessons', code: '08', name: '系统课',
       steps: [
-        { target: '.seg', title: '三轮强化 / 闪卡', body: '默认三轮强化：每词必过听音选义、假名/罗马音、拼写三关。' },
-        { target: '.srs-card', title: '答错自动重考', body: '3 关全过自动写入遗忘曲线，答错会穿插回来重练。' }
+        {
+          target: '.tabs-scroll, .seg',
+          title: 'S0 → N1 六阶 30 课',
+          body: 'S0 → N1 六阶共 30 课，按阶段循序推进语法与句型，学完自动接续下一课。',
+          link: '联动：按阶段循序推进语法与句型体系'
+        },
+        {
+          target: '.lesson-card',
+          title: '完课一键全量继承',
+          body: '点「标记为已学」一键全量继承：本课单词、汉字与语法分别注入词库、汉字页与题库。',
+          link: '联动：点「标记为已学」自动把本课词、字、语法注入各模块'
+        }
       ]
     },
     {
-      id: 'practice', code: '08', name: '语法刷题',
+      id: 'lesson-detail', code: '09', name: '课文精讲',
       steps: [
-        { target: '.seg', title: '切换刷题方式', body: '支持指定语法出题、随机/错题专练与记录回看。' },
-        { target: '.card', title: '全句点读', body: '做题和交卷解析里的日语均可点击发声。' }
+        {
+          target: '.card',
+          title: '课文精讲与例句点读',
+          body: '课文分段精讲，例句、单词与讲解中的日语均可点读，离线 VOICEVOX 发音。',
+          link: '联动：每句日语均支持离线 VOICEVOX 朗读'
+        },
+        {
+          target: '[data-act="lessonDone"], .handoff-card',
+          title: '完课成果无缝接力',
+          body: '完课后接力卡直达「练本课词 / 刷本课语法」，成果不落地、不重复找入口。',
+          link: '联动：完课立刻弹出「练本课词 / 刷本课语法」直达卡'
+        }
       ]
     },
     {
-      id: 'lab', code: '09', name: '自写朗读',
+      id: 'review', code: '10', name: '遗忘复习',
       steps: [
-        { target: '#lab-input', title: '输入或手写日语', body: '支持日语键盘与系统手写，写什么读什么。' },
-        { target: '.lab-tools', title: '慢速与跟读', body: '支持 0.72× 慢速、循环 3 次与影子跟读。' },
-        { target: '.seg', title: '查词与存生词', body: '切页签自动还原动词变形查词，或一键存生词本。' }
+        {
+          target: '.seg',
+          title: '三轮主动强化 vs 闪卡',
+          body: '「三轮强化」逐词过三关，「快速闪卡」适合通勤碎片时间；所有到期项统一汇总。',
+          link: '联动：汇集词库、汉字、自写朗读加入的全部到期项'
+        },
+        {
+          target: '.srs-card, .card',
+          title: '听音→假名→拼写三关',
+          body: '听音选义 → 认假名 / 罗马音 → 拼写，三关全过才升入熟悉与巩固。',
+          link: '联动：三关全过才升入「熟悉 / 巩固」高阶漏斗'
+        }
+      ]
+    },
+    {
+      id: 'practice', code: '11', name: '语法刷题',
+      steps: [
+        {
+          target: '[data-guide="practice-inherit"], .card',
+          title: '承接当前阶段语法',
+          body: '按当前等级与已完课语法推荐题目，也可输入今天学过的语法点定向出题。',
+          link: '联动：优先推荐你当前等级与已完课解锁的语法题'
+        },
+        {
+          target: '.seg',
+          title: '指定考点 / 随机 / 错题专练',
+          body: '指定考点、随机抽题、错题专练三档切换；答错即时进入错题本与首页巩固队列。',
+          link: '联动：答错自动进入错题本与首页巩固队列'
+        }
+      ]
+    },
+    {
+      id: 'quiz', code: '12', name: '语法答题',
+      steps: [
+        {
+          target: '.stem',
+          title: '题干分段点读与星号槽位',
+          body: '题干按句段可点读，星号槽位清晰标出待填成分，点哪里读哪里。',
+          link: '联动：点击任意日语句段即时朗读'
+        },
+        {
+          target: '.opts, .options, .opt-row',
+          title: '作答与自动错题收录',
+          body: '选项作答后自动判分并收录错题，交卷同步更新语法掌握度与错题本。',
+          link: '联动：交卷后自动更新语法掌握度与错题本'
+        }
+      ]
+    },
+    {
+      id: 'result', code: '13', name: '交卷结果',
+      steps: [
+        {
+          target: '.result-filter, .answer-sheet',
+          title: '红绿答题卡秒速定位',
+          body: '红绿答题卡一览对错，支持全部 / 错题 / 正确筛选，点题号平滑跳到解析。',
+          link: '联动：一键筛选错题、点击题号平滑直达解析'
+        },
+        {
+          target: '.review-card',
+          title: '逐项解析与下一步衔接',
+          body: '逐项回看题干、选项与讲解；底部可一键重做或继续巩固错题。',
+          link: '联动：错题已自动入库，底部可一键继续巩固'
+        }
+      ]
+    },
+    {
+      id: 'lab', code: '14', name: '自写朗读',
+      steps: [
+        {
+          target: '#lab-input, .lab-textarea, .lab-tools, .card',
+          title: '任意日语离线朗读与查词',
+          body: '输入或手写任意日语，离线朗读并自动识别你已学过的词与汉字。',
+          link: '联动：自动识别并标出「你已学过的词与汉字」！'
+        },
+        {
+          target: '.lab-tools, .seg, .card',
+          title: '慢速、循环与影子跟读',
+          body: '0.72× 慢速、循环与影子跟读；陌生词一键收入词库，直接进入复习。',
+          link: '联动：陌生词可一键「+ 收入词库积累」进入复习'
+        }
+      ]
+    },
+    {
+      id: 'me', code: '15', name: '我的',
+      steps: [
+        {
+          target: '[data-guide="me-trophy"], .accum-dash, .stat-grid, .card',
+          title: '学习积累总账本',
+          body: '五维总账汇总假名、单词、汉字、系统课与语法积累，连续天数与正确率一目了然。',
+          link: '联动：五维展示假名/词/字/课/语法全部沉淀成果'
+        }
+      ]
+    },
+    {
+      id: 'wrong', code: '16', name: '错题本',
+      steps: [
+        {
+          target: '.card, .wrong-row',
+          title: '错题清零机制',
+          body: '每道错题记录错误次数；重做答对一次扣减，清零即自动从错题本毕业。',
+          link: '联动：重做答对一次扣减错次，清零即从错题本毕业！'
+        }
+      ]
+    },
+    {
+      id: 'write', code: '17', name: '手写练习',
+      steps: [
+        {
+          target: 'canvas, #pad, .card',
+          title: '田字格描红手写',
+          body: '米字格 / 田字格描红手写，支持临摹与默写；写完点「写对了」即点亮该字积累。',
+          link: '联动：写完点「写对了」立即点亮该字积累进度'
+        }
       ]
     }
   ];
@@ -114,17 +313,49 @@
   var GUIDE_MAP = {};
   GUIDES.forEach(function (g) { GUIDE_MAP[g.id] = g; });
 
+  var GUIDE_ROUTES = {
+    home: '/home',
+    daily: '/daily',
+    learn: '/learn',
+    'kana-drill': '/kana-drill',
+    words: '/learn/words',
+    'word-drill': '/word-drill',
+    kanji: '/kanji',
+    lessons: '/learn/lessons',
+    'lesson-detail': '/learn/lessons',
+    review: '/review',
+    practice: '/practice',
+    quiz: '/quiz',
+    result: '/result',
+    lab: '/lab',
+    me: '/me',
+    wrong: '/me/wrong',
+    write: '/write'
+  };
+
+  // Auto-spotlight only on calm hub screens. Mid-drill screens stay quiet
+  // until the user explicitly taps the top-bar 引导 button.
+  var AUTO_HUB = { home: 1, learn: 1, words: 1, kanji: 1, review: 1, lab: 1 };
+
   function guideIdForRoute(routeName) {
-    if (!routeName || routeName === '/home') return 'home';
-    if (routeName === '/daily') return 'daily';
-    if (routeName === '/learn/kana') return 'learn';
-    if (routeName === '/learn') return 'learn';
-    if (routeName === '/learn/words') return 'words';
-    if (routeName === '/learn/lessons') return 'lessons';
-    if (routeName === '/kanji') return 'kanji';
-    if (routeName === '/review') return 'review';
-    if (routeName === '/practice') return 'practice';
-    if (routeName === '/lab') return 'lab';
+    var path = String(routeName || '').replace(/^#/, '').split('?')[0].split('#')[0].replace(/\/+$/, '');
+    if (!path || path === '/' || path === '/home') return 'home';
+    if (path === '/daily') return 'daily';
+    if (path === '/learn' || path === '/learn/kana') return 'learn';
+    if (path === '/kana-drill') return 'kana-drill';
+    if (path === '/learn/words') return 'words';
+    if (path === '/word-drill') return 'word-drill';
+    if (path === '/kanji' || path === '/learn/kanji') return 'kanji';
+    if (path === '/learn/lessons') return 'lessons';
+    if (path.indexOf('/lesson/') === 0) return 'lesson-detail';
+    if (path === '/review') return 'review';
+    if (path === '/practice') return 'practice';
+    if (path === '/quiz') return 'quiz';
+    if (path === '/result') return 'result';
+    if (path === '/lab') return 'lab';
+    if (path === '/me/wrong') return 'wrong';
+    if (path === '/me') return 'me';
+    if (path === '/write') return 'write';
     return null;
   }
 
@@ -142,6 +373,37 @@
   var caf = global.cancelAnimationFrame
     ? function (id) { global.cancelAnimationFrame(id); }
     : function (id) { clearTimeout(id); };
+
+  function ensureStyles() {
+    if (document.getElementById('yq-guide-extra-styles')) return;
+    var css = [
+      '.guide-link-tag{margin-top:9px;padding:6px 9px;background:var(--signal-tint,#F4F6DC);border-left:2px solid var(--hg-volt,#D4E100);font-size:11px;line-height:1.55;color:var(--ink2,#555);letter-spacing:.01em;}',
+      '.guide-map{margin:0 0 16px;padding:13px;background:var(--card,#fff);border:1px solid var(--line,#ddd);border-top:3px solid var(--hg-volt,#D4E100);box-shadow:var(--shadow,0 6px 18px rgba(0,0,0,.08));}',
+      '.guide-map-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:11px;}',
+      '.guide-map-head b{font-size:14.5px;letter-spacing:.02em;color:var(--ink,#222);}',
+      '.guide-map-head span{font-size:10px;color:var(--ink3,#888);letter-spacing:.06em;white-space:nowrap;}',
+      '.guide-map-flow{display:flex;flex-wrap:wrap;align-items:center;gap:7px;}',
+      '.guide-map-stage{display:flex;align-items:center;flex-wrap:wrap;gap:5px;min-width:0;}',
+      '.guide-map-code{flex:none;font-family:var(--font-display,sans-serif);font-size:10px;font-weight:700;letter-spacing:.1em;color:var(--pink-d,#9aa300);}',
+      '.guide-map-node{display:inline-flex;flex-direction:column;align-items:flex-start;gap:1px;min-height:38px;padding:5px 8px;border:1px solid var(--line,#ddd);background:var(--surface-soft,#f5f5f2);color:var(--ink,#222);font-size:11.5px;font-weight:700;line-height:1.3;text-align:left;}',
+      '.guide-map-node b{font-size:11.5px;font-weight:700;}',
+      '.guide-map-node em{font-style:normal;font-size:9.5px;font-weight:500;color:var(--ink3,#888);letter-spacing:.02em;}',
+      '.guide-map-node:active{border-color:var(--pink,#D4E100);background:var(--signal-tint,#F4F6DC);}',
+      '.guide-map-arrow{flex:none;font-size:11px;color:var(--pink-d,#9aa300);}',
+      '.guide-map-amp{font-size:10px;color:var(--ink3,#888);}',
+      '.guide-map-side{flex-direction:row;align-items:center;gap:6px;margin-top:7px;}',
+      '.guide-list .guide-row{flex-wrap:wrap;}',
+      '.guide-list .guide-row .gr-main{flex:1 1 120px;}',
+      '.guide-open-btn{flex:none;font-size:10.5px;padding:6px 8px;white-space:nowrap;}',
+      '.guides-screen .page-head{align-items:flex-start;}',
+      '@media (max-width:420px){.guide-map{padding:11px;}.guide-map-flow{gap:6px;}.guide-map-node{padding:4px 7px;}.guide-map-head span{display:none;}}'
+    ].join('');
+    var style = document.createElement('style');
+    style.id = 'yq-guide-extra-styles';
+    style.type = 'text/css';
+    style.appendChild(document.createTextNode(css));
+    (document.head || document.documentElement).appendChild(style);
+  }
 
   function ensureLayer() {
     var layer = document.getElementById('spot-layer');
@@ -270,6 +532,9 @@
 
     var vw = document.documentElement.clientWidth || window.innerWidth || 412;
     var vh = window.innerHeight || document.documentElement.clientHeight || 800;
+    if (global.visualViewport && global.visualViewport.height) {
+      vh = Math.min(vh, Math.round(global.visualViewport.height));
+    }
     var el = findTarget(step.target);
 
     if (!el) {
@@ -320,12 +585,16 @@
     var cardLeft = Math.max(12, Math.min(vw - cardW - 12, targetCenterX - cardW / 2));
     card.style.left = cardLeft + 'px';
 
-    var cardH = Math.min(card.offsetHeight || 150, vh - 24);
+    // Hard viewport clamp: top must stay inside [12, vh - cardHeight - 16]
+    // so the card can never clip above the status bar or below the screen.
+    var cardH = Math.min(card.offsetHeight || 150, Math.max(120, vh - 28));
     var spaceBelow = vh - bottom - 14;
     var spaceAbove = top - 14;
     var placeBelow = spaceBelow >= cardH + 8 || spaceBelow >= spaceAbove;
     var cardTop = placeBelow ? bottom + 10 : top - cardH - 10;
-    cardTop = Math.max(10, Math.min(vh - cardH - 10, cardTop));
+    var minTop = 12;
+    var maxTop = Math.max(minTop, vh - cardH - 16);
+    cardTop = Math.max(minTop, Math.min(maxTop, cardTop));
     card.style.top = cardTop + 'px';
 
     if (arrow) {
@@ -338,6 +607,7 @@
 
   function renderStep() {
     if (!activeGuide) return;
+    ensureStyles();
     var layer = ensureLayer();
     var card = document.getElementById('spot-card');
     if (!card) return;
@@ -361,6 +631,7 @@
       '<div class="guide-progress" aria-hidden="true">' + progress + '</div>' +
       '<div class="spot-title guide-title">' + YQ.esc(step.title) + '</div>' +
       '<div class="spot-desc guide-desc">' + YQ.esc(step.body) + '</div>' +
+      (step.link ? '<div class="guide-link-tag">⇄ ' + YQ.esc(step.link) + '</div>' : '') +
       '<div class="guide-card-foot">' +
         '<button type="button" class="btn ghost xs guide-prev" data-act="guidePrev"' + (isFirst ? ' disabled' : '') + '>上一步</button>' +
         '<button type="button" class="btn primary xs guide-next" data-act="guideNext">' +
@@ -400,7 +671,10 @@
     }
   }
 
-  function open(id) {
+  function open(id, force) {
+    if (!id && force) {
+      id = guideIdForRoute(YQ.current ? YQ.current().name : '/home');
+    }
     var g = GUIDE_MAP[id];
     if (!g) { YQ.go('/guides'); return false; }
     if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
@@ -429,7 +703,7 @@
   function maybeAutoShow(routeName) {
     if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
     var id = guideIdForRoute(routeName);
-    if (!id || seen[id]) return;
+    if (!id || !AUTO_HUB[id] || seen[id]) return;
     autoTimer = setTimeout(function () {
       autoTimer = null;
       if (activeGuide) return;
@@ -457,26 +731,92 @@
     if (YQ.updateChrome) YQ.updateChrome();
   }
 
+  function guideRoute(id) {
+    if (id === 'lesson-detail') {
+      var lessons = global.YQ_LESSONS;
+      if (lessons && lessons.length && lessons[0] && lessons[0].i != null) {
+        return '/lesson/' + encodeURIComponent(String(lessons[0].i));
+      }
+      return '/learn/lessons';
+    }
+    return GUIDE_ROUTES[id] || '/guides';
+  }
+
+  function mapNode(title, sub, to) {
+    return '<button type="button" class="guide-map-node" data-act="guideMapJump" data-to="' + to + '">' +
+      '<b>' + title + '</b><em>' + sub + '</em>' +
+    '</button>';
+  }
+
+  function guideMapHtml() {
+    var groups = [
+      { code: '01', nodes: [mapNode('五十音', '(平片同步)', '/learn')] },
+      { code: '02', nodes: [mapNode('单词', '(拼词/快刷)', '/learn/words')] },
+      {
+        code: '03',
+        nodes: [
+          mapNode('汉字', '(出自已学词)', '/kanji'),
+          mapNode('系统课', '(30课)', '/learn/lessons')
+        ]
+      },
+      {
+        code: '04',
+        nodes: [
+          mapNode('语法刷题', '(指定/随机)', '/practice'),
+          mapNode('错题清零', '(答对即毕业)', '/me/wrong')
+        ]
+      },
+      {
+        code: '05',
+        nodes: [
+          mapNode('遗忘巩固', '(三关全过)', '/review'),
+          mapNode('积累总账本', '(五维总账)', '/me')
+        ]
+      }
+    ];
+
+    var flow = groups.map(function (grp) {
+      var nodes = grp.nodes.map(function (node, index) {
+        return (index ? '<span class="guide-map-amp" aria-hidden="true">&amp;</span>' : '') + node;
+      }).join('');
+      return '<div class="guide-map-stage">' +
+        '<span class="guide-map-code">' + grp.code + '</span>' + nodes +
+      '</div>';
+    }).join('<span class="guide-map-arrow" aria-hidden="true">➔</span>');
+
+    return '<section class="guide-map" aria-label="全站积累与联动地图">' +
+      '<div class="guide-map-head"><b>全站积累与联动地图</b><span>点击节点直达</span></div>' +
+      '<div class="guide-map-flow">' + flow + '</div>' +
+      '<button type="button" class="guide-map-node guide-map-side" data-act="guideMapJump" data-to="/lab">' +
+        '<b>+ 自写朗读</b><em>随时查词补录</em>' +
+      '</button>' +
+    '</section>';
+  }
+
   function guidesScreen() {
-    var routeByGuide = {
-      home: '/home', daily: '/daily', learn: '/learn', words: '/learn/words',
-      kanji: '/kanji', lessons: '/learn/lessons', review: '/review', practice: '/practice', lab: '/lab'
-    };
+    ensureStyles();
     var rows = GUIDES.map(function (g) {
       var done = !!seen[g.id];
-      return '<div class="guide-row">' +
+      var firstTitle = g.steps[0] ? g.steps[0].title : '';
+      return '<div class="guide-row" data-guide-id="' + YQ.esc(g.id) + '">' +
         '<div class="gr-code">' + YQ.esc(g.code) + '</div>' +
-        '<div class="gr-main"><b>' + YQ.esc(g.name) + '</b><span class="badge' + (done ? ' src-jlpt' : '') + '">' + (done ? '已看' : '未看') + '</span></div>' +
-        '<button type="button" class="btn ghost xs" data-act="replayGuide" data-id="' + YQ.esc(g.id) + '" data-to="' + YQ.esc(routeByGuide[g.id]) + '">重看</button>' +
+        '<div class="gr-main">' +
+          '<div class="gr-top"><b>' + YQ.esc(g.name) + '</b>' +
+            '<span class="badge' + (done ? ' src-jlpt' : '') + '">' + (done ? '已读' : '未读') + '</span></div>' +
+          '<div class="gr-desc">' + g.steps.length + ' 步 · ' + YQ.esc(firstTitle) + '</div>' +
+        '</div>' +
+        '<button type="button" class="btn ghost xs guide-open-btn" data-act="replayGuide" data-id="' +
+          YQ.esc(g.id) + '" data-to="' + YQ.esc(guideRoute(g.id)) + '">去看看并开启引导 →</button>' +
       '</div>';
     }).join('');
 
-    return '<div class="pad">' +
+    return '<div class="pad guides-screen">' +
       '<header class="page-head">' +
-        '<div><h1>功能引导</h1></div>' +
-        '<button type="button" class="btn ghost xs" data-act="resetGuides">全部重置</button>' +
+        '<div><h1>功能引导</h1><p>17 个主功能 · 逐站点亮你的学习地图</p></div>' +
+        '<button type="button" class="btn ghost xs" data-act="resetGuides">重置全部引导</button>' +
       '</header>' +
-      rows +
+      guideMapHtml() +
+      '<div class="guide-list">' + rows + '</div>' +
     '</div>';
   }
 
@@ -484,16 +824,26 @@
   YQ.action('openPageGuide', function () {
     var cur = YQ.current ? YQ.current().name : '/home';
     var id = guideIdForRoute(cur);
-    if (id) open(id); else YQ.go('/guides');
+    if (id) open(id, true); else YQ.go('/guides');
+  });
+  YQ.action('guideMapJump', function (el) {
+    var to = el.getAttribute('data-to');
+    if (!to) return;
+    close(false);
+    YQ.haptic(6);
+    YQ.go(to);
   });
   YQ.action('replayGuide', function (el) {
     var id = el.getAttribute('data-id');
     var to = el.getAttribute('data-to');
-    if (to && YQ.current && YQ.current().name !== to) {
+    if (!id) return;
+    var curId = YQ.current ? guideIdForRoute(YQ.current().name) : null;
+    if (to && curId !== id) {
+      close(false);
       YQ.go(to);
-      setTimeout(function () { open(id); }, 320);
+      setTimeout(function () { open(id, true); }, 360);
     } else {
-      open(id);
+      open(id, true);
     }
   });
   YQ.action('guideNext', nextStep);
@@ -521,6 +871,7 @@
   global.YQ_GUIDE = {
     GUIDES: GUIDES,
     open: open,
+    start: open,
     close: close,
     isOpen: isOpen,
     maybeAutoShow: maybeAutoShow,

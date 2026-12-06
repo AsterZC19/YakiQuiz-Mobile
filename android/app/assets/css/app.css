@@ -5053,3 +5053,308 @@ body.immersive .sprint-hud { top: 0; }
   .s0-sent-audio,
   .s0-audio-btn { flex: 1 1 0; min-width: 0; min-height: 32px; }
 }
+
+/* =========================================================================
+   v2.4 — Accumulation pulses, contextual linkage, trophies & guide map
+   Strict 0px geometry · tokens only · light + dark parity
+   ========================================================================= */
+
+/* -------------------------------------------------------------------------
+   1. Accumulation gain pill (fixed pulse toast under the topbar)
+   ------------------------------------------------------------------------- */
+.gain-toast-host {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 54px) !important;
+  bottom: auto !important;
+  right: 12px;
+  left: 12px;
+  z-index: 95;
+  pointer-events: none;
+  display: flex;
+  justify-content: flex-end;
+}
+.gain-pill {
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--signal-border);
+  border-left: 3px solid var(--signal);
+  padding: 7px 11px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: .02em;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .28);
+  max-width: 100%;
+  animation: gainSlideIn .22s ease-out;
+}
+.gain-pill.out {
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: all .22s ease;
+}
+.gain-pill b,
+.gain-pill .gain-amt {
+  color: var(--ink);
+  font-family: var(--font-display);
+  letter-spacing: .04em;
+}
+@keyframes gainSlideIn {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+:root[data-theme="dark"] .gain-pill {
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .6);
+}
+
+/* -------------------------------------------------------------------------
+   2. Contextual linkage banner
+   ------------------------------------------------------------------------- */
+.link-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--signal);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink2);
+}
+.link-banner b { color: var(--ink); }
+.link-banner > div,
+.link-banner-text { min-width: 0; }
+.link-banner-cta {
+  flex: none;
+  padding: 5px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-decoration: none;
+  white-space: nowrap;
+  border: 1px solid var(--signal-border);
+  background: var(--signal-tint);
+  color: var(--ink);
+}
+.link-banner-cta:active {
+  border-color: var(--signal);
+  background: var(--signal);
+  color: var(--signal-ink, var(--ink));
+}
+
+/* -------------------------------------------------------------------------
+   3. Accumulation trophy dashboard
+   ------------------------------------------------------------------------- */
+.accum-dash {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--signal);
+  padding: 14px;
+  margin-bottom: 12px;
+}
+.accum-dash-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.accum-dash-head b {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  color: var(--ink);
+}
+.accum-dash-sub {
+  font-size: 10.5px;
+  letter-spacing: .06em;
+  color: var(--ink3);
+}
+.accum-pillar-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.accum-pillar-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.accum-pillar {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 11px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  text-align: left;
+  cursor: pointer;
+  color: var(--ink);
+  font-size: 11.5px;
+  min-width: 0;
+}
+.accum-pillar:active { border-color: var(--signal-border); }
+.accum-pillar.is-locked { opacity: .55; cursor: default; }
+.accum-pillar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.accum-pillar b {
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.accum-pillar em {
+  flex: none;
+  font-style: normal;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  color: var(--ink);
+}
+.accum-pillar span {
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--ink2);
+}
+.accum-bar {
+  height: 4px;
+  margin-top: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.accum-bar > i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--signal);
+  transition: width .25s ease;
+}
+@media (max-width: 340px) {
+  .accum-pillar-grid { grid-template-columns: minmax(0, 1fr); }
+}
+:root[data-theme="dark"] .accum-pillar { background: var(--card); }
+
+/* -------------------------------------------------------------------------
+   4. Spotlight guide tag, linkage map
+   ------------------------------------------------------------------------- */
+.guide-link-tag {
+  margin-top: 8px;
+  padding: 5px 8px;
+  background: var(--signal-tint);
+  border-left: 2px solid var(--signal);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.guide-link-tag b {
+  color: var(--ink);
+  font-weight: 700;
+}
+.guide-map {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--signal);
+}
+.guide-map-node {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--signal-border);
+  background: var(--surface-2);
+  color: var(--ink);
+  text-align: left;
+  font-size: 11.5px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.guide-map-node:active,
+.guide-map-node:hover {
+  border-color: var(--signal-border);
+  border-left-color: var(--signal);
+  background: var(--signal-tint);
+}
+.guide-map-node b {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.guide-map-node span {
+  display: block;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--ink2);
+}
+.guide-map-node i,
+.guide-map-index {
+  flex: none;
+  font-style: normal;
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  color: var(--ink3);
+  padding-top: 1px;
+}
+.guide-map-arrow {
+  text-align: center;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--ink3);
+  padding: 1px 0;
+}
+:root[data-theme="dark"] .guide-map { background: var(--surface-2); }
+:root[data-theme="dark"] .guide-map-node { background: var(--card); }
+
+/* -------------------------------------------------------------------------
+   5. Lab accumulation badge + topbar unseen-guide dot
+   ------------------------------------------------------------------------- */
+.lab-accum-badge {
+  font-size: 10.5px;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  color: var(--ink3);
+  letter-spacing: .04em;
+  white-space: nowrap;
+}
+.lab-accum-badge.on {
+  font-size: 10.5px;
+  padding: 2px 6px;
+  border: 1px solid var(--ok);
+  color: var(--ok);
+}
+.tb-guide.has-dot {
+  position: relative;
+}
+.tb-guide.has-dot::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 5px;
+  height: 5px;
+  background: #F5C518;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gain-pill,
+  .gain-pill.out,
+  .accum-bar > i {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -407,6 +407,7 @@
   function finish() {
     var total = session.questions.length;
     var correct = 0;
+    var clearedCount = 0;
     var details = [];
     var state = YQ.state;
 
@@ -425,6 +426,7 @@
           for (var j = state.wrong.length - 1; j >= 0; j--) {
             if (state.wrong[j].id === q.i) {
               state.wrong[j].n = (state.wrong[j].n || 1) - 1;
+              clearedCount++;
               if (state.wrong[j].n <= 0) state.wrong.splice(j, 1);
             }
           }
@@ -463,6 +465,9 @@
 
     YQ.recordStudy(total, correct);
     YQ.save(true);
+    if (global.YQ && global.YQ.Progress && global.YQ.Progress.pulseGain) {
+      global.YQ.Progress.pulseGain('grammar', { correct: correct, total: total, cleared: clearedCount });
+    }
     resultFilter = 'all';
     YQ.go('/result', true);
   }
@@ -551,6 +556,9 @@
     }
     var rate = Math.round((res.correct / res.total) * 100);
     var wrongN = res.total - res.correct;
+    var handoffCorrect = typeof res.correct === 'number' ? res.correct : (res.details || []).filter(function (d) { return d.ok; }).length;
+    var handoffTotal = typeof res.total === 'number' && res.total ? res.total : (res.details || []).length;
+    var handoffWrong = Math.max(0, handoffTotal - handoffCorrect);
     var backTxt = YQ.prevLabel ? YQ.prevLabel('首页') : '首页';
     if (resultFilter !== 'all' && resultFilter !== 'wrong' && resultFilter !== 'ok') resultFilter = 'all';
 
@@ -600,6 +608,9 @@
         '</div>' +
       '</div>' +
       '<div class="review-list">' + cards + '</div>' +
+      (YQ.Progress && YQ.Progress.renderHandoffCard
+        ? YQ.Progress.renderHandoffCard('grammar', { correct: handoffCorrect, wrong: handoffWrong })
+        : '') +
       '<div class="result-foot">' +
         '<div class="rf-score">得分 <b>' + res.correct + '</b> / ' + res.total + ' · 正确率 ' + rate + '%</div>' +
         '<div class="rf-actions">' +
