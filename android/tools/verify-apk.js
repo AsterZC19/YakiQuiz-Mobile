@@ -60,7 +60,11 @@ for (const m of html.matchAll(/(?:src|href)="([^"]+)"/g)) addRef(m[1]);
 const appJs = fs.readFileSync(path.join(ASSETS_DIR, 'js', 'app.js'), 'utf8');
 for (const m of appJs.matchAll(/'((?:data|js|css)\/[\w.\-]+\.(?:js|css|json))'/g)) addRef(m[1]);
 const css = fs.readFileSync(path.join(ASSETS_DIR, 'css', 'app.css'), 'utf8');
-for (const m of css.matchAll(/url\(["']?([^"')]+)["']?\)/g)) addRef(m[1]);
+for (const m of css.matchAll(/url\(["']?([^"')]+)["']?\)/g)) {
+  const raw = m[1];
+  if (!raw || /^(https?:|data:|#)/.test(raw)) continue;
+  addRef(path.posix.normalize(path.posix.join('css', raw)));
+}
 let missing = 0;
 for (const r of refs) {
   if (!entries['assets/' + r]) { bad('missing asset: assets/' + r); missing++; }
@@ -196,7 +200,7 @@ if (/launchable-activity: name='com\.yakiquiz\.app\.MainActivity'/.test(badging)
 else bad('launchable activity not found in badging');
 if (/application-label:'YakiQuiz/.test(badging)) ok('app label present');
 else bad('application label missing');
-if (/versionCode='25'\s+versionName='3\.0\.2'/.test(badging)) ok('versionCode 25 / versionName 3.0.2');
+if (/versionCode='26'\s+versionName='3\.0\.3'/.test(badging)) ok('versionCode 26 / versionName 3.0.3');
 else bad('incorrect APK version');
 if (/sdkVersion:'26'/.test(badging) && /targetSdkVersion:'34'/.test(badging)) ok('minSdk 26 / targetSdk 34');
 else bad('incorrect SDK metadata');

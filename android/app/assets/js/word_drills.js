@@ -945,10 +945,21 @@
   // ----------------------------------------------------------------- styles
   var CSS = [
     '.wd-page{padding-top:12px;padding-bottom:28px;}',
-    '.wd-page.wd-with-dock{padding-bottom:calc(94px + env(safe-area-inset-bottom));}',
-    '.wd-topbar{display:flex;align-items:center;gap:9px;margin:0 0 2px;}',
-    '.wd-back{flex:none;height:32px;padding:0 10px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink);font:700 11.5px/1 var(--font-sans);letter-spacing:.04em;}',
+    '.wd-page.wd-with-dock{padding-bottom:calc(158px + env(safe-area-inset-bottom));}',
+    '.wd-topbar{display:flex;align-items:center;gap:8px;margin:0 0 2px;}',
+    '.wd-back{flex:none;height:34px;padding:0 10px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink);font:700 13px/1 var(--font-sans);letter-spacing:.04em;}',
     '.wd-back:active{background:var(--ink);color:var(--card);}',
+    '.wd-topbar .wd-guide-btn{flex:none;min-height:34px;padding:0 11px;font-size:13px;font-weight:700;white-space:nowrap;}',
+    '.hg-thumb-dock .wd-quick-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:0;}',
+    '.hg-thumb-dock .wd-quick-actions .qcard-btn-bad,.hg-thumb-dock .wd-quick-actions .qcard-btn-hard,.hg-thumb-dock .wd-quick-actions .qcard-btn-ok{min-height:56px;display:flex;align-items:center;justify-content:center;gap:4px;font-size:16px;}',
+    '.tile-tray-row{display:flex;align-items:stretch;gap:7px;margin-top:12px;}',
+    '.tile-tray-row .tile-tray{flex:1;min-width:0;}',
+    '.tile-clear{flex:none;min-width:54px;padding:0 9px;border:1px solid var(--line-strong);background:var(--surface-2);color:var(--ink2);font-size:13px;font-weight:700;letter-spacing:.02em;}',
+    '.tile-clear:active{background:var(--ink);color:var(--card);}',
+    '.tile-tray{min-height:62px;}',
+    '.tile-slot{min-width:44px;height:48px;font-size:20px;}',
+    '.tile-bank{margin-top:14px;gap:8px;}',
+    '.tile-chip{min-height:54px;min-width:54px;font-size:24px;}',
     '.wd-topmain{flex:1;min-width:0;}',
     '.wd-eyebrow{font-family:var(--font-mono);font-size:9.5px;font-weight:700;letter-spacing:.16em;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
     '.wd-title{margin-top:3px;font-size:18px;font-weight:800;line-height:1.2;letter-spacing:.01em;color:var(--ink);}',
@@ -959,7 +970,7 @@
     '.wd-track i{display:block;height:100%;background:var(--ink);transition:width .35s ease;}',
     '.wd-scopes{display:flex;gap:6px;overflow-x:auto;padding:1px 0 5px;scrollbar-width:none;}',
     '.wd-scopes::-webkit-scrollbar{display:none;}',
-    '.wd-scopes .chip{flex:none;padding:6px 11px;font-size:11.5px;}',
+    '.wd-scopes .chip{flex:none;padding:7px 12px;font-size:13px;}',
     '.drill-mode-card.wd-mode-card{min-height:138px;text-decoration:none;}',
     '.drill-mode-card .drill-mode-badge{position:static;top:auto;right:auto;display:inline-flex;align-items:center;align-self:flex-start;margin-bottom:6px;}',
     '.drill-mode-card b{padding-right:0;}',
@@ -982,7 +993,7 @@
     '@keyframes wdOkFlash{0%{box-shadow:inset 0 0 0 2px var(--green),0 0 0 0 rgba(24,121,78,.28)}100%{box-shadow:var(--shadow)}}',
     '@keyframes wdShake{0%,100%{transform:translateX(0)}18%{transform:translateX(-5px)}36%{transform:translateX(5px)}54%{transform:translateX(-3px)}72%{transform:translateX(3px)}}',
     '.wd-prompt-tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:10px;}',
-    '.wd-prompt-tab{height:31px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink2);font-size:11.5px;font-weight:700;letter-spacing:.03em;}',
+    '.wd-prompt-tab{height:34px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink2);font-size:13px;font-weight:700;letter-spacing:.03em;}',
     '.wd-prompt-tab.on{background:var(--ink);border-color:var(--ink);color:var(--card);}',
     '.wd-prompt-tab:active{transform:translateY(1px);}',
     '.wd-prompt-body{display:flex;align-items:center;gap:12px;min-height:88px;padding:7px 2px 10px;}',
@@ -991,34 +1002,34 @@
     '.wd-audio-orb:active{background:var(--signal-tint);border-color:var(--signal);}',
     '.wd-prompt-main{flex:1;min-width:0;}',
     '.wd-prompt-kicker{font-family:var(--font-mono);font-size:9px;font-weight:700;letter-spacing:.14em;color:var(--ink3);text-transform:uppercase;}',
-    '.wd-prompt-word{margin-top:3px;font-family:var(--font-jp);font-size:31px;font-weight:800;line-height:1.15;color:var(--ink);word-break:break-all;}',
-    '.wd-prompt-meaning{margin-top:4px;font-size:11.5px;line-height:1.6;color:var(--ink2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;}',
-    '.wd-mora-count{margin-top:6px;font-family:var(--font-mono);font-size:9.5px;letter-spacing:.04em;color:var(--ink3);}',
+    '.wd-prompt-word{margin-top:3px;font-family:var(--font-jp);font-size:33px;font-weight:800;line-height:1.15;color:var(--ink);word-break:break-all;}',
+    '.wd-prompt-meaning{margin-top:6px;font-size:18px;line-height:1.6;color:var(--ink2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;}',
+    '.wd-mora-count{margin-top:6px;font-family:var(--font-mono);font-size:11px;letter-spacing:.04em;color:var(--ink3);}',
     '.tile-slot.bad{border-color:var(--red);background:var(--red-bg);color:var(--red);}',
     '.tile-slot.good{border-color:var(--green);background:var(--green-bg);color:var(--green);}',
     '.tile-chip.hint{outline:2px solid var(--signal);outline-offset:1px;animation:wdPulse .8s ease 2;}',
     '@keyframes wdPulse{0%,100%{background:var(--card)}50%{background:var(--signal-tint)}}',
-    '.wd-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:11px;}',
-    '.wd-tools .btn{min-width:0;padding:7px 3px;font-size:10.5px;letter-spacing:.01em;}',
+    '.wd-tools{display:flex;align-items:stretch;gap:7px;margin-top:11px;}',
+    '.wd-tools .btn{flex:1;min-width:0;padding:10px 6px;font-size:13px;letter-spacing:.01em;}',
     '.wd-feedback{margin-top:12px;padding:10px 11px;border:1px solid var(--line);background:var(--surface-2);}',
     '.wd-feedback.ok{border-color:var(--green-border);background:var(--green-bg);}',
     '.wd-feedback.bad{border-color:var(--red-border);background:var(--red-bg);}',
     '.wd-feedback-hd{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:13px;font-weight:800;line-height:1.3;}',
     '.wd-feedback.ok .wd-feedback-hd{color:var(--green);}',
     '.wd-feedback.bad .wd-feedback-hd{color:var(--red);}',
-    '.wd-feedback-meta{font-family:var(--font-mono);font-size:9.5px;font-weight:700;letter-spacing:.03em;color:var(--ink3);text-align:right;}',
-    '.wd-feedback-text{margin-top:5px;font-size:11.5px;line-height:1.6;color:var(--ink2);}',
+    '.wd-feedback-meta{font-family:var(--font-mono);font-size:11px;font-weight:700;letter-spacing:.03em;color:var(--ink3);text-align:right;}',
+    '.wd-feedback-text{margin-top:5px;font-size:13.5px;line-height:1.6;color:var(--ink2);}',
     '.wd-feedback-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:9px;}',
-    '.wd-feedback-actions .btn{padding:8px 5px;font-size:11px;}',
+    '.wd-feedback-actions .btn{padding:11px 6px;font-size:13px;}',
     '.wd-word-card{margin-top:10px;padding:12px;border:1px solid var(--line-strong);background:var(--card);}',
     '.wd-word-main{display:flex;align-items:center;flex-wrap:wrap;gap:8px;}',
-    '.wd-word-kanji{font-family:var(--font-jp);font-size:29px;font-weight:800;line-height:1.1;color:var(--ink);}',
-    '.wd-word-reading{font-family:var(--font-jp);font-size:13px;font-weight:700;line-height:1;color:var(--ink2);border-bottom:1px solid var(--line-strong);padding-bottom:2px;}',
-    '.wd-word-srs{margin-left:auto;font-family:var(--font-mono);font-size:9px;line-height:1.4;letter-spacing:.03em;color:var(--ink3);text-align:right;}',
-    '.wd-word-meaning{margin-top:8px;font-size:12px;line-height:1.65;color:var(--ink2);}',
+    '.wd-word-kanji{font-family:var(--font-jp);font-size:28px;font-weight:800;line-height:1.1;color:var(--ink);}',
+    '.wd-word-reading{font-family:var(--font-jp);font-size:16px;font-weight:700;line-height:1;color:var(--ink2);border-bottom:1px solid var(--line-strong);padding-bottom:2px;}',
+    '.wd-word-srs{margin-left:auto;font-family:var(--font-mono);font-size:10px;line-height:1.4;letter-spacing:.03em;color:var(--ink3);text-align:right;}',
+    '.wd-word-meaning{margin-top:8px;font-size:14.5px;line-height:1.65;color:var(--ink2);}',
     '.wd-example{display:flex;align-items:flex-start;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);}',
     '.wd-example .ex-label{flex:none;padding-top:3px;font-family:var(--font-mono);font-size:9px;letter-spacing:.1em;color:var(--ink3);}',
-    '.wd-example .kara-box{flex:1;min-width:0;padding:7px 9px;border-left-width:2px;font-size:12.5px;line-height:1.9;letter-spacing:.02em;}',
+    '.wd-example .kara-box{flex:1;min-width:0;padding:7px 9px;border-left-width:2px;font-size:14px;line-height:1.9;letter-spacing:.02em;}',
     '.wd-example .mini-speak{flex:none;margin-top:2px;}',
     '.wd-quick-card{position:relative;perspective:1100px;touch-action:pan-y;outline:none;cursor:pointer;}',
     '.wd-quick-card .qcard-inner{min-height:330px;min-height:clamp(330px,52vh,470px);}',
@@ -1029,9 +1040,9 @@
     '.wd-quick-top{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;}',
     '.wd-card-index{font-family:var(--font-mono);font-size:9.5px;font-weight:700;letter-spacing:.1em;color:var(--ink3);}',
     '.wd-quick-front-main{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;flex:1;min-height:0;width:100%;padding:10px 0;}',
-    '.wd-front-hint{max-width:250px;font-family:var(--font-sans);font-size:10.5px;font-weight:500;letter-spacing:.02em;line-height:1.5;color:var(--ink3);text-transform:none;}',
+    '.wd-front-hint{max-width:270px;font-family:var(--font-sans);font-size:13px;font-weight:500;letter-spacing:.02em;line-height:1.5;color:var(--ink3);text-transform:none;}',
     '.wd-quick-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;margin-top:auto;padding-top:9px;border-top:1px solid var(--line);}',
-    '.wd-flip-btn{height:30px;padding:0 11px;border:1px solid var(--line-strong);background:var(--surface-2);color:var(--ink);font-size:11px;font-weight:700;letter-spacing:.03em;}',
+    '.wd-flip-btn{height:34px;padding:0 13px;border:1px solid var(--line-strong);background:var(--surface-2);color:var(--ink);font-size:13px;font-weight:700;letter-spacing:.03em;}',
     '.wd-flip-btn:active{background:var(--ink);color:var(--card);}',
     '.wd-quick-back .qcard-word{font-size:26px;text-align:left;line-height:1.2;}',
     '.wd-reading-row{display:flex;align-items:stretch;gap:6px;margin:9px 0 6px;}',
@@ -1040,7 +1051,7 @@
     '.wd-reading-row .mini-speak{flex:none;align-self:center;}',
     '.wd-quick-card.flipped .wd-reading-row .kara-box .mo{animation:wdKaraSweep .56s ease both;animation-delay:calc(var(--i,0) * .06s);}',
     '@keyframes wdKaraSweep{0%,42%{background:var(--signal);color:var(--signal-ink)}100%{background:transparent;color:var(--ink)}}',
-    '.wd-quick-back .qcard-mean{font-size:12.5px;line-height:1.7;text-align:left;}',
+    '.wd-quick-back .qcard-mean{font-size:14.5px;line-height:1.7;text-align:left;}',
     '.wd-swipes{display:flex;justify-content:space-between;gap:10px;margin:8px 1px 0;font-family:var(--font-mono);font-size:9px;letter-spacing:.06em;color:var(--ink3);}',
     '.wd-quick-actions{margin-top:10px;}',
     '.wd-quick-actions .qcard-btn-bad,.wd-quick-actions .qcard-btn-hard,.wd-quick-actions .qcard-btn-ok{min-height:56px;display:flex;align-items:center;justify-content:center;gap:4px;font-size:13px;}',
@@ -1055,11 +1066,11 @@
     '.wd-summary{padding:18px 16px;}',
     '.wd-summary-eyebrow{font-family:var(--font-mono);font-size:9.5px;font-weight:700;letter-spacing:.18em;color:var(--ink3);}',
     '.wd-summary h2{margin:7px 0 4px;font-size:24px;font-weight:800;line-height:1.1;color:var(--ink);}',
-    '.wd-summary-sub{font-size:11.5px;line-height:1.6;color:var(--ink2);}',
+    '.wd-summary-sub{font-size:13px;line-height:1.6;color:var(--ink2);}',
     '.wd-summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:16px 0 12px;}',
     '.wd-summary-stat{padding:10px 5px;border:1px solid var(--line);background:var(--surface-2);text-align:center;}',
     '.wd-summary-stat b{display:block;font-family:var(--font-display);font-size:25px;font-weight:800;line-height:1;color:var(--ink);}',
-    '.wd-summary-stat span{display:block;margin-top:4px;font-size:10px;font-weight:700;color:var(--ink3);}',
+    '.wd-summary-stat span{display:block;margin-top:4px;font-size:12px;font-weight:700;color:var(--ink3);}',
     '.wd-summary-stat.easy{border-color:var(--green-border);background:var(--green-bg);}',
     '.wd-summary-stat.easy b{color:var(--green);}',
     '.wd-summary-stat.hard{border-color:var(--signal-border);background:var(--signal-tint);}',
@@ -1074,9 +1085,9 @@
     '.wd-empty{padding:20px 16px;text-align:center;}',
     '.wd-empty-mark{font-family:var(--font-display);font-size:34px;font-weight:800;line-height:1;color:var(--ink3);}',
     '.wd-empty h2{margin:8px 0 4px;font-size:18px;font-weight:800;color:var(--ink);}',
-    '.wd-empty p{margin:0 auto;max-width:290px;font-size:11.5px;line-height:1.7;color:var(--ink2);}',
+    '.wd-empty p{margin:0 auto;max-width:290px;font-size:13px;line-height:1.7;color:var(--ink2);}',
     '.wd-empty .wd-summary-actions{margin-top:15px;}',
-    '@media (max-width:360px){.drill-mode-card.wd-mode-card{min-height:128px;padding:11px 10px 10px;}.drill-mode-card.wd-mode-card b{font-size:14px;}.drill-mode-card.wd-mode-card span{font-size:10px;}.wd-prompt-word{font-size:27px;}.wd-quick-actions .qcard-btn-bad,.wd-quick-actions .qcard-btn-hard,.wd-quick-actions .qcard-btn-ok{font-size:11.5px;min-height:52px;}}',
+    '@media (max-width:360px){.drill-mode-card.wd-mode-card{min-height:128px;padding:11px 10px 10px;}.drill-mode-card.wd-mode-card b{font-size:14px;}.drill-mode-card.wd-mode-card span{font-size:12px;}.wd-prompt-word{font-size:29px;}.tile-chip{min-height:50px;min-width:50px;font-size:22px;}.wd-quick-actions .qcard-btn-bad,.wd-quick-actions .qcard-btn-hard,.wd-quick-actions .qcard-btn-ok{font-size:15px;min-height:54px;}}',
     '@media (prefers-reduced-motion:reduce){.wd-play.wd-correct,.wd-play.wd-wrong,.wd-quick-card,.wd-quick-card .qcard-inner,.wd-quick-card.wd-out-left,.wd-quick-card.wd-out-right,.wd-quick-card.wd-out-up,.wd-quick-card.flipped .wd-reading-row .kara-box .mo,.tile-chip.hint{animation:none!important;transition:none!important;}}'
   ].join('\n');
 
@@ -1129,7 +1140,22 @@
     }).join('');
   }
 
-  function speakWord(word, slow) {
+  function visibleSpeakerEl() {
+    if (!global.document || typeof global.document.querySelector !== 'function') return null;
+    var page = global.document.querySelector('.wd-page');
+    if (!page) return null;
+    var card = page.querySelector('.wd-quick-card');
+    if (card) {
+      var flipped = false;
+      try { flipped = card.classList.contains('flipped'); } catch (e) { /* ignore */ }
+      var face = card.querySelector(flipped ? '.wd-quick-back' : '.wd-quick-front');
+      var hit = face && face.querySelector('.speak-btn, .mini-speak, [data-act="speak"]');
+      if (hit) return hit;
+    }
+    return page.querySelector('.wd-audio-orb, .wd-word-main .speak-btn, .wd-word-main .mini-speak, .wd-word-main [data-act="speak"], .speak-btn, .mini-speak');
+  }
+
+  function speakWord(word, slow, el) {
     if (!word || !YQ || typeof YQ.speak !== 'function') return;
     var reading = String(word.r || '');
     var text = reading || String(word.w || '');
@@ -1139,7 +1165,9 @@
       opts.reading = reading;
       opts.isKana = true;
     }
-    if (slow) opts.rate = 0.55;
+    if (slow) opts.rate = 0.72;
+    var btn = visibleSpeakerEl() || (el && el.classList ? el : null);
+    if (btn) opts.el = btn;
     try {
       var task = YQ.speak(text, opts);
       if (task && typeof task.catch === 'function') task.catch(function () {});
@@ -1212,6 +1240,7 @@
         '<div class="wd-title">' + (quick ? '⚡ 卡片快刷' : '🧩 字块拼词') + titleBadge + '</div>' +
       '</div>' +
       '<div class="wd-progress"><b>' + info.current + ' / ' + info.total + '</b><span>' + esc(info.label) + '</span></div>' +
+      '<button type="button" class="btn ghost xs wd-guide-btn" data-act="openPageGuide">引导</button>' +
     '</div>';
   }
 
@@ -1227,7 +1256,7 @@
 
   function renderPage() {
     var info = progressInfo();
-    var hasDock = session.mode === 'tiles' && session.words.length > 0 && !session.done;
+    var hasDock = session.words.length > 0 && !session.done;
     var stage;
     if (!session.words.length) stage = renderEmpty();
     else if (session.done) stage = renderSummary();
@@ -1296,19 +1325,23 @@
   }
 
   function renderTray(tile) {
-    return '<div class="tile-tray" role="group" aria-label="答案槽">' +
-      tile.slots.map(function (id, index) {
-        var item = bankItem(tile, id);
-        if (!item) {
-          return '<span class="tile-slot" aria-label="第 ' + (index + 1) + ' 拍空槽">·</span>';
-        }
-        var cls = 'tile-slot filled';
-        if (tile.checked) {
-          cls += item.mora === tile.target[index] ? ' good' : ' bad';
-        }
-        return '<button type="button" class="' + cls + '" data-wd-act="unslot" data-i="' + index + '" aria-label="第 ' +
-          (index + 1) + ' 拍 ' + esc(item.mora) + '，点击撤回">' + esc(item.mora) + '</button>';
-      }).join('') +
+    var locked = tile.correct || tile.revealed;
+    return '<div class="tile-tray-row">' +
+      '<div class="tile-tray" role="group" aria-label="答案槽">' +
+        tile.slots.map(function (id, index) {
+          var item = bankItem(tile, id);
+          if (!item) {
+            return '<span class="tile-slot" aria-label="第 ' + (index + 1) + ' 拍空槽">·</span>';
+          }
+          var cls = 'tile-slot filled';
+          if (tile.checked) {
+            cls += item.mora === tile.target[index] ? ' good' : ' bad';
+          }
+          return '<button type="button" class="' + cls + '" data-wd-act="unslot" data-i="' + index + '" aria-label="第 ' +
+            (index + 1) + ' 拍 ' + esc(item.mora) + '，点击撤回">' + esc(item.mora) + '</button>';
+        }).join('') +
+      '</div>' +
+      (locked ? '' : '<button type="button" class="tile-clear" data-wd-act="clear" aria-label="清空重排">清空</button>') +
     '</div>';
   }
 
@@ -1322,16 +1355,6 @@
           '" data-decoy="' + (item.decoy ? '1' : '0') + '"' + (item.used || locked ? ' disabled' : '') + '>' +
           esc(item.mora) + '</button>';
       }).join('') +
-    '</div>';
-  }
-
-  function renderTools(tile) {
-    var locked = tile.correct || tile.revealed;
-    return '<div class="wd-tools">' +
-      '<button type="button" class="btn ghost xs" data-wd-act="undo"' + (locked ? ' disabled' : '') + '>撤回</button>' +
-      '<button type="button" class="btn ghost xs" data-wd-act="clear"' + (locked ? ' disabled' : '') + '>清空</button>' +
-      '<button type="button" class="btn ghost xs" data-wd-act="hint"' + (locked ? ' disabled' : '') + '>提示首拍</button>' +
-      '<button type="button" class="btn primary xs" data-wd-act="check"' + (locked ? ' disabled' : '') + '>核对</button>' +
     '</div>';
   }
 
@@ -1389,12 +1412,54 @@
     '</div>';
   }
 
-  function renderComfortDock() {
-    return '<div class="comfort-dock" aria-label="字块拼词工具">' +
-      '<button type="button" data-wd-act="replay"><b>🔊</b><span>重听</span></button>' +
-      '<button type="button" data-wd-act="slow"><b>🐢</b><span>慢速</span></button>' +
-      '<button type="button" data-wd-act="clear"><b>⌫</b><span>清空</span></button>' +
-      '<button type="button" data-wd-act="next"><b>→</b><span>下一题</span></button>' +
+  function renderComfortDock(tile) {
+    if (session.mode === 'quick') {
+      var q = session.quick || {};
+      if (!q.flipped) {
+        return '<div class="hg-thumb-dock" aria-label="单手快刷操作区">' +
+          '<div class="htd-inner">' +
+            '<div class="htd-tools htd-tools-quick">' +
+              '<button type="button" class="htd-tool" data-wd-act="replay">🔊<span>听发音</span></button>' +
+              '<button type="button" class="htd-tool" data-wd-act="slow">🐢<span>慢速</span></button>' +
+            '</div>' +
+            '<button type="button" class="htd-primary ready" data-wd-act="flip">点击翻面看释义 →</button>' +
+          '</div>' +
+        '</div>';
+      }
+      return '<div class="hg-thumb-dock" aria-label="单手快刷操作区">' +
+        '<div class="htd-inner">' +
+          '<div class="qcard-actions wd-quick-actions">' +
+            '<button type="button" class="qcard-btn-bad" data-wd-act="grade" data-wd-grade="1" data-wd-kind="again" aria-label="✕ 不会"><b>✕</b> <span>不会</span></button>' +
+            '<button type="button" class="qcard-btn-hard" data-wd-act="grade" data-wd-grade="3" data-wd-kind="hard" aria-label="△ 吃力"><b>△</b> <span>吃力</span></button>' +
+            '<button type="button" class="qcard-btn-ok" data-wd-act="grade" data-wd-grade="4" data-wd-kind="easy" aria-label="✓ 秒认"><b>✓</b> <span>秒认</span></button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    }
+
+    var locked = !!(tile && (tile.correct || tile.revealed));
+    if (locked) {
+      return '<div class="hg-thumb-dock" aria-label="单手拼词操作区">' +
+        '<div class="htd-inner">' +
+          '<div class="htd-tools htd-tools-quick">' +
+            '<button type="button" class="htd-tool" data-wd-act="replay">🔊<span>重听</span></button>' +
+            '<button type="button" class="htd-tool" data-wd-act="slow">🐢<span>0.72× 慢速</span></button>' +
+          '</div>' +
+          '<button type="button" class="htd-primary ready" data-wd-act="next">下一词 →</button>' +
+        '</div>' +
+      '</div>';
+    }
+    var ready = !!(tile && tile.slots && tile.slots.length && tile.slots.every(function (id) { return !!id; }));
+    return '<div class="hg-thumb-dock" aria-label="单手拼词操作区">' +
+      '<div class="htd-inner">' +
+        '<div class="htd-tools">' +
+          '<button type="button" class="htd-tool" data-wd-act="replay">🔊<span>重听</span></button>' +
+          '<button type="button" class="htd-tool" data-wd-act="slow">🐢<span>慢速</span></button>' +
+          '<button type="button" class="htd-tool" data-wd-act="undo">⌫<span>撤回</span></button>' +
+          '<button type="button" class="htd-tool" data-wd-act="hint">💡<span>提示</span></button>' +
+        '</div>' +
+        '<button type="button" class="htd-primary' + (ready ? ' ready' : ' pending') + '" data-wd-act="check">核对答案 →</button>' +
+      '</div>' +
     '</div>';
   }
 
@@ -1410,10 +1475,9 @@
       renderPromptBody(word, tile) +
       renderTray(tile) +
       renderBank(tile) +
-      renderTools(tile) +
       renderTilesFeedback(tile, word) +
     '</div>' +
-    renderComfortDock();
+    renderComfortDock(tile);
   }
 
   // ------------------------------------------------------------------ quick
@@ -1468,11 +1532,7 @@
       '<div class="qcard-inner">' + front + back + '</div>' +
     '</div>' +
     '<div class="wd-swipes"><span>← 左滑 不会</span><span>右滑 秒认 →</span></div>' +
-    '<div class="qcard-actions wd-quick-actions">' +
-      '<button type="button" class="qcard-btn-bad" data-wd-act="grade" data-wd-grade="1" data-wd-kind="again" aria-label="✕ 不会"><b>✕</b> <span>不会</span></button>' +
-      '<button type="button" class="qcard-btn-hard" data-wd-act="grade" data-wd-grade="2" data-wd-kind="hard" aria-label="△ 吃力"><b>△</b> <span>吃力</span></button>' +
-      '<button type="button" class="qcard-btn-ok" data-wd-act="grade" data-wd-grade="3" data-wd-kind="easy" aria-label="✓ 秒认"><b>✓</b> <span>秒认</span></button>' +
-    '</div>';
+    renderComfortDock();
   }
 
   // ---------------------------------------------------------------- summary
@@ -1594,10 +1654,24 @@
     }, 230);
   }
 
+  function maybeAutoGuide() {
+    if (!session || session.guideAsked) return;
+    if (!global.YQ_GUIDE || typeof global.YQ_GUIDE.maybeAutoShowDrill !== 'function') return;
+    session.guideAsked = true;
+    setTimeout(function () {
+      try {
+        if (global.YQ_GUIDE && typeof global.YQ_GUIDE.maybeAutoShowDrill === 'function') {
+          global.YQ_GUIDE.maybeAutoShowDrill('word-drill');
+        }
+      } catch (e) { /* ignore */ }
+    }, 600);
+  }
+
   function afterPaint() {
     ensureStyles();
     bindSwipe();
     autoSpeakCurrent();
+    maybeAutoGuide();
   }
 
   function paint(resetScroll) {
@@ -1806,6 +1880,7 @@
     if (session.quick.busy) return;
     session.quick.flipped = !session.quick.flipped;
     paint(false);
+    if (session.quick.flipped) speakWord(currentWord(), false);
   }
 
   function animateQuick(kind) {
@@ -2023,11 +2098,11 @@
         nextWord();
         break;
       case 'replay':
-        speakWord(currentWord(), false);
+        speakWord(currentWord(), false, el);
         break;
       case 'slow':
-        speakWord(currentWord(), true);
-        toast('慢速朗读 0.55×');
+        speakWord(currentWord(), true, el);
+        toast('慢速朗读 0.72×');
         break;
       case 'flip':
         flipQuick();

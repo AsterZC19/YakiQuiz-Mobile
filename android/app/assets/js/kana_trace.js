@@ -533,6 +533,7 @@
     var rafs = [];
     var sequenceToken = 0;
     var seqTimer = 0;
+    var autoStartTimer = 0;
     var lastBothDone = false;
     var persisted = false;
     var listeners = [];
@@ -1197,8 +1198,16 @@
       }
     }
 
+    function cancelAutoStart() {
+      if (autoStartTimer) {
+        killTimer(autoStartTimer);
+        autoStartTimer = 0;
+      }
+    }
+
     function stopSequence() {
       sequenceToken++;
+      cancelAutoStart();
       if (seqTimer) {
         killTimer(seqTimer);
         seqTimer = 0;
@@ -1599,7 +1608,10 @@
 
     function setupPadEvents(pad) {
       var stage = pad.stage;
-      function cancelDemoHandler() { cancelPadDemo(pad); }
+      function cancelDemoHandler() {
+        cancelPadDemo(pad);
+        cancelAutoStart();
+      }
       listen(pad.el, 'pointerdown', cancelDemoHandler, true);
       listen(pad.el, 'touchstart', cancelDemoHandler, true);
       listen(pad.el, 'mousedown', cancelDemoHandler, true);
@@ -1755,6 +1767,8 @@
     for (var pi = 0; pi < pads.length; pi++) grid.appendChild(pads[pi].el);
     wrap.appendChild(grid);
     container.appendChild(wrap);
+    listen(wrap, 'pointerdown', cancelAutoStart, true);
+    listen(wrap, 'touchstart', cancelAutoStart, true);
 
     var inst = {
       getState: getState,
@@ -1827,7 +1841,18 @@
     listen(global, 'blur', abortAllInk, false);
 
     notifyState();
-    if (!destroyed && opts.autoDemo !== false) startSequence('auto');
+    if (!destroyed && opts.autoDemo !== false) {
+      var autoDemoDelay = Number(opts.autoDemoDelay);
+      if (!isFinite(autoDemoDelay) || autoDemoDelay < 0) autoDemoDelay = 0;
+      if (autoDemoDelay > 0) {
+        autoStartTimer = later(function () {
+          autoStartTimer = 0;
+          if (!destroyed) startSequence('auto');
+        }, autoDemoDelay);
+      } else {
+        startSequence('auto');
+      }
+    }
 
     return inst;
   }

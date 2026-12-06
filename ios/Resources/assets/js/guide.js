@@ -14,31 +14,19 @@
   // fallbacks. findTarget() tries each selector in order.
   var GUIDES = [
     {
-      id: 'home', code: '01', name: '今日首页',
+      id: 'home', code: '01', name: '今日任务',
       steps: [
         {
-          target: '[data-guide="home-spine"], .spine-card',
-          title: '统一进阶脊柱 S0 → N1',
-          body: '不会 → 巩固 统一成一条主线：自动继承五十音、词库、汉字、系统课与语法的全部进度，右上角可随时切换起点。',
-          link: '联动：汇总五十音、词库、汉字、课程、语法全部进度'
+          target: '.stage-step.next, .quest-card.active, [data-guide="daily-plan"]',
+          title: '按 01 → 02 → 03 做今日任务',
+          body: '每天只需按顺序完成这 3 项定量小任务，上一项达标自动解锁下一项。',
+          link: '联动：学完假名立刻解锁第 2 步可拼真词'
         },
         {
-          target: '[data-guide="daily-plan"], .daily-stage-banner, .stage-plan-card, .card',
-          title: '今日循序计划',
-          body: '按当前等级拆成今天能完成的小步：零基础先假名、真词、短句，N5+ 再逐步加入语法与长文。',
-          link: '联动：零基础只推假名+真词+短句，N5+ 逐步解锁语法'
-        },
-        {
-          target: '.tb-menu',
-          title: '三级主次菜单',
-          body: '左侧菜单切换起点与全部模块；中部高亮当前主修，避免在功能之间迷路。',
-          link: '联动：顶部切换起点，中部高亮当前主修模块'
-        },
-        {
-          target: '.tb-guide',
-          title: '视觉引导与联动地图',
-          body: '第一次进入自动弹一次；以后任意页面点右上角「引导」，都能重看当前页的视觉说明。',
-          link: '联动：任意页面点此重看本页引导'
+          target: '[data-guide="daily-next"], .quest-launch-box .btn, #thumb-nav',
+          title: '单手点底部大按钮直接开练',
+          body: '所有主按钮和导航都在大拇指自然够得到的下半屏，单手就能轻松学完。',
+          link: '提示：顶栏「字号」可随时一键放大文字'
         }
       ]
     },
@@ -83,19 +71,42 @@
       ]
     },
     {
+      id: 'kana-teach', code: '04A', name: '假名认写引导',
+      steps: [
+        {
+          target: '.kdr-speak-inline, .kana-dual-pair',
+          title: '① 点喇叭随时重听标准音',
+          body: '发音时黄色声波会跳动；平假名和片假名读音完全相同，可随时点喇叭重听。',
+          link: '联动：内置离线神经女声，断网也能点读'
+        },
+        {
+          target: '[data-guide="kana-trace"], .kt-dual-grid',
+          title: '② 按 ① 号起笔点写完两个假名',
+          body: '跟着 ①②③ 标号和虚线方向，把左边平假名和右边片假名都描红写完。',
+          link: '联动：双格写完自动记入假名熟练度'
+        },
+        {
+          target: '#kdr-teach-cta, #kdr-dock',
+          title: '③ 写完点底部亮黄大按钮答题',
+          body: '两个假名都写完后，底部大按钮会变亮黄色，大拇指点一下直接进入答题！',
+          link: '联动：答对后自动解锁包含它的真实单词'
+        }
+      ]
+    },
+    {
       id: 'kana-drill', code: '04', name: '假名实战',
       steps: [
         {
-          target: '[data-guide="kana-trace"], #view .card, .sprint-hud, .mp-cats',
-          title: '双假名笔顺描红与实战积累',
-          body: '新假名先看笔顺动画，再把平假名和片假名两个都逐笔描红写完，随后答题检验并解锁新词。',
-          link: '联动：平片双描红 + 答对提升假名热力色，自动解锁对应新单词'
+          target: '[data-act="kdReplay"], .kdr-audio-btn, .kdr-showbox',
+          title: '① 听发音看声波提示',
+          body: '点中间大喇叭或底栏「0.72× 慢速」可反复听清发音。',
+          link: '联动：声波动画实时提示当前正在播音'
         },
         {
-          target: '.comfort-dock',
-          title: '底部拇指操作条',
-          body: '拇指区集中重听、0.72× 慢速与提示，单手也能稳稳完成一局。',
-          link: '联动：单手随时重听标准音与 0.72× 慢速'
+          target: '.kdr-choice-grid, .mp-grid, #kdr-dock',
+          title: '② 下半屏大字选答案 → 点下一题',
+          body: '大号选项就在拇指区；选完答案后直接点最下方亮黄「下一题 →」继续。',
+          link: '联动：答对提升假名热力色并解锁新词'
         }
       ]
     },
@@ -317,6 +328,7 @@
     home: '/home',
     daily: '/daily',
     learn: '/learn',
+    'kana-teach': '/kana-drill',
     'kana-drill': '/kana-drill',
     words: '/learn/words',
     'word-drill': '/word-drill',
@@ -579,21 +591,23 @@
     hole.style.height = height + 'px';
 
     card.classList.remove('centered', 'guide-centered');
-    var cardW = Math.min(vw - 24, 336);
+    var cardW = Math.min(vw - 32, 336);
     card.style.width = cardW + 'px';
     var targetCenterX = left + width / 2;
-    var cardLeft = Math.max(12, Math.min(vw - cardW - 12, targetCenterX - cardW / 2));
+    // Keep 16px of breathing room on both sides so the callout never touches
+    // the viewport edge (comfortable one-handed tapping).
+    var cardLeft = Math.max(16, Math.min(vw - cardW - 16, targetCenterX - cardW / 2));
     card.style.left = cardLeft + 'px';
 
-    // Hard viewport clamp: top must stay inside [12, vh - cardHeight - 16]
-    // so the card can never clip above the status bar or below the screen.
-    var cardH = Math.min(card.offsetHeight || 150, Math.max(120, vh - 28));
+    // Hard viewport clamp: top stays inside [16, vh - cardHeight - 20] so
+    // the 下一步 → button can never clip below window.innerHeight - 20.
+    var cardH = Math.min(card.offsetHeight || 150, Math.max(120, vh - 36));
     var spaceBelow = vh - bottom - 14;
     var spaceAbove = top - 14;
     var placeBelow = spaceBelow >= cardH + 8 || spaceBelow >= spaceAbove;
     var cardTop = placeBelow ? bottom + 10 : top - cardH - 10;
-    var minTop = 12;
-    var maxTop = Math.max(minTop, vh - cardH - 16);
+    var minTop = 16;
+    var maxTop = Math.max(minTop, vh - cardH - 20);
     cardTop = Math.max(minTop, Math.min(maxTop, cardTop));
     card.style.top = cardTop + 'px';
 
@@ -715,6 +729,16 @@
     }, 320);
   }
 
+  // Drills are not "calm hubs", so they never spam the scrim on every visit.
+  // Screens call this once when entering a drill; it walks a first-timer
+  // through the exact 3-step flow (listen → trace → answer) only once.
+  function maybeAutoShowDrill(guideId) {
+    if (!guideId || !GUIDE_MAP[guideId]) return false;
+    if (seen[guideId]) return false;
+    if (isOpen()) return false;
+    return open(guideId, false);
+  }
+
   function isOpen() {
     var layer = document.getElementById('spot-layer');
     return !!(layer && layer.classList.contains('open'));
@@ -812,7 +836,7 @@
 
     return '<div class="pad guides-screen">' +
       '<header class="page-head">' +
-        '<div><h1>功能引导</h1><p>17 个主功能 · 逐站点亮你的学习地图</p></div>' +
+        '<div><h1>功能引导</h1><p>' + GUIDES.length + ' 个功能 · 逐站点亮你的学习地图</p></div>' +
         '<button type="button" class="btn ghost xs" data-act="resetGuides">重置全部引导</button>' +
       '</header>' +
       guideMapHtml() +
@@ -875,6 +899,7 @@
     close: close,
     isOpen: isOpen,
     maybeAutoShow: maybeAutoShow,
+    maybeAutoShowDrill: maybeAutoShowDrill,
     hasUnseen: hasUnseen,
     guideIdForRoute: guideIdForRoute,
     resetAll: resetAll

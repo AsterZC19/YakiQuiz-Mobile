@@ -15,7 +15,8 @@
       autoSpeak: true,
       rate: 0.92,
       kanaType: 'hira',
-      kanaGroup: 'seion'
+      kanaGroup: 'seion',
+      fontSize: 'normal'
     },
     stats: { days: {}, streak: 0, last: '', answered: 0, correct: 0 },
     kana: { mastered: {}, wrong: {}, written: {} },
@@ -185,6 +186,7 @@
   // ---------- theme ----------
   var bridge = global.Android || null;
   var themeKey = 'yakiquiz.theme';
+  var fzKey = 'yakiquiz.fz';
   var mediaTheme = global.matchMedia ? global.matchMedia('(prefers-color-scheme: dark)') : { matches: false };
   var systemDark = !!mediaTheme.matches;
 
@@ -192,8 +194,13 @@
     return ['light', 'dark', 'system'].indexOf(mode) < 0 ? 'system' : mode;
   }
 
+  function normalizeFz(mode) {
+    return ['compact', 'normal', 'large'].indexOf(mode) < 0 ? 'normal' : mode;
+  }
+
   try {
     state.settings.theme = themeMode(localStorage.getItem(themeKey) || state.settings.theme);
+    state.settings.fontSize = normalizeFz(localStorage.getItem(fzKey) || state.settings.fontSize);
     if (bridge && bridge.isSystemDark) systemDark = !!bridge.isSystemDark();
   } catch (e) {}
 
@@ -201,11 +208,24 @@
     return state.settings.theme === 'dark' || (state.settings.theme === 'system' && systemDark);
   }
 
+  function applyFontSize() {
+    var fz = normalizeFz(state.settings.fontSize);
+    document.documentElement.setAttribute('data-fz', fz);
+    var fzBtn = $('.tb-fz');
+    if (fzBtn) fzBtn.textContent = fz === 'large' ? '大字' : (fz === 'compact' ? '紧凑' : '标准');
+    $$('.fz-seg button').forEach(function (button) {
+      var selected = button.getAttribute('data-v') === fz;
+      button.classList.toggle('on', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
+  }
+
   function applyTheme() {
     var dark = isDark();
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
     var themeMeta = $('meta[name="theme-color"]');
     if (themeMeta) themeMeta.content = dark ? '#111113' : '#F4F4F2';
+    applyFontSize();
     if (bridge) {
       try {
         if (bridge.setThemeMode) bridge.setThemeMode(state.settings.theme);
@@ -230,6 +250,20 @@
     try { localStorage.setItem(themeKey, state.settings.theme); } catch (e) {}
     save(true);
     applyTheme();
+  }
+
+  function setFontSize(mode) {
+    state.settings.fontSize = normalizeFz(mode);
+    try { localStorage.setItem(fzKey, state.settings.fontSize); } catch (e) {}
+    save(true);
+    applyFontSize();
+  }
+
+  function cycleFontSize() {
+    var cur = normalizeFz(state.settings.fontSize);
+    var next = cur === 'normal' ? 'large' : (cur === 'large' ? 'compact' : 'normal');
+    setFontSize(next);
+    toast('字号已切换为：' + (next === 'large' ? '大字护眼' : (next === 'compact' ? '紧凑' : '标准舒适')), 1400);
   }
 
   function toggleDarkQuick() { setTheme(isDark() ? 'light' : 'dark'); }
@@ -452,8 +486,31 @@
 
   var speechToken = 0;
   var activeElement = null;
+  var activeElements = [];
   var pending = null;
   var nextUtterance = 0;
+
+  function collectSpeakEls(opts) {
+    var els = [];
+    function add(el) {
+      if (!el || el.nodeType !== 1 || !el.classList || els.indexOf(el) >= 0) return;
+      els.push(el);
+    }
+    if (opts) {
+      add(opts.el);
+      if (opts.els && opts.els.nodeType === 1) add(opts.els);
+      else if (opts.els) Array.prototype.slice.call(opts.els).forEach(add);
+    }
+    return els;
+  }
+
+  function markSpeaking(els, on) {
+    (els || []).forEach(function (el) {
+      if (!el || !el.classList) return;
+      if (on) el.classList.add('speaking');
+      else el.classList.remove('speaking');
+    });
+  }
 
   function onNativeTtsDone(id, ok) {
     // Native voices finish at a different moment than the final mora; always
@@ -467,8 +524,9 @@
   }
 
   function clearSpeaking() {
-    if (activeElement) activeElement.classList.remove('speaking');
+    markSpeaking(activeElements, false);
     activeElement = null;
+    activeElements = [];
   }
 
   function stopSpeak() {
@@ -866,14 +924,16 @@
       return String(run == null ? '' : run).trim();
     }).filter(function (run) { return run.length > 0; });
     if (!spoken.length) return;
+    var els = collectSpeakEls(opts);
     notifyTtsLoading(opts);
     var toggled = opts.el && opts.el === activeElement;
     stopSpeak();
     if (toggled) return;
     karaStart(opts);
     var token = speechToken;
-    activeElement = opts.el || null;
-    if (activeElement && activeElement.classList) activeElement.classList.add('speaking');
+    activeElement = opts.el || (els[0] || null);
+    activeElements = els;
+    markSpeaking(activeElements, true);
     for (var i = 0; i < spoken.length && token === speechToken; i++) {
       var piece = spoken[i];
       if (!piece || !canSpeak(piece, opts)) continue;
@@ -1027,11 +1087,17 @@
     return 'anim-fade';
   }
 
+  var animClearTimer = null;
   function animateView(view, cls) {
+    if (animClearTimer) { clearTimeout(animClearTimer); animClearTimer = null; }
     view.classList.remove('anim-forward', 'anim-back', 'anim-from-drawer', 'anim-fade');
     if (!cls) return;
     void view.offsetWidth;
     view.classList.add(cls);
+    animClearTimer = setTimeout(function () {
+      view.classList.remove('anim-forward', 'anim-back', 'anim-from-drawer', 'anim-fade');
+      animClearTimer = null;
+    }, 280);
   }
 
   function parsePath() {
@@ -1156,6 +1222,8 @@
     speakJapaneseIn(el.getAttribute('data-text') || '', { el: el, user: true });
   });
   action('setTheme', function (el) { setTheme(el.getAttribute('data-v')); });
+  action('setFontSize', function (el) { setFontSize(el.getAttribute('data-v')); });
+  action('cycleFontSize', cycleFontSize);
   action('toggleThemeQuick', toggleDarkQuick);
 
   document.addEventListener('keydown', function (event) {
@@ -1423,9 +1491,9 @@
   }
 
   function updateChrome() {
+    var cur = current.name || '/home';
     var bar = $('#topbar');
     if (bar) {
-      var cur = current.name || '/home';
       var title = CRUMB_MAP[cur] || '今日';
       var guideRoute = cur === '/learn/kanji' ? '/kanji' : cur;
       var gid = (global.YQ_GUIDE && global.YQ_GUIDE.guideIdForRoute) ? global.YQ_GUIDE.guideIdForRoute(guideRoute) : null;
@@ -1438,10 +1506,55 @@
         '</button>' +
         '<div class="tb-crumb"><b class="tb-c2">' + esc(title) + '</b></div>' +
         '<div class="tb-right">' +
+          '<button type="button" class="tb-fz" data-act="cycleFontSize" aria-label="切换字号">' +
+            (state.settings.fontSize === 'large' ? '大字' : (state.settings.fontSize === 'compact' ? '紧凑' : '字号')) +
+          '</button>' +
           '<button type="button" class="tb-guide' + (unseenGuide ? ' unseen has-dot' : '') + '" data-act="openPageGuide">引导</button>' +
           '<button type="button" class="theme-quick-btn tb-theme" data-act="toggleThemeQuick" aria-label="' +
             (isDark() ? '浅色">浅色' : '深色">深色') + '</button>' +
         '</div>';
+    }
+    var tnav = $('#thumb-nav');
+    if (tnav) {
+      var due = 0;
+      try {
+        if (global.YQ_SRS && typeof global.YQ_SRS.getSummary === 'function') {
+          due = global.YQ_SRS.getSummary().dueCount || 0;
+        }
+      } catch (e) {}
+      var questBadge = '';
+      var questAllDone = false;
+      try {
+        if (global.YQ && global.YQ.Progress && typeof global.YQ.Progress.getStagePlan === 'function') {
+          var pl = global.YQ.Progress.getStagePlan();
+          if (pl && pl.totalSteps) questBadge = pl.doneSteps + '/' + pl.totalSteps;
+          questAllDone = !!(pl && pl.totalSteps > 0 && pl.doneSteps >= pl.totalSteps);
+        }
+      } catch (e) {}
+      var reviewBadge = due > 0 ? String(due) : '';
+      tnav.innerHTML =
+        '<button type="button" class="tn-btn' + (cur === '/home' || cur === '/daily' ? ' on' : '') + '" data-act="goto" data-to="/home">' +
+          (questBadge ? '<i class="tn-badge' + (questAllDone ? ' done' : ' on') + '">' + esc(questBadge) + '</i>' : '') +
+          '<span class="tn-code">01</span>' +
+          '<b class="tn-label">今日</b>' +
+        '</button>' +
+        '<button type="button" class="tn-btn' + (cur === '/learn' || cur === '/learn/kana' ? ' on' : '') + '" data-act="goto" data-to="/learn">' +
+          '<span class="tn-code">02</span>' +
+          '<b class="tn-label">五十音</b>' +
+        '</button>' +
+        '<button type="button" class="tn-btn' + (cur === '/learn/words' ? ' on' : '') + '" data-act="goto" data-to="/learn/words">' +
+          '<span class="tn-code">03</span>' +
+          '<b class="tn-label">词库</b>' +
+        '</button>' +
+        '<button type="button" class="tn-btn' + (cur === '/review' ? ' on' : '') + '" data-act="goto" data-to="/review">' +
+          (reviewBadge ? '<i class="tn-badge on">' + esc(reviewBadge) + '</i>' : '') +
+          '<span class="tn-code">04</span>' +
+          '<b class="tn-label">复习</b>' +
+        '</button>' +
+        '<button type="button" class="tn-btn' + (drawerOpen ? ' on' : '') + '" data-act="toggleDrawer" aria-label="打开全部菜单">' +
+          '<span class="tn-code">≡</span>' +
+          '<b class="tn-label">菜单</b>' +
+        '</button>';
     }
     if (drawerOpen) renderDrawer();
   }
@@ -1517,6 +1630,9 @@
     speechButton: speechButton,
     applyTheme: applyTheme,
     setTheme: setTheme,
+    applyFontSize: applyFontSize,
+    setFontSize: setFontSize,
+    cycleFontSize: cycleFontSize,
     toggleDarkQuick: toggleDarkQuick,
     isDark: isDark,
     themeColors: themeColors,

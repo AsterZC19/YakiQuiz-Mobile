@@ -10,11 +10,15 @@
   var SPRINT_MS = 60 * 1000;
   var SESSION_LEN = 12;
   var DOCK_HTML =
-    '<nav class="comfort-dock" aria-label="快捷操作">' +
-      '<button type="button" data-act="kdReplay"><span class="cd-key">🔊</span><span>重听</span></button>' +
-      '<button type="button" data-act="kdSlow"><span class="cd-key">🐢</span><span>慢速</span></button>' +
-      '<button type="button" data-act="kdNext"><span class="cd-key">→</span><span>下一题</span></button>' +
-    '</nav>';
+    '<div class="hg-thumb-dock" id="kdr-dock" role="region" aria-label="单手操作区">' +
+      '<div class="htd-inner" id="kdr-dock-inner">' +
+        '<div class="htd-tools" id="kdr-dock-tools">' +
+          '<button type="button" class="htd-tool" data-act="kdReplay">' + speakerIcon() + '<span>重听</span></button>' +
+          '<button type="button" class="htd-tool" data-act="kdSlow">🐢<span>0.72× 慢速</span></button>' +
+        '</div>' +
+        '<button type="button" class="htd-primary" id="kdr-dock-next" data-act="kdNext" hidden>下一题 →</button>' +
+      '</div>' +
+    '</div>';
 
   var SCRIPT_HIRA = 'hira';
   var SCRIPT_KATA = 'kata';
@@ -1125,18 +1129,21 @@
 
   // -------------------------------------------------------------------------
   // supplemental CSS (app.css already owns the shared .kana-hero / .sprint-*
-  // / .mp-* / .comfort-dock components; these only lay out the drill screens)
+  // / .mp-* / .hg-thumb-dock components; these only lay out the drill screens)
   // -------------------------------------------------------------------------
   var STYLE = [
-    '.kdr-route{min-height:100vh;min-height:100dvh;background:var(--bg);padding-bottom:calc(82px + env(safe-area-inset-bottom));overflow-x:hidden;}',
+    '.kdr-route{min-height:100vh;min-height:100dvh;background:var(--bg);padding-bottom:108px;padding-bottom:calc(108px + env(safe-area-inset-bottom));overflow-x:hidden;}',
+    '.kdr-route.kdr-dock-tall{padding-bottom:172px;padding-bottom:calc(172px + env(safe-area-inset-bottom));}',
     '.kdr-route [hidden]{display:none!important;}',
     '.kdr-route.kdr-result-mode{padding-bottom:calc(20px + env(safe-area-inset-bottom));}',
     '.kdr-wrap{width:100%;max-width:640px;margin:0 auto;padding:12px 13px 26px;}',
     '.kdr-route .sprint-hud{padding-top:calc(9px + env(safe-area-inset-top));}',
     '.kdr-back{flex:none;width:34px;height:34px;display:grid;place-items:center;padding:0;background:var(--card);border:1px solid var(--line-strong);color:var(--ink);font-size:17px;line-height:1;}',
     '.kdr-hud-title{min-width:0;line-height:1.15;}',
-    '.kdr-hud-title b{display:block;font-size:13.5px;font-weight:700;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+    '.kdr-hud-title b{display:block;font-size:15px;font-weight:700;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
     '.kdr-hud-title small{display:block;margin-bottom:1px;font-family:var(--font-display);font-size:9px;font-weight:700;letter-spacing:.14em;color:var(--ink3);text-transform:uppercase;}',
+    '.kdr-guide-btn{flex:none;padding:5px 10px;background:var(--card);border:1px solid var(--line-strong);color:var(--ink);font-size:12.5px;font-weight:700;letter-spacing:.04em;line-height:1.4;white-space:nowrap;}',
+    '.kdr-guide-btn:active{background:var(--signal-tint);border-color:var(--signal-border);}',
     '.kdr-hud-stat{flex:none;text-align:right;line-height:1.05;}',
     '.kdr-hud-stat b{display:block;font-family:var(--font-display);font-size:18px;font-weight:700;letter-spacing:.02em;}',
     '.kdr-hud-stat span{display:block;margin-top:1px;font-size:9px;letter-spacing:.08em;color:var(--ink3);}',
@@ -1147,6 +1154,22 @@
     '.kdr-timebar i{display:block;height:100%;width:100%;background:var(--signal);transition:width .1s linear;}',
     '.kdr-loading{padding:42px 12px;text-align:center;color:var(--ink3);font-size:12px;letter-spacing:.06em;}',
     '.kdr-loading b{display:block;margin-bottom:6px;font-family:var(--font-display);font-size:10px;letter-spacing:.18em;color:var(--ink2);}',
+
+    '.hg-thumb-dock{position:fixed;left:0;right:0;bottom:0;z-index:70;padding:8px 12px calc(18px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line-strong);box-shadow:0 -10px 28px rgba(0,0,0,.16);}',
+    '.htd-inner{display:flex;flex-direction:column;gap:8px;width:100%;max-width:640px;margin:0 auto;}',
+    '.htd-tools{display:flex;gap:8px;width:100%;}',
+    '.htd-tool{flex:1 1 0;display:flex;align-items:center;justify-content:center;gap:7px;min-height:46px;padding:7px 10px;background:var(--card);border:1px solid var(--line-strong);color:var(--ink);font-size:13.5px;font-weight:700;line-height:1.25;letter-spacing:.02em;}',
+    '.htd-tool:active{background:var(--signal-tint);border-color:var(--signal-border);}',
+    '.htd-tool .px-spk{flex:none;width:22px;height:19px;}',
+    '.htd-primary{width:100%;min-height:52px;padding:12px 14px;background:#DCE846;border:1px solid #C4D000;color:#202500;font-size:17px;font-weight:800;line-height:1.25;letter-spacing:.02em;box-shadow:0 4px 0 #A7B400;}',
+    '.htd-primary.ready{background:#DCE846;border-color:#C4D000;color:#202500;}',
+    '.htd-primary.pending{background:var(--surface-soft);border:1px dashed var(--line-strong);color:var(--ink2);font-size:14px;font-weight:600;box-shadow:none;}',
+    '.htd-primary.pending.half{border-color:var(--signal-border);color:var(--ink);}',
+    '.htd-primary:active{transform:translateY(1px);box-shadow:0 2px 0 #A7B400;}',
+    '.kdr-dock-next[hidden]{display:none!important;}',
+    '.kdr-teach-cta.ready{background:#DCE846;border-color:#C4D000;color:#202500;}',
+    '.kdr-teach-cta.pending{background:var(--surface-soft);border:1px dashed var(--line-strong);color:var(--ink2);font-weight:600;box-shadow:none;}',
+    '.kdr-teach-cta.pending.half{border-color:var(--signal-border);color:var(--ink);}',
 
     '.kdr-hero-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;margin-top:8px;font-size:10.5px;color:var(--ink3);}',
     '.kdr-hero-foot b{color:var(--ink);font-family:var(--font-display);font-size:13px;}',
@@ -1179,7 +1202,7 @@
     '.kdr-side-label{display:inline-block;margin-right:4px;padding:0 3px;background:var(--surface-2);border:1px solid var(--line);font-family:var(--font-display);font-size:8px;font-weight:700;line-height:1.5;letter-spacing:.06em;color:var(--ink3);}',
     '.kdr-slow-row{margin-top:6px;}',
     '.kdr-slow-btn{padding:5px 7px!important;font-size:9.5px!important;line-height:1.3;white-space:nowrap;}',
-    '.kdr-conf-title{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:13px 0 0;font-size:12px;font-weight:700;letter-spacing:.03em;color:var(--ink);}',
+    '.kdr-conf-title{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:13px 0 0;font-size:13.5px;font-weight:700;letter-spacing:.03em;color:var(--ink);}',
     '.kdr-conf-title small{font-weight:400;font-size:10px;color:var(--ink3);}',
     '.kdr-compare-box{margin-top:10px;}',
     '.kdr-compare-box .kana-conf-compare{margin-top:0;}',
@@ -1194,31 +1217,37 @@
 
     '.kdr-qmeta{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:1px 0 9px;}',
     '.kdr-qcount{flex:none;font-family:var(--font-display);font-size:10px;font-weight:700;letter-spacing:.1em;color:var(--ink3);}',
-    '.kdr-play{padding-top:2px;}',
+    '.kdr-play{display:flex;flex-direction:column;padding-top:2px;}',
+    '.kdr-play:not(.is-answered){min-height:calc(100vh - 168px);min-height:calc(100vh - 168px - env(safe-area-inset-top) - env(safe-area-inset-bottom));min-height:calc(100dvh - 168px - env(safe-area-inset-top) - env(safe-area-inset-bottom));}',
+    '.kdr-prompt-zone{flex:1;display:flex;flex-direction:column;justify-content:center;padding:10px 0 14px;}',
+    '.kdr-play .kdr-choice-grid{margin-top:auto;}',
+    '.kdr-play.is-answered .kdr-choice-grid{min-height:58px;}',
     '.kdr-audio-box{padding:18px 12px 14px;margin-bottom:12px;text-align:center;background:var(--card);border:1px solid var(--line);border-top:2px solid var(--signal);}',
     '.kdr-audio-btn{width:76px;height:76px;display:inline-grid;place-items:center;padding:0;background:var(--signal-tint);border:1px solid var(--signal-border);color:var(--ink);}',
     '.kdr-audio-btn:active{background:var(--signal);color:var(--signal-ink);}',
     '.kdr-audio-btn .px-spk{width:40px;height:34px;}',
-    '.kdr-audio-hint{margin-top:8px;font-size:11px;letter-spacing:.04em;color:var(--ink3);}',
+    '.kdr-audio-hint{margin-top:8px;font-size:14px;line-height:1.5;letter-spacing:.02em;color:var(--ink3);}',
     '.kdr-showbox{padding:16px 12px 13px;margin-bottom:12px;text-align:center;background:var(--card);border:1px solid var(--line);border-top:2px solid var(--signal);}',
-    '.kdr-show-char{font-family:var(--font-jp);font-size:clamp(64px,20vw,96px);font-weight:700;line-height:1;letter-spacing:.02em;color:var(--ink);}',
-    '.kdr-show-sub{margin-top:8px;font-size:11px;color:var(--ink3);letter-spacing:.04em;}',
+    '.kdr-show-char{font-family:var(--font-jp);font-size:56px;font-weight:700;line-height:1;letter-spacing:.02em;color:var(--ink);}',
+    '.kdr-show-sub{margin-top:8px;font-size:14px;line-height:1.5;color:var(--ink3);letter-spacing:.02em;}',
     '.kdr-showbox .kdr-audio-btn{width:52px;height:52px;margin-top:8px;}',
     '.kdr-showbox .kdr-audio-btn .px-spk{width:28px;height:24px;}',
-    '.kdr-choice{min-height:76px!important;font-size:26px!important;}',
-    '.kdr-flash-msg{margin-top:10px;padding:9px 10px;background:var(--surface-soft);border:1px solid var(--line);font-size:12px;color:var(--ink2);text-align:center;}',
+    '.kdr-choice{min-height:84px!important;font-size:36px!important;font-weight:700;}',
+    '.kdr-flash-msg{margin-top:10px;padding:9px 10px;background:var(--surface-soft);border:1px solid var(--line);font-size:13.5px;color:var(--ink2);text-align:center;}',
     '.kdr-flash-msg.good{border-color:var(--green-border);background:var(--green-bg);color:var(--green);font-weight:700;}',
     '.kdr-flash-msg.bad{border-color:var(--red-border);background:var(--red-bg);color:var(--red);font-weight:700;}',
-    '.kdr-feedback{margin-top:12px;padding:11px 12px;background:var(--surface-soft);border:1px solid var(--line);border-left:3px solid var(--ink);}',
+    '.kdr-feedback{margin-top:12px;padding:11px 12px;background:var(--surface-soft);border:1px solid var(--line);border-left:3px solid var(--ink);scroll-margin-bottom:calc(150px + env(safe-area-inset-bottom));}',
     '.kdr-feedback.good{border-color:var(--green-border);border-left-color:var(--green);background:var(--green-bg);}',
     '.kdr-feedback.bad{border-color:var(--red-border);border-left-color:var(--red);background:var(--red-bg);}',
-    '.kdr-feedback-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:12px;font-weight:700;letter-spacing:.03em;color:var(--ink);}',
+    '.kdr-feedback-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:13.5px;font-weight:700;letter-spacing:.03em;color:var(--ink);}',
     '.kdr-feedback-head span{font-family:var(--font-display);font-size:10px;letter-spacing:.08em;color:var(--ink3);}',
     '.kdr-dual-badge{display:inline-flex;align-items:baseline;gap:6px;margin:7px 0 4px;padding:4px 8px;background:var(--card);border:1px solid var(--line-strong);font-family:var(--font-jp);font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--ink);}',
     '.kdr-dual-badge b{font-size:16px;line-height:1;}',
     '.kdr-dual-badge i{font-style:normal;color:var(--gold);}',
     '.kdr-dual-badge span{font-family:var(--font-mono);font-size:10px;font-weight:400;color:var(--ink3);}',
-    '.kdr-feedback .kana-aid-row{padding:6px 0;font-size:11.5px;}',
+    '.kdr-feedback .kana-aid-row{padding:6px 0;font-size:14px;line-height:1.6;}',
+    '.kdr-route .mp-tip{font-size:13.5px;line-height:1.65;}',
+    '.kdr-route .kana-aid-row{font-size:14px;line-height:1.6;}',
     '.kdr-wrong-pair{margin-top:8px;}',
     '.kdr-wrong-pair .kdp-side b{font-size:30px;}',
     '.kdr-mp-pair .kdp-side b{font-size:20px;line-height:1.25;}',
@@ -1227,12 +1256,10 @@
     '.kdr-teach{padding:2px 0 4px;}',
     '.kdr-teach .kana-dual-pair.sync{margin-top:0;margin-bottom:6px;}',
     '.kdr-trace-host{margin:6px 0 7px;}',
-    '.kdr-teach-actions{margin-top:8px;}',
-    '.kdr-teach .mp-tip{margin-top:6px;line-height:1.5;}',
+    '.kdr-teach-actions{margin-top:6px;}',
+    '.kdr-teach .mp-tip{margin-top:6px;line-height:1.6;}',
     '.kdr-teach-cta{width:100%;margin:0;}',
-    '.kdr-teach-cta.pending{background:var(--surface-soft);border:1px dashed var(--line-strong);color:var(--ink2);font-weight:600;}',
-    '.kdr-teach-cta.pending.half{border-color:var(--signal-border);color:var(--ink);}',
-    '.kdr-skip-trace{display:block;width:100%;margin:7px 0 0;padding:4px;background:none;border:0;color:var(--ink3);font-size:10.5px;line-height:1.4;text-decoration:underline;text-underline-offset:2px;}',
+    '.kdr-skip-trace{display:block;width:100%;margin:5px 0 0;padding:5px;background:none;border:0;color:var(--ink3);font-size:12px;line-height:1.45;text-decoration:underline;text-underline-offset:2px;}',
     '.kdr-skip-trace[hidden]{display:none;}',
 
     '.kdr-result{padding:6px 0 10px;}',
@@ -1255,12 +1282,12 @@
     '.kdr-result-actions .btn{flex:1;min-width:120px;margin:0;}',
 
     '.kdr-pair-stage{padding-top:2px;}',
-    '.kdr-pair-intro{margin:2px 0 11px;font-size:11.5px;color:var(--ink2);line-height:1.65;}',
+    '.kdr-pair-intro{margin:2px 0 11px;font-size:13.5px;color:var(--ink2);line-height:1.65;}',
     '.kdr-pair-intro b{color:var(--ink);}',
     '.kdr-pair-listen{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:10px;}',
     '.kdr-pair-listen .kdr-audio-btn{width:58px;height:58px;}',
     '.kdr-pair-listen .kdr-audio-btn .px-spk{width:30px;height:26px;}',
-    '.kdr-pair-listen span{font-size:11px;color:var(--ink3);letter-spacing:.04em;}',
+    '.kdr-pair-listen span{font-size:13.5px;color:var(--ink3);letter-spacing:.02em;}',
     '.kdr-pair-mora{font-family:var(--font-mono);font-size:12px;letter-spacing:.18em;color:var(--ink2);}',
     '.kdr-card-letter{display:inline-block;margin-right:5px;padding:1px 4px;background:var(--surface-2);border:1px solid var(--line);font-family:var(--font-display);font-size:9px;font-weight:700;line-height:1.5;letter-spacing:.06em;color:var(--ink3);vertical-align:middle;}',
     '.mp-card b .kdr-card-letter{font-size:9px;}',
@@ -1640,6 +1667,7 @@
       '<button type="button" class="kdr-back" data-act="kdExit" aria-label="返回五十音">←</button>' +
       '<div class="kdr-hud-title"><small>' + esc(kicker) + '</small><b>' + esc(title) + '</b></div>' +
       '<div class="spacer"></div>' +
+      '<button type="button" class="kdr-guide-btn" data-act="kdGuide" aria-label="练习引导">引导</button>' +
       (right || '') +
     '</header>';
   }
@@ -1741,6 +1769,133 @@
     return '<button type="button" class="' + (cls || 'kdr-speak-inline') +
       '" data-act="speak" data-kana="1" data-text="' + esc(char) +
       '" aria-label="朗读 ' + esc(char) + '">' + speakerIcon() + '</button>';
+  }
+
+  function guideIdExists(id) {
+    var list = global.YQ_GUIDE && global.YQ_GUIDE.GUIDES;
+    if (!id || !list || !list.length) return false;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id === id) return true;
+    }
+    return false;
+  }
+
+  function hasTraceForPair(pair) {
+    if (!pair || !YQ.KanaTrace || typeof YQ.KanaTrace.hasStrokes !== 'function') return false;
+    try {
+      return !!(YQ.KanaTrace.hasStrokes(pair.hira) || YQ.KanaTrace.hasStrokes(pair.kata));
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // One-handed palm-safe dock: audio tools stay within thumb reach and the
+  // primary action only appears when it is genuinely the next step.
+  function syncThumbDock() {
+    if (!global.document) return;
+    var dock = byId('kdr-dock');
+    if (!dock) return;
+    var inner = byId('kdr-dock-inner');
+    var tools = byId('kdr-dock-tools');
+    var next = byId('kdr-dock-next');
+    if (!inner || !tools || !next) return;
+
+    var root = byId('kdr-root');
+    var tall = false;
+    var teach = !!(S && !S.dead && S.mode === 'sync' && S.phase === 'quiz' &&
+      S.current && S.current.teach && !S.current.taught);
+    var cta = byId('kdr-teach-cta');
+    if (!teach) {
+      if (cta && cta.parentNode) cta.parentNode.removeChild(cta);
+      cta = null;
+    }
+
+    tools.hidden = false;
+
+    if (teach) {
+      tall = true;
+      next.hidden = true;
+      var q = S.current;
+      var hasTrace = hasTraceForPair(q.pair);
+      if (!cta) {
+        cta = global.document.createElement('button');
+        cta.type = 'button';
+        cta.id = 'kdr-teach-cta';
+        cta.setAttribute('data-act', 'kdSyncTeachDone');
+        inner.appendChild(cta);
+      }
+      var bothDone = !!q.traceBothDone;
+      var doneCount = num(q.traceDoneCount);
+      if (!hasTrace) {
+        cta.className = 'htd-primary ready';
+        cta.textContent = '记住了，开始答题 →';
+      } else if (bothDone) {
+        cta.className = 'htd-primary kdr-teach-cta ready';
+        cta.textContent = '✓ 平片都写完了，开始答题 →';
+      } else if (doneCount === 1) {
+        var leftChar = !q.traceHiraDone ? q.pair.hira : q.pair.kata;
+        var leftLabel = !q.traceHiraDone ? '平假名' : '片假名';
+        cta.className = 'htd-primary kdr-teach-cta pending half';
+        cta.textContent = '还差' + leftLabel + '「' + leftChar + '」· 写完解锁 (1/2)';
+      } else {
+        cta.className = 'htd-primary kdr-teach-cta pending';
+        cta.textContent = '请先描红写完平/片两个假名 (0/2)';
+      }
+      var skip = byId('kdr-teach-skip');
+      if (skip) skip.hidden = bothDone;
+    } else if (S && !S.dead && S.mode === 'sprint' && S.phase === 'sprint' && S.current) {
+      tall = true;
+      next.hidden = false;
+      next.className = 'htd-primary ready';
+      next.textContent = '跳过此题 →';
+    } else if (S && !S.dead && S.mode === 'pairs' && S.current) {
+      if (S.current.answered) {
+        tall = true;
+        next.hidden = false;
+        next.className = 'htd-primary ready';
+        next.textContent = '下一组 →';
+      } else {
+        next.hidden = true;
+      }
+    } else if (S && !S.dead && (S.mode === 'sync' || S.mode === 'weak') &&
+        S.phase === 'quiz' && S.current) {
+      if (S.answered) {
+        tall = true;
+        next.hidden = false;
+        next.className = 'htd-primary ready';
+        next.textContent = (S.idx + 1 >= S.queue.length) ? '查看本轮结算 →' : '下一题 →';
+      } else {
+        next.hidden = true;
+      }
+    } else {
+      next.hidden = true;
+    }
+
+    if (root && root.classList) {
+      if (tall) root.classList.add('kdr-dock-tall');
+      else root.classList.remove('kdr-dock-tall');
+    }
+  }
+
+  var drillGuideReq = { id: '', ts: 0 };
+  function maybeTriggerDrillGuide(guideId) {
+    if (!guideId || !global.YQ_GUIDE) return;
+    if (!guideIdExists(guideId)) guideId = 'kana-drill';
+    var g = global.YQ_GUIDE;
+    var canDrill = typeof g.maybeAutoShowDrill === 'function';
+    var canRoute = guideId === 'kana-drill' && typeof g.maybeAutoShow === 'function';
+    if (!canDrill && !canRoute) return;
+    var now = Date.now();
+    if (drillGuideReq.id === guideId && now - drillGuideReq.ts < 1200) return;
+    drillGuideReq = { id: guideId, ts: now };
+    var session = S;
+    setTimeout(function () {
+      if (!S || S.dead || S !== session) return;
+      try {
+        if (canDrill) g.maybeAutoShowDrill(guideId);
+        else if (canRoute) g.maybeAutoShow('kana-drill');
+      } catch (e) {}
+    }, 700);
   }
 
   function quizShell(mode) {
@@ -1953,19 +2108,23 @@
     }
 
     setHtml('kdr-stage',
-      '<div class="kdr-play">' +
-        '<div class="kdr-qmeta"><span class="kh-kicker">听音 · 极速选字</span>' +
-          '<span class="kdr-qcount">' + (S.scriptMode === 'mixed' ? 'MIXED' : S.scriptMode.toUpperCase()) + '</span></div>' +
-        '<div class="kdr-audio-box">' +
-          '<button type="button" class="kdr-audio-btn" data-act="kdReplay" aria-label="重听发音">' +
-            speakerIcon() +
-          '</button>' +
-          '<div class="kdr-audio-hint">听发音，抢答正确的假名</div>' +
+      '<div class="kdr-play' + (flash ? ' is-answered' : '') + '">' +
+        '<div class="kdr-prompt-zone">' +
+          '<div class="kdr-qmeta"><span class="kh-kicker">听音 · 极速选字</span>' +
+            '<span class="kdr-qcount">' + (S.scriptMode === 'mixed' ? 'MIXED' : S.scriptMode.toUpperCase()) + '</span></div>' +
+          '<div class="kdr-audio-box">' +
+            '<button type="button" class="kdr-audio-btn" data-act="kdReplay" aria-label="重听发音">' +
+              speakerIcon() +
+            '</button>' +
+            '<div class="kdr-audio-hint">听发音，抢答正确的假名</div>' +
+          '</div>' +
         '</div>' +
         '<div class="sprint-grid kdr-choice-grid" role="group" aria-label="假名选项">' + buttons + '</div>' +
         message +
       '</div>'
     );
+    syncThumbDock();
+    if (!flash) maybeTriggerDrillGuide('kana-drill');
   }
 
   function addMissed(q) {
@@ -2233,20 +2392,27 @@
   function renderPairStage() {
     if (!S || S.dead || !S.current) return;
     var pair = S.current.pair;
-    var feedback = S.current.answered ? pairFeedbackHtml() : '';
+    var answered = !!S.current.answered;
+    var feedback = answered ? pairFeedbackHtml() : '';
     setHtml('kdr-stage',
-      '<div class="kdr-pair-intro">' +
-        '<b>第 ' + S.pairNo + ' 组 · ' + esc(CAT_LABEL[pair.cat] || '近音') + '</b><br>' +
-        '先听发音，再点选 A 或 B。答案揭晓前只给假名和拍数，罗马字与中文会在答完后显示。' +
-      '</div>' +
-      '<div class="kdr-pair-listen">' +
-        '<button type="button" class="kdr-audio-btn" data-act="kdReplay" aria-label="重听目标发音">' +
-          speakerIcon() +
-        '</button><span>点击重听目标</span>' +
-      '</div>' +
-      '<div class="mp-grid">' + pairCard('a') + pairCard('b') + '</div>' +
-      feedback
+      '<div class="kdr-play kdr-pair-play' + (answered ? ' is-answered' : '') + '">' +
+        '<div class="kdr-prompt-zone">' +
+          '<div class="kdr-pair-intro">' +
+            '<b>第 ' + S.pairNo + ' 组 · ' + esc(CAT_LABEL[pair.cat] || '近音') + '</b><br>' +
+            '先听发音，再点选 A 或 B。答案揭晓前只给假名和拍数，罗马字与中文会在答完后显示。' +
+          '</div>' +
+          '<div class="kdr-pair-listen">' +
+            '<button type="button" class="kdr-audio-btn" data-act="kdReplay" aria-label="重听目标发音">' +
+              speakerIcon() +
+            '</button><span>点击重听目标</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="mp-grid kdr-choice-grid">' + pairCard('a') + pairCard('b') + '</div>' +
+        feedback +
+      '</div>'
     );
+    syncThumbDock();
+    if (!answered) maybeTriggerDrillGuide('kana-drill');
   }
 
   function answerPair(side) {
@@ -2317,7 +2483,10 @@
     S.autoTimer = setTimeout(function () {
       if (!S || S.dead || !S.current || S.current.answered) return;
       var s = S.current.pair[S.current.target];
-      if (s) say(s.hira || s.ja, { isKana: true, user: true });
+      if (!s) return;
+      var doc = global.document;
+      var btn = doc ? doc.querySelector('#kdr-stage [data-act="kdReplay"], #kdr-stage .kdr-audio-btn') : null;
+      say(s.hira || s.ja, { isKana: true, user: true, el: btn, els: btn ? [btn] : [] });
     }, 90);
   }
 
@@ -2329,7 +2498,9 @@
     if (S.autoTimer) clearTimeout(S.autoTimer);
     S.autoTimer = setTimeout(function () {
       if (!S || S.dead || !text) return;
-      say(text, { isKana: true, user: true });
+      var doc = global.document;
+      var btn = doc ? doc.querySelector('#kdr-stage [data-act="kdReplay"], #kdr-stage .kdr-audio-btn') : null;
+      say(text, { isKana: true, user: true, el: btn, els: btn ? [btn] : [] });
     }, 90);
   }
 
@@ -2338,7 +2509,14 @@
     if (S.autoTimer) clearTimeout(S.autoTimer);
     S.autoTimer = setTimeout(function () {
       if (!S || S.dead) return;
-      sayQueue([pair.hira, pair.kata], { isKana: true, user: true });
+      var doc = global.document;
+      var els = doc ? doc.querySelectorAll('#kdr-stage .kdr-speak-inline, #kdr-stage .kdp-side') : [];
+      say(pair.hira || pair.kata, {
+        isKana: true,
+        user: true,
+        el: els && els[0] ? els[0] : null,
+        els: els
+      });
     }, 120);
   }
 
@@ -2780,8 +2958,7 @@
   function teachHtml(q) {
     var h = aidFor(q.pair.hira);
     var k = aidFor(q.pair.kata);
-    var hasTrace = !!(YQ.KanaTrace && typeof YQ.KanaTrace.hasStrokes === 'function' &&
-      (YQ.KanaTrace.hasStrokes(q.pair.hira) || YQ.KanaTrace.hasStrokes(q.pair.kata)));
+    var hasTrace = hasTraceForPair(q.pair);
     return '<div class="kdr-teach">' +
       '<div class="kh-kicker">NEW PAIR · 平片一起记</div>' +
       '<div class="kana-dual-pair sync">' +
@@ -2807,52 +2984,49 @@
       (hasTrace
         ? '<div class="mp-tip kdr-teach-tip">先听发音看字源，再把平假名和片假名<b>两个都描红写一遍</b>，肌肉记忆最牢。</div>'
         : '<div class="mp-tip">先听一遍这一对同音假名：平假名更圆润，片假名更方折。记住字形后，用这一题检验。</div>') +
-      '<div class="kdr-teach-actions">' +
-        (hasTrace
-          ? '<button type="button" id="kdr-teach-cta" class="btn wide kdr-teach-cta pending" data-act="kdSyncTeachDone">请先描红写完平/片两个假名 (0 / 2)</button>' +
-            '<button type="button" id="kdr-teach-skip" class="kdr-skip-trace" data-act="kdSyncTeachSkip">暂时不方便手写，直接答题 →</button>'
-          : '<button type="button" class="btn primary wide" data-act="kdSyncTeachDone">记住了，开始答题 →</button>') +
-      '</div>' +
+      (hasTrace
+        ? '<div class="kdr-teach-actions">' +
+            '<button type="button" id="kdr-teach-skip" class="kdr-skip-trace" data-act="kdSyncTeachSkip">暂时不方便手写，直接答题 →</button>' +
+          '</div>'
+        : '') +
     '</div>';
   }
 
   function renderSyncTeach(q) {
     if (YQ.KanaTrace && YQ.KanaTrace.unmount) YQ.KanaTrace.unmount('kdr-trace-mount');
     q.traceBothDone = false;
+    q.traceDoneCount = 0;
+    q.traceHiraDone = false;
+    q.traceKataDone = false;
     q.traceCtrl = null;
     setHtml('kdr-stage', teachHtml(q));
     if (S) S.traceCtrl = null;
+    syncThumbDock();
     if (!byId('kdr-trace-mount') || !YQ.KanaTrace ||
-        typeof YQ.KanaTrace.mountDualWidget !== 'function') return;
+        typeof YQ.KanaTrace.mountDualWidget !== 'function') {
+      maybeTriggerDrillGuide('kana-teach');
+      return;
+    }
 
     var ctrl = YQ.KanaTrace.mountDualWidget('kdr-trace-mount', {
       hira: q.pair.hira,
       kata: q.pair.kata,
       compact: true,
       autoDemo: true,
+      autoDemoDelay: 520,
       onStateChange: function (st) {
         if (!S || S.dead || S.current !== q) return;
         st = st || {};
         q.traceBothDone = !!st.bothDone;
-        var cta = byId('kdr-teach-cta');
-        var skipBtn = byId('kdr-teach-skip');
-        if (st.bothDone && skipBtn) skipBtn.hidden = true;
-        if (!cta) return;
-        if (st.bothDone) {
-          cta.className = 'btn primary wide kdr-teach-cta ready';
-          cta.textContent = '✓ 平片都写完了，开始答题 →';
-        } else if (st.doneCount === 1) {
-          var leftChar = !st.hiraDone ? q.pair.hira : q.pair.kata;
-          var leftLabel = !st.hiraDone ? '平假名' : '片假名';
-          cta.className = 'btn wide kdr-teach-cta pending half';
-          cta.textContent = '还差' + leftLabel + '「' + leftChar + '」· 写完解锁答题 (1 / 2)';
-        } else {
-          cta.className = 'btn wide kdr-teach-cta pending';
-          cta.textContent = '请先描红写完平/片两个假名 (0 / ' + (st.totalPads || 2) + ')';
-        }
+        q.traceDoneCount = num(st.doneCount);
+        q.traceHiraDone = !!st.hiraDone;
+        q.traceKataDone = !!st.kataDone;
+        syncThumbDock();
       }
     });
     if (S) S.traceCtrl = ctrl || null;
+    syncThumbDock();
+    maybeTriggerDrillGuide('kana-teach');
   }
 
   function questionHtml(q) {
@@ -2903,10 +3077,12 @@
       '</div>';
     }
 
-    return '<div class="kdr-play">' +
-      '<div class="kdr-qmeta"><span class="kh-kicker">' + esc(kind) + '</span>' +
-        '<span class="kdr-qcount">' + (S.idx + 1) + ' / ' + S.queue.length + '</span></div>' +
-      prompt +
+    return '<div class="kdr-play' + (S.answered ? ' is-answered' : '') + '">' +
+      '<div class="kdr-prompt-zone">' +
+        '<div class="kdr-qmeta"><span class="kh-kicker">' + esc(kind) + '</span>' +
+          '<span class="kdr-qcount">' + (S.idx + 1) + ' / ' + S.queue.length + '</span></div>' +
+        prompt +
+      '</div>' +
       '<div class="sprint-grid kdr-choice-grid" role="group" aria-label="假名选项">' + buttons + '</div>' +
       feedback +
     '</div>';
@@ -2945,6 +3121,8 @@
       return;
     }
     setHtml('kdr-stage', questionHtml(q));
+    syncThumbDock();
+    if (!S.answered) maybeTriggerDrillGuide('kana-drill');
   }
 
   function answerQuiz(index) {
@@ -3138,6 +3316,26 @@
       teardown();
       if (YQ && typeof YQ.back === 'function') YQ.back('/learn/kana');
       else if (YQ && typeof YQ.go === 'function') YQ.go('/learn/kana');
+    });
+
+    YQ.action('kdGuide', function () {
+      var g = global.YQ_GUIDE;
+      if (!g || typeof g.open !== 'function') {
+        toast('练习引导暂时不可用');
+        return;
+      }
+      var guideId = 'kana-drill';
+      if (S && !S.dead && S.mode === 'sync' && S.current &&
+          S.current.teach && !S.current.taught && guideIdExists('kana-teach')) {
+        guideId = 'kana-teach';
+      }
+      try {
+        if (g.open(guideId, true) === false && guideId !== 'kana-drill') {
+          g.open('kana-drill', true);
+        }
+      } catch (e) {
+        toast('练习引导暂时不可用');
+      }
     });
 
     YQ.action('kdReplay', function (el) { speakCurrent(false, el); });

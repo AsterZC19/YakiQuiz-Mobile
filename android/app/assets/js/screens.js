@@ -173,12 +173,12 @@
   var STAGE_PLAN_CSS = [
     '.stage-plan-card{margin-top:12px;padding:12px 12px 13px;}',
     '.stage-plan-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:9px;}',
-    '.stage-plan-kicker{display:block;font-family:var(--font-display);font-size:9px;font-weight:700;letter-spacing:.16em;color:var(--ink3);}',
-    '.stage-plan-head h2{margin:3px 0 0;font-size:17px;font-weight:700;letter-spacing:.03em;color:var(--ink);}',
-    '.stage-plan-meta{flex:none;font-family:var(--font-mono);font-size:9.5px;line-height:1.5;color:var(--ink3);text-align:right;}',
+    '.stage-plan-kicker{display:block;font-family:var(--font-display);font-size:11.5px;font-weight:700;letter-spacing:.14em;color:var(--ink3);}',
+    '.stage-plan-head h2{margin:3px 0 0;font-size:18px;font-weight:700;letter-spacing:.03em;color:var(--ink);}',
+    '.stage-plan-meta{flex:none;font-family:var(--font-mono);font-size:12px;line-height:1.5;color:var(--ink3);text-align:right;}',
     '.daily-stage-banner{display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;background:var(--surface-soft);border:1px solid var(--line);border-left:3px solid var(--signal);margin-bottom:10px;}',
-    '.daily-stage-banner b{display:block;font-size:12.5px;font-weight:700;letter-spacing:.02em;color:var(--ink);}',
-    '.daily-stage-banner div > span{display:block;margin-top:2px;font-size:10.5px;line-height:1.5;color:var(--ink3);}',
+    '.daily-stage-banner b{display:block;font-size:13.5px;font-weight:700;letter-spacing:.02em;color:var(--ink);}',
+    '.daily-stage-banner div > span{display:block;margin-top:2px;font-size:12.5px;line-height:1.55;color:var(--ink3);}',
     '.daily-stage-banner .daily-stage-count{flex:none;font-family:var(--font-display);font-size:16px;font-weight:700;letter-spacing:.02em;color:var(--ink);}',
     '.stage-steps{display:flex;flex-direction:column;gap:7px;}',
     '.stage-step{display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px;padding:10px 9px;border:1px solid var(--line);background:var(--card);}',
@@ -209,7 +209,24 @@
     '.stage-slow{padding:5px 7px!important;font-size:9.5px!important;white-space:nowrap;}',
     '.stage-done-toggle{margin-top:8px;width:100%;}',
     '.stage-done-toggle.on{background:var(--green-bg);border-color:var(--green-border);color:var(--green);}',
-    '@media(max-width:360px){.stage-step{grid-template-columns:22px minmax(0,1fr);padding:9px 8px;}.stage-plan-meta{display:none;}}'
+    '.quest-launch-box{position:sticky;bottom:calc(var(--nav-h) + 12px + env(safe-area-inset-bottom,0px));z-index:6;background:var(--card);}',
+    '.quest-launch{display:flex;align-items:center;justify-content:center;width:100%;text-align:center;letter-spacing:.02em;}',
+    '.quest-cleared{margin:0 0 7px;text-align:center;font-size:13px;line-height:1.5;color:var(--ink2);}',
+    '.qc-sent-list{display:flex;flex-direction:column;gap:8px;margin-top:8px;}',
+    '.qc-sent{padding:9px;border:1px solid var(--line);background:var(--card);}',
+    '.qc-sent.done{border-color:var(--green-border);background:var(--green-bg);}',
+    '.qc-sent-head{display:flex;align-items:baseline;gap:7px;margin-bottom:5px;}',
+    '.qc-sent-no{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;background:var(--ink);color:var(--card);font-family:var(--font-display);font-size:12px;font-weight:700;}',
+    '.qc-sent-zh{font-size:calc(13px * var(--fz));color:var(--ink3);}',
+    '.qc-sent .kara-box{margin:0;padding:8px 9px;font-size:calc(18px * var(--fz));line-height:1.8;}',
+    '.qc-sent-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:7px;}',
+    '.qc-sent-actions .btn{flex:1 1 auto;min-height:40px;white-space:nowrap;}',
+    '.qc-act-btn{width:100%;}',
+    '.qc-sent-check{font-weight:700;}',
+    '.qc-sent-check.on{background:var(--green-bg)!important;border-color:var(--green-border)!important;color:var(--green)!important;}',
+    '.qc-word-speak{font-size:12px!important;opacity:.7;}',
+    '.fz-seg{margin-top:8px;}',
+    '@media(max-width:360px){.stage-step{grid-template-columns:22px minmax(0,1fr);padding:9px 8px;}.stage-plan-meta{display:none;}.qc-top{flex-direction:column;}.qc-stamp{align-self:flex-start;}}'
   ].join('');
 
   function ensureStagePlanStyles() {
@@ -415,7 +432,12 @@
         subtitle: s.subtitle || s.sub || s.reason || s.desc || s.text || '',
         done: done, locked: locked,
         current: !!(s.current || s.next || status === 'next' || status === '下一步'),
-        cta: s.cta || s.button || (done ? '再练一次' : '开始'),
+        cta: s.cta || s.button || s.ctaLabel || (done ? '再练一次' : '开始'),
+        cur: typeof s.cur === 'number' ? s.cur : (done ? 1 : 0),
+        max: typeof s.max === 'number' && s.max > 0 ? s.max : 1,
+        unit: s.unit || '',
+        reward: s.reward || '',
+        sentDoneMap: s.sentDoneMap || {},
         words: s.words || [],
         sentences: s.sentences || [],
         source: s
@@ -456,7 +478,8 @@
     var r = typeof v === 'string' ? '' : ((v && (v.r || v.reading)) || '');
     if (!w) return '';
     return '<button type="button" class="dh-word stage-word-chip" data-act="speak" data-ja="1" data-text="' +
-      esc(w) + '" data-reading="' + esc(r) + '"><b>' + esc(w) + '</b><span>' + esc(r) + '</span></button>';
+      esc(w) + '" data-reading="' + esc(r) + '"><b>' + esc(w) + '</b><span>' + esc(r) +
+      '</span><span class="qc-word-speak" aria-hidden="true">🔊</span></button>';
   }
 
   function wordChips(words) {
@@ -473,27 +496,30 @@
 
   function sentenceBlock(step) {
     var list = (step && step.sentences && step.sentences.length) ? step.sentences : S0_SENTENCES;
+    var doneMap = (step && step.sentDoneMap) || {};
+    var hasMap = Object.keys(doneMap).length > 0;
     var html = list.slice(0, 3).map(function (s, i) {
       var ja = sentenceJa(s);
       var zh = sentenceZh(s);
       if (!ja) return '';
-      var speaker = (YQ.speechButton ? YQ.speechButton('mini-speak', '朗读句子', ja, { isJa: true }) : '');
-      return '<div class="stage-sent">' +
-        '<div class="stage-sent-head"><span class="stage-sent-no">' + String.fromCharCode(65 + i) + '</span>' +
-          (zh ? '<span class="stage-sent-zh">' + esc(zh) + '</span>' : '') +
+      var isDone = hasMap ? !!doneMap[String(i)] : !!(step && step.done);
+      return '<article class="qc-sent' + (isDone ? ' done' : '') + '">' +
+        '<div class="qc-sent-head"><span class="qc-sent-no">' + (i + 1) + '</span>' +
+          (zh ? '<span class="qc-sent-zh">' + esc(zh) + '</span>' : '') +
         '</div>' +
         '<div class="kara-box" data-kara="1" lang="ja">' + karaokeHtmlFor(ja) + '</div>' +
-        '<div class="stage-sent-actions">' + speaker +
-          '<button type="button" class="btn ghost xs stage-slow" data-act="s0Speak" data-rate="0.72" data-ja="1" data-text="' +
+        '<div class="qc-sent-actions">' +
+          '<button type="button" class="btn ghost sm qc-sent-speak" data-act="s0Speak" data-rate="0.92" data-ja="1" data-text="' +
+            esc(ja) + '">🔊 标准音</button>' +
+          '<button type="button" class="btn ghost sm qc-sent-slow" data-act="s0Speak" data-rate="0.72" data-ja="1" data-text="' +
             esc(ja) + '">🐢 0.72× 慢速</button>' +
+          '<button type="button" class="btn ' + (isDone ? 'ghost on' : 'primary') +
+            ' sm qc-sent-check" data-act="s0SentCheck" data-idx="' + i + '" aria-pressed="' +
+            (isDone ? 'true' : 'false') + '">' + (isDone ? '✓ 已跟读' : '打卡跟读') + '</button>' +
         '</div>' +
-      '</div>';
+      '</article>';
     }).join('');
-    var done = !!(step && step.done);
-    return '<div class="stage-sent-list">' + html + '</div>' +
-      '<button type="button" class="btn ghost sm stage-done-toggle' + (done ? ' on' : '') +
-        '" data-act="s0SentenceDone" aria-pressed="' + (done ? 'true' : 'false') + '">' +
-        (done ? '我已跟读 ✓' : '我已跟读 ✓ 标记完成') + '</button>';
+    return '<div class="qc-sent-list">' + html + '</div>';
   }
 
   function stageStepBody(step) {
@@ -509,23 +535,34 @@
   }
 
   function renderStageStep(step) {
-    var status = step.done ? 'done' : (step.locked ? 'locked' : (step.current ? 'next' : 'todo'));
-    var badgeText = status === 'done' ? '已完成'
-      : (status === 'locked' ? '待解锁' : (status === 'next' ? '下一步' : '待学'));
-    var badgeCls = status === 'done' ? ' src-jlpt' : (status === 'next' ? ' badge-q' : '');
-    var btnCls = step.done ? 'ghost' : 'primary';
+    var status = step.done ? 'done' : (step.locked ? 'locked' : (step.current ? 'active' : 'todo'));
+    var stamp = step.done ? '✓ 已达成'
+      : (step.locked ? '🔒 待解锁' : (step.current ? '当前任务' : '待完成'));
+    var cur = typeof step.cur === 'number' ? step.cur : (step.done ? 1 : 0);
+    var max = typeof step.max === 'number' && step.max > 0 ? step.max : 1;
+    var pct = Math.min(100, Math.round((cur / max) * 100));
     var guideAttr = (step.id === 'words' || step.id === 's0-words') ? ' data-guide="daily-t2"' : '';
-    return '<div class="stage-step ' + status + '"' + guideAttr + '>' +
-      '<span class="stage-step-no">' + esc(step.no || '') + '</span>' +
-      '<div class="stage-step-main">' +
-        '<div class="stage-step-top"><b>' + esc(step.title || '') + '</b>' +
-          '<span class="badge' + badgeCls + '">' + badgeText + '</span></div>' +
-        (step.subtitle ? '<p>' + esc(step.subtitle) + '</p>' : '') +
+    var showAction = step.id !== 's0-sentences';
+    return '<div class="quest-card ' + status + '" data-step="' + esc(step.id || '') +
+        '" data-step-card="' + esc(step.id || '') + '"' + guideAttr + '>' +
+      '<div class="qc-num">' + (step.done ? '✓' : esc(step.no || '01')) + '</div>' +
+      '<div class="qc-body">' +
+        '<div class="qc-top"><b class="qc-title">' + esc(step.title || '') + '</b>' +
+          '<span class="qc-stamp ' + status + '">' + stamp + '</span></div>' +
+        (step.subtitle ? '<p class="qc-sub">' + esc(step.subtitle) + '</p>' : '') +
+        '<div class="qc-prog-row">' +
+          '<div class="qc-bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + max +
+            '" aria-valuenow="' + cur + '"><i style="width:' + pct + '%"></i></div>' +
+          '<span class="qc-count">' + cur + ' / ' + max + (step.unit ? ' ' + esc(step.unit) : '') + '</span>' +
+          (step.reward && !step.done ? '<span class="qc-reward">✦ ' + esc(step.reward) + '</span>' : '') +
+        '</div>' +
         stageStepBody(step) +
-        '<button type="button" class="btn ' + btnCls + ' sm" data-act="runStageStep" data-step-id="' +
-          esc(step.id || '') + '"' + (step.current ? ' data-guide="daily-next"' : '') +
-          (step.locked ? ' disabled' : '') + '>' +
-          esc(step.cta || '开始') + ' →</button>' +
+        (showAction
+          ? '<button type="button" class="btn ' + (step.done ? 'ghost' : (step.current ? 'primary' : 'ghost')) +
+              ' qc-act-btn" data-act="runStageStep" data-step-id="' + esc(step.id || '') + '"' +
+              (step.current ? ' data-guide="daily-next"' : '') + (step.locked ? ' disabled' : '') + '>' +
+              esc(step.cta || '开始') + ' →</button>'
+          : '') +
       '</div>' +
     '</div>';
   }
@@ -535,9 +572,30 @@
     var steps = (plan && plan.steps) || [];
     var total = (plan && plan.totalSteps) || steps.length;
     var done = plan && typeof plan.doneSteps === 'number' ? plan.doneSteps : 0;
+    var current = null;
+    for (var i = 0; i < steps.length; i++) {
+      if (!steps[i].done && !steps[i].locked) { current = steps[i]; break; }
+    }
+    var allDone = total > 0 && done >= total;
+    var launch = '';
+    if (current) {
+      var ccur = typeof current.cur === 'number' ? current.cur : 0;
+      var cmax = typeof current.max === 'number' && current.max > 0 ? current.max : 1;
+      launch = '<div class="quest-launch-box">' +
+        '<button type="button" class="btn primary quest-launch" data-act="runStageStep" data-step-id="' +
+          esc(current.id || '') + '" data-guide="daily-next">▶ 继续当前任务（' + esc(current.no || '01') +
+          ' · ' + esc(current.cta || '开始') + ' ' + ccur + '/' + cmax + '）→</button>' +
+      '</div>';
+    } else if (allDone) {
+      launch = '<div class="quest-launch-box">' +
+        '<div class="quest-cleared">今日任务已全部清空，底子又厚了一层。</div>' +
+        '<button type="button" class="btn primary quest-launch done-launch" data-act="goto" data-to="/learn">🎉 今日 ' +
+          total + ' 项任务全部达成！去五十音/词库自由加练 →</button>' +
+      '</div>';
+    }
     return '<section class="card stage-plan-card" data-guide="daily-plan">' +
       '<header class="stage-plan-head">' +
-        '<div><span class="stage-plan-kicker">TODAY\'S PLAN</span><h2>今日循序计划</h2></div>' +
+        '<div><span class="stage-plan-kicker">DAILY QUESTS</span><h2>今日学习任务</h2></div>' +
         (meta ? '<span class="stage-plan-meta">' + esc(meta) + '</span>' : '') +
       '</header>' +
       '<div class="daily-stage-banner">' +
@@ -546,11 +604,12 @@
         '<span class="daily-stage-count">' + done + '/' + total + '</span>' +
       '</div>' +
       '<div class="stage-steps">' + steps.map(renderStageStep).join('') + '</div>' +
+      launch +
     '</section>';
   }
 
   // =====================================================================
-  // 今日首页（Spine -> Stage Plan -> 四宫格快捷入口）
+  // 今日首页（紧凑阶段条 -> 今日任务 Quest Board -> 折叠工具箱）
   // =====================================================================
   function home() {
     var plan = stagePlan();
@@ -559,12 +618,15 @@
     return '<div class="pad home">' +
       (YQ.Progress && YQ.Progress.renderHomeSpine ? YQ.Progress.renderHomeSpine() : '') +
       renderStagePlanCard(plan, stagePlanMeta()) +
-      '<div class="home-grid-4">' +
-        '<button class="hg-tile" data-act="goto" data-to="/learn"><b>五十音</b><span>假名 · 手写</span></button>' +
-        '<button class="hg-tile" data-act="goto" data-to="/learn/words"><b>词库</b><span>' + fmt(vocabTotal) + ' 词</span></button>' +
-        '<button class="hg-tile" data-act="goto" data-to="/practice"><b>语法刷题</b><span>错题 ' + state.wrong.length + '</span></button>' +
-        '<button class="hg-tile" data-act="goto" data-to="/lab"><b>自写朗读</b><span>查词 · 跟读</span></button>' +
-      '</div>' +
+      '<details class="home-more-fold">' +
+        '<summary><span>自由加练与工具箱</span><small>五十音 · 词库 · 刷题 · 朗读</small></summary>' +
+        '<div class="home-grid-4">' +
+          '<button class="hg-tile" data-act="goto" data-to="/learn"><b>五十音</b><span>假名 · 手写</span></button>' +
+          '<button class="hg-tile" data-act="goto" data-to="/learn/words"><b>词库</b><span>' + fmt(vocabTotal) + ' 词</span></button>' +
+          '<button class="hg-tile" data-act="goto" data-to="/practice"><b>语法刷题</b><span>错题 ' + state.wrong.length + '</span></button>' +
+          '<button class="hg-tile" data-act="goto" data-to="/lab"><b>自写朗读</b><span>查词 · 跟读</span></button>' +
+        '</div>' +
+      '</details>' +
     '</div>';
   }
 
@@ -1496,6 +1558,7 @@
 
   function settings() {
     var s = state.settings;
+    var fz = s.fontSize || 'normal';
     var stepper = function (label, key, min, max) {
       return '<div class="set-row"><span>' + label + '</span>' +
         '<span class="stepper">' +
@@ -1516,6 +1579,16 @@
             return '<button type="button" class="seg-btn' + (active ? ' on' : '') + '" data-act="setTheme" data-v="' +
               option[0] + '" aria-pressed="' + active + '">' + option[1] + '</button>';
           }).join('') + '</div>' +
+      '</section>' +
+      '<section class="card">' +
+        '<div class="card-title mt12">字体大小（护眼阅读）</div>' +
+        '<div class="seg fz-seg" role="group" aria-label="字体大小">' +
+          [['compact', '紧凑'], ['normal', '标准舒适'], ['large', '大字护眼']].map(function (option) {
+            var active = option[0] === fz;
+            return '<button type="button" class="seg-btn' + (active ? ' on' : '') + '" data-act="setFontSize" data-v="' +
+              option[0] + '" aria-pressed="' + active + '">' + option[1] + '</button>';
+          }).join('') + '</div>' +
+        '<div class="muted tiny">内置开源高辨识度「霞鹜新晰黑」阅读字体，大屏手机推荐「标准舒适」或「大字护眼」。</div>' +
       '</section>' +
       '<section class="card">' +
         '<div class="card-title">学习级别</div>' +
@@ -1567,7 +1640,7 @@
     var lessonTotal = statNum('lessons', 30);
     return '<div class="pad">' +
       '<button class="back-btn" data-act="back" data-fallback="/me">← 返回' + esc(YQ.prevLabel('我的')) + '</button>' +
-      pageHead('关于', 'YAKIQUIZ ANDROID // v3.0.2') +
+      pageHead('关于', 'YAKIQUIZ ANDROID // v3.0.3') +
       '<section class="card">' +
         '<div class="card-title">这是什么</div>' +
         '<p class="about-p">这是把 Windows 版「YakiQuiz 做题机」移植到安卓的应用。v2.0 将它扩展为完整的 N5→N1 学习体系：五十音、' +
@@ -1586,6 +1659,7 @@
           ' 个 N5–N1 常用汉字的音读、训读、笔画与例词来自 KANJIDIC2（© EDRDG），采用 CC BY-SA 4.0 许可。</span></div>' +
         '<div class="src-item"><b>发音 · VOICEVOX Nemo</b><span>使用 VOICEVOX Core 0.17.1 + VOICEVOX Nemo（n0.vvm）在设备上离线合成日语语音，OpenJTalk 提供分词与读音。VOICEVOX Nemo 语音模型由 VOICEVOX 项目提供，按其官方许可使用，特此致谢。</span></div>' +
         '<div class="src-item"><b>假名笔顺 · KanjiVG</b><span>184 个平假名与片假名标准笔顺笔画矢量数据提取自 KanjiVG（© Ulrich Apel），采用 CC BY-SA 3.0 许可。</span></div>' +
+        '<div class="src-item"><b>阅读字体 · 霞鹜新晰黑 Plus</b><span>内置开源屏幕阅读字体 LXGW Neo XiHei Plus（衍生自日本 IPAexGothic），采用 IPA 开放字体许可 v1.0。</span></div>' +
         '<div class="src-item"><b>五十音与系统课</b><span>为本应用编写，可自由使用。</span></div>' +
         '<div class="src-item"><b>本应用</b><span>个人学习用途的移植版本，与原作者无隶属关系。若你喜欢原版，请支持原作者。</span></div>' +
       '</section>' +
@@ -1722,6 +1796,27 @@
     }
     if (!step || step.locked) return;
 
+    // S0 跟读任务：不跳课，直接在任务卡内滚动并朗读第一句未打卡短句。
+    if (step.id === 's0-sentences') {
+      var card = document.querySelector('.quest-card[data-step-card="s0-sentences"]');
+      if (card && typeof card.scrollIntoView === 'function') {
+        try { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+        catch (e) { card.scrollIntoView(); }
+      }
+      var sentList = (step.sentences && step.sentences.length) ? step.sentences : S0_SENTENCES;
+      var doneMap = step.sentDoneMap || {};
+      var first = sentList[0];
+      for (var si = 0; si < sentList.length; si++) {
+        if (!doneMap[String(si)]) { first = sentList[si]; break; }
+      }
+      var firstJa = sentenceJa(first);
+      if (firstJa && typeof YQ.speak === 'function') {
+        YQ.speak(firstJa, { user: true, isJa: true, rate: 0.92 });
+      }
+      YQ.toast('先听标准音，再点「🐢 0.72× 慢速」跟读打卡');
+      return;
+    }
+
     var P = YQ.Progress;
     if (P && typeof P.runPlanStep === 'function') {
       var handled = false;
@@ -1734,6 +1829,29 @@
   YQ.action('s0SentenceDone', function () {
     var on = toggleDailyFlag('sentences');
     YQ.toast(on ? '已记录今日跟读 ✓' : '已取消跟读标记');
+    YQ.render();
+  });
+
+  YQ.action('s0SentCheck', function (el) {
+    var idx = parseInt(el && el.getAttribute ? el.getAttribute('data-idx') : '-1', 10);
+    if (!(idx >= 0 && idx < 3)) return;
+    var P = YQ.Progress;
+    var res = null;
+    if (P && typeof P.toggleS0Sentence === 'function') {
+      try { res = P.toggleS0Sentence(idx); } catch (e) { res = null; }
+    }
+    if (!res || typeof res.done !== 'boolean') {
+      var on = toggleDailyFlag('sentences');
+      res = { done: on, count: on ? 1 : 0, allDone: on };
+    }
+    if (res.done) {
+      if (P && typeof P.pulseGain === 'function') {
+        try { P.pulseGain('lesson', { note: '跟读打卡 ' + res.count + '/3' }); } catch (e2) {}
+      }
+      YQ.toast(res.allDone ? '✓ 3 句跟读任务全部达成！' : ('已打卡第 ' + (idx + 1) + ' 句 (' + res.count + '/3)'));
+    } else {
+      YQ.toast('已取消第 ' + (idx + 1) + ' 句打卡 (' + res.count + '/3)');
+    }
     YQ.render();
   });
 
@@ -1768,6 +1886,25 @@
     state.settings.level = el.getAttribute('data-v');
     YQ.save();
     YQ.render();
+  });
+
+  // 字号切换：写入 core 的设置与本地缓存，立即缩放 rem 基准并同步分段控件。
+  YQ.action('setFontSize', function (el) {
+    var v = el && el.getAttribute ? el.getAttribute('data-v') : 'normal';
+    if (['compact', 'normal', 'large'].indexOf(v) < 0) v = 'normal';
+    state.settings.fontSize = v;
+    try { localStorage.setItem('yakiquiz.fz', v); } catch (e) {}
+    document.documentElement.setAttribute('data-fz', v);
+    var fzBtn = document.querySelector('.tb-fz');
+    if (fzBtn) fzBtn.textContent = v === 'large' ? '大字' : (v === 'compact' ? '紧凑' : '标准');
+    var segs = document.querySelectorAll('.fz-seg .seg-btn');
+    for (var i = 0; i < segs.length; i++) {
+      var on = segs[i].getAttribute('data-v') === v;
+      segs[i].classList.toggle('on', on);
+      segs[i].setAttribute('aria-pressed', String(on));
+    }
+    YQ.save(true);
+    YQ.toast(v === 'large' ? '已切换大字护眼' : (v === 'compact' ? '已切换紧凑字号' : '已切换标准舒适字号'), 1400);
   });
 
   YQ.action('setWordLevel', function (el) {

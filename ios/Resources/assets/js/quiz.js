@@ -7,6 +7,29 @@
   var session = null;
   var resultFilter = 'all';
 
+  function ensureQuizStyles() {
+    if (!global.document || typeof global.document.createElement !== 'function') return;
+    try {
+      if (global.document.getElementById('yq-quiz-thumb-style')) return;
+      var style = global.document.createElement('style');
+      style.id = 'yq-quiz-thumb-style';
+      style.type = 'text/css';
+      style.textContent = [
+        '.quiz-guide{border:1px solid var(--line);background:var(--card);color:var(--ink2);font-size:12.5px;font-weight:700;flex:none;padding:7px 10px;min-height:34px;}',
+        '.quiz-guide:active{border-color:var(--pink);color:var(--pink-d);}',
+        '.quiz-exit{font-size:13px;font-weight:700;min-height:34px;padding:7px 10px;}',
+        '.quiz-title{font-size:13.5px;}',
+        '.quiz-foot.hg-quiz-foot{padding:14px 15px calc(20px + env(safe-area-inset-bottom));gap:12px;}',
+        '.hg-quiz-foot .btn{flex:1;min-height:52px;font-size:16px;font-weight:800;letter-spacing:.02em;}',
+        '.hg-quiz-foot .btn.primary.is-ready{background:var(--hg-volt);border-color:#141416;color:#141416;box-shadow:0 0 0 3px rgba(212,225,0,.25);animation:yqQuizReady 1.6s ease-in-out infinite;}',
+        '@keyframes yqQuizReady{0%,100%{box-shadow:0 0 0 2px rgba(212,225,0,.22);transform:translateY(0);}50%{box-shadow:0 0 0 7px rgba(212,225,0,.08);transform:translateY(-1px);}}',
+        '@media (prefers-reduced-motion:reduce){.hg-quiz-foot .btn.primary.is-ready{animation:none;}}'
+      ].join('\n');
+      var head = global.document.head || global.document.documentElement;
+      if (head) head.appendChild(style);
+    } catch (e) { /* ignore */ }
+  }
+
   function nowId() { return 's' + Date.now().toString(36) + Math.floor(Math.random() * 1000); }
 
   function startGrammar(spec) {
@@ -244,6 +267,7 @@
   }
 
   function renderQuiz() {
+    ensureQuizStyles();
     if (!session) {
       return { html: '<div class="pad"><div class="card">没有正在进行的练习。<button class="btn primary wide" data-act="goto" data-to="/home">回到首页</button></div></div>' };
     }
@@ -252,12 +276,14 @@
     var total = session.questions.length;
     var pct = Math.round(((session.index + (ans !== null ? 1 : 0)) / total) * 100);
     var last = session.index === total - 1;
+    var ready = ans !== null && (q.drill || q.t === 'choice' || q.t === 'star');
 
     var html =
       '<div class="quiz-top">' +
         '<div class="quiz-head">' +
           '<div class="quiz-count"><b>' + (session.index + 1) + '</b> / ' + total + '</div>' +
           '<div class="quiz-title">' + YQ.esc(session.title) + '</div>' +
+          '<button type="button" class="quiz-guide" data-act="openPageGuide">引导</button>' +
           '<button class="quiz-exit" data-act="quizExit">退出</button>' +
         '</div>' +
         '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
@@ -266,11 +292,11 @@
         questionHtml(q, ans, session.index, total) +
         (!q.drill ? YQ.speechButton('speak-line', '朗读完整题干', q.s, { isJa: true, showLabel: true }) : '') +
       '</div>' +
-      '<div class="quiz-foot">' +
+      '<div class="quiz-foot hg-quiz-foot">' +
         '<button class="btn ghost" data-act="quizPrev"' + (session.index === 0 ? ' disabled' : '') + '>上一题</button>' +
         (last
-          ? '<button class="btn primary" data-act="quizSubmit">提交</button>'
-          : '<button class="btn primary" data-act="quizNext">下一题</button>') +
+          ? '<button class="btn primary' + (ready ? ' is-ready' : '') + '" data-act="quizSubmit">提交交卷 ✓</button>'
+          : '<button class="btn primary' + (ready ? ' is-ready' : '') + '" data-act="quizNext">下一题 →</button>') +
       '</div>';
 
     return {
@@ -316,6 +342,10 @@
     if (bar) {
       var pct = Math.round(((session.index + (ans !== null ? 1 : 0)) / session.questions.length) * 100);
       bar.style.width = pct + '%';
+    }
+    var nextBtn = document.querySelector('.quiz-foot .btn.primary');
+    if (nextBtn) {
+      nextBtn.classList.toggle('is-ready', ans !== null && !!(q.drill || q.t === 'choice' || q.t === 'star'));
     }
   }
 

@@ -11,7 +11,7 @@
  *     getNextStep, runNextStep, renderHomeSpine, renderHandoffCard,
  *     renderLinkBanner, renderAccumulationDashboard, pulseGain,
  *     openStageModal, confirmStage, getCurrentStage, getStagePlan,
- *     runPlanStep
+ *     runPlanStep, s0SentencesDoneToday, toggleS0Sentence
  *   }
  *
  * Persistence key: 'yq_progress_v1'
@@ -29,6 +29,7 @@
 
   var STORAGE_KEY = 'yq_progress_v1';
   var KANA_STATS_KEY = 'yq_kana_stats_v1';
+  var S0_SENT_KEY = 'yq_s0_sent_v1';
   var STAGES = ['S0', 'N5', 'N4', 'N3', 'N2', 'N1'];
   var FUNNEL_LABELS = ['不会', '新学', '练习', '不熟', '熟悉', '巩固'];
   var STAGE_NAMES = { S0: '零基础', N5: '入门', N4: '进阶', N3: '中级', N2: '高级', N1: '精通' };
@@ -1670,6 +1671,61 @@
     return out;
   }
 
+  // -------------------------------------------------------------------------
+  // S0 sentence check-ins (persisted per day, 3 short sentences)
+  // -------------------------------------------------------------------------
+  function todayKeySafe() {
+    if (YQ && typeof YQ.todayKey === 'function') {
+      try { return str(YQ.todayKey()); } catch (e) { /* fall through */ }
+    }
+    var d = new Date();
+    var mm = d.getMonth() + 1;
+    var dd = d.getDate();
+    return d.getFullYear() + '-' + (mm < 10 ? '0' + mm : mm) + '-' + (dd < 10 ? '0' + dd : dd);
+  }
+
+  function s0SentencesDoneToday() {
+    var empty = { count: 0, map: {} };
+    var raw = null;
+    try { raw = global.localStorage.getItem(S0_SENT_KEY); } catch (e) { return empty; }
+    if (!raw) return empty;
+    var parsed = null;
+    try { parsed = JSON.parse(raw); } catch (e2) { return empty; }
+    if (!parsed || typeof parsed !== 'object') return empty;
+    if (str(parsed.day) !== todayKeySafe()) return empty;
+    var src = parsed.done && typeof parsed.done === 'object' ? parsed.done : {};
+    var map = {};
+    Object.keys(src).forEach(function (key) {
+      var idx = parseInt(key, 10);
+      if (!(idx >= 0 && idx < 3)) return;
+      if (!src[key]) return;
+      map[String(idx)] = 1;
+    });
+    return { count: Object.keys(map).length, map: map };
+  }
+
+  function toggleS0Sentence(idx) {
+    var i = parseInt(idx, 10);
+    if (!(i >= 0 && i < 3)) return { done: false, count: 0, allDone: false };
+    var current = s0SentencesDoneToday();
+    var map = {};
+    Object.keys(current.map).forEach(function (key) { map[key] = 1; });
+    var key = String(i);
+    var done;
+    if (map[key]) {
+      delete map[key];
+      done = false;
+    } else {
+      map[key] = 1;
+      done = true;
+    }
+    try {
+      global.localStorage.setItem(S0_SENT_KEY, JSON.stringify({ day: todayKeySafe(), done: map }));
+    } catch (e) { /* private mode: keep the UI responsive */ }
+    var count = Object.keys(map).length;
+    return { done: done, count: count, allDone: count >= 3 };
+  }
+
   // Only words that can be spelled with the kana the learner already knows.
   function s0PreviewWords(limit) {
     var learned = buildLearnedMap(readKanaStats(), appState());
@@ -1730,51 +1786,62 @@
     var wordsToday = practicedWordsToday(ctx.cards);
     var wordDone = ctx.cards.length ? wordsToday >= 5 : ctx.practicedWords >= 5;
 
+    var kanaDone = todayKana >= 5 || rowState.mastered;
     var kanaStep = planStep('s0-kana', 1,
-      '认识并记住本组五十音（平片同步）',
-      '当前 ' + row.label + '：' + row.hira + ' ⇄ ' + row.kata +
-        ' · 今日已练 ' + todayKana + ' 个假名',
-      '假名', '平片同步练', 'kanaSync',
+      '认记并手写 5 组平/片假名',
+      '当前 ' + row.label + '：' + row.hira + ' ⇄ ' + row.kata,
+      '假名', '去认写假名', 'kanaSync',
       { row: row.id, rowLabel: row.label, hira: row.hira, kata: row.kata });
-    if (todayKana >= 5 || rowState.mastered) kanaStep.status = 'done';
-    if (rowState.mastered && rowState.idx < GOJUON_ROWS.length - 1) {
-      var nextRow = GOJUON_ROWS[rowState.idx + 1];
-      kanaStep.sub = row.label + ' 已掌握 → 进入 ' + nextRow.label + '：' +
-        nextRow.hira + ' ⇄ ' + nextRow.kata;
-    }
+    kanaStep.cur = kanaDone ? 5 : Math.min(4, todayKana);
+    kanaStep.max = 5;
+    kanaStep.unit = '组';
+    kanaStep.reward = '解锁真词拼读';
+    if (kanaDone) kanaStep.status = 'done';
+    kanaStep.ctaLabel = kanaStep.status === 'done' ? '再练一组' : '去认写假名';
 
     var wordStep = planStep('s0-words', 2,
-      '用已学假名拼 5 个真实单词', '', '拼词', '字块拼词', 'wordTilesUnlocked',
+      '用刚学会的假名拼出 5 个真词', '', '拼词', '开始拼词', 'wordTilesUnlocked',
       { level: 'UNLOCKED' });
+    wordStep.cur = wordDone ? 5 : Math.min(5, wordsToday);
+    wordStep.max = 5;
+    wordStep.unit = '词';
+    wordStep.reward = '自动点亮词中汉字';
     if (ctx.learnedCount < 5) {
       wordStep.status = 'locked';
-      wordStep.sub = '先完成第 1 步认识 5 个假名后自动解锁';
-      wordStep.ctaLabel = '先学假名';
-    } else if (!words.length) {
-      wordStep.status = 'locked';
-      wordStep.sub = '再熟悉本行假名就能拼出真实单词，先把平片练同步';
-      wordStep.ctaLabel = '先练本行假名';
+      wordStep.sub = '完成任务 01（满 5 个假名）后自动解锁';
+      wordStep.ctaLabel = '待解锁';
     } else {
-      wordStep.extraWords = words;
-      wordStep.payload.words = words;
-      wordStep.payload.count = words.length;
-      wordStep.sub = '刚学会的假名刚好能拼：' +
-        words.map(function (v) { return v.w; }).join(' · ');
+      if (words.length) {
+        wordStep.extraWords = words;
+        wordStep.words = words;
+        wordStep.payload.words = words;
+        wordStep.payload.count = words.length;
+        wordStep.sub = '可拼真词：' +
+          words.slice(0, 5).map(function (v) { return v.w; }).join(' · ');
+      } else {
+        wordStep.sub = '用已学假名拼出第一批单词';
+      }
+      wordStep.ctaLabel = wordDone ? '再拼一轮' : '开始拼词';
       if (wordDone) wordStep.status = 'done';
     }
 
+    var s0Sent = s0SentencesDoneToday();
     var listenStep = planStep('s0-sentences', 3,
-      '听读 3 句超短入门例句',
-      sentences.length
-        ? sentences.map(function (s) { return s.ja; }).join(' ')
-        : '从 S0 入门课里挑 3 句最短的句子跟读',
-      '听读', '听读 3 句', 's0Listen', { lessonId: 'l01', count: 3 });
+      '开口慢速跟读 3 句入门短句',
+      '点喇叭先听标准音，再用 0.72× 慢速跟读打卡',
+      '听读', '展开跟读', 's0Listen', { lessonId: 'l01', count: 3 });
+    listenStep.cur = s0Sent.count;
+    listenStep.max = 3;
+    listenStep.unit = '句';
+    listenStep.sentDoneMap = s0Sent.map;
+    listenStep.reward = '建立日语语感';
     if (sentences.length) {
       listenStep.sentences = sentences;
       listenStep.payload.sentences = sentences;
       listenStep.payload.count = sentences.length;
     }
-    if (isLessonDone('l01') && isLessonDone('l02')) listenStep.status = 'done';
+    if (s0Sent.count >= 3 || (isLessonDone('l01') && isLessonDone('l02'))) listenStep.status = 'done';
+    listenStep.ctaLabel = listenStep.status === 'done' ? '再读一遍' : '展开跟读';
 
     return {
       summary: '零基础循序渐进：先按行认记平/片假名 → 再用刚学会的假名拼 5 个真词 → 听读 3 句超短入门句（不提前塞语法题）',
@@ -1795,27 +1862,41 @@
     var highStage = stage === 'N3' || stage === 'N2' || stage === 'N1';
 
     var lessonStep = planStep(stem + '-lesson', 1,
-      lesson ? '下一课 · ' + lesson.t : stage + ' 主线课已全部完成',
+      lesson ? ('学完主线课《' + lesson.t + '》') : (stage + ' 主线课已全部通关'),
       lesson ? '「' + lesson.t + '」＋ 本课例句，学完自动解锁本课词汇与语法'
         : '这一阶段的课已上完，把时间放在单词和语法巩固上',
       '主线', lesson ? '开始这一课' : '去看单词', 'lesson',
       { lessonId: lesson ? lesson.i : '', level: stage });
     lessonStep.status = lesson ? 'todo' : 'done';
+    lessonStep.cur = lesson ? 0 : 1;
+    lessonStep.max = 1;
+    lessonStep.unit = '课';
+    lessonStep.reward = '继承本课词句语法';
 
-    var wordTitle = stage === 'N5' ? 'N5 核心单词 8 个'
-      : (stage === 'N4' ? 'N4 单词 10 个 + 已继承汉字' : stage + ' 高频词 12 个');
     var wordSub = preview.length
       ? '今天先过：' + preview.map(function (v) { return v.w; }).join(' · ')
       : '按阶段词库分组练，先认词再拼写';
     if (stage === 'N4') wordSub += ' · 已继承汉字 ' + inherited.length + ' 个';
-    var wordStep = planStep(stem + '-words', 2, wordTitle, wordSub, '词汇',
+    var wordStep = planStep(stem + '-words', 2,
+      '攻克 ' + stage + ' 核心词汇 ' + wordCount + ' 个', wordSub, '词汇',
       stage === 'N5' ? '卡片快刷 8 词' : (stage === 'N4' ? '字块拼词 10 词' : '快刷 12 个高频词'),
       stage === 'N4' ? 'wordTiles' : 'wordQuick',
       { level: stage, count: wordCount });
-    if (preview.length) wordStep.extraWords = preview;
+    wordStep.cur = wordsDone ? wordCount : Math.min(wordCount, wordsToday);
+    wordStep.max = wordCount;
+    wordStep.unit = '词';
+    wordStep.reward = '写入记忆曲线';
+    if (preview.length) {
+      wordStep.extraWords = preview;
+      wordStep.words = preview;
+    }
     if (stage === 'N4') wordStep.payload.kanji = inherited.slice(0, 12);
     if (wordsDone) wordStep.status = 'done';
 
+    var grammarToday = 0;
+    if (YQ && typeof YQ.todayCount === 'function') {
+      try { grammarToday = Math.max(0, Math.min(grammarCount, num(YQ.todayCount(), 0))); } catch (e) { grammarToday = 0; }
+    }
     var grammarStep = planStep(stem + '-grammar', 3,
       stage + (stage === 'N5' ? ' 入门语法 ' : ' JLPT 语法 ') + grammarCount + ' 题',
       stage === 'N5' ? '从 N5 基础句型里抽 5 题，先建立语法手感'
@@ -1824,14 +1905,28 @@
       '语法', '做 ' + grammarCount + ' 题', 'grammar',
       { level: stage, count: grammarCount });
     if (!ctx.stageGrammarCount) grammarStep.status = 'done';
+    grammarStep.cur = grammarStep.status === 'done' ? grammarCount : grammarToday;
+    grammarStep.max = grammarCount;
+    grammarStep.unit = '题';
+    grammarStep.reward = '专项错因诊断';
 
+    var initDue = Math.max(ctx.due, 0);
     var reviewStep = planStep(stem + '-review', 4,
-      highStage ? '错题本 + FSRS 深度巩固' : 'FSRS 巩固复习',
+      highStage ? '清空错题与到期遗忘复习' : '清空今日到期遗忘复习',
       highStage ? '先把错题本清掉，再按 FSRS 到期顺序深挖记忆曲线'
         : '按 FSRS 到期顺序复习，把今天的词和语法固定下来',
       highStage ? '冲刺' : '复习', '开始复习', 'review',
       { includeWrong: highStage });
     if (ctx.due === 0 && ctx.wrongGrammar === 0) reviewStep.status = 'done';
+    reviewStep.cur = reviewStep.status === 'done' ? 1 : 0;
+    reviewStep.max = 1;
+    reviewStep.unit = '轮';
+    reviewStep.sub = initDue > 0
+      ? ('当前有 ' + initDue + ' 项待复习，趁热巩固')
+      : (ctx.wrongGrammar > 0
+        ? ('错题本还有 ' + ctx.wrongGrammar + ' 道待清，趁热巩固')
+        : '今日零到期积压，已自动达成 ✓');
+    reviewStep.reward = '升入熟悉/巩固';
 
     var summary = stage === 'N5'
       ? '已会五十音，进入 N5 主线：核心课与例句 → N5 单词 → 入门语法 5 题 → 巩固复习'
@@ -2116,6 +2211,7 @@
   }
 
   function gainMessage(kind, info) {
+    if (info && info.note) return '✦ ' + str(info.note);
     if (kind === 'kana') {
       var unlockedNow = getUnlockedWords(120).length;
       var wordDelta = unlockedNow - lastUnlockedCount;
@@ -2435,19 +2531,21 @@
       '.spine-head{display:flex;align-items:center;justify-content:space-between;gap:10px;}',
       '.spine-stage{display:flex;align-items:center;gap:10px;min-width:0;}',
       '.spine-badge{display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:34px;padding:0 8px;background:var(--ink);color:var(--card);font-family:var(--font-display);font-weight:700;font-size:15px;letter-spacing:.02em;flex:none;}',
-      '.spine-stage b{display:block;font-size:13px;color:var(--ink);line-height:1.25;}',
-      '.spine-stage em{display:block;font-style:normal;font-size:10.5px;color:var(--ink3);margin-top:2px;line-height:1.35;}',
-      '.spine-change{border:1px solid var(--line-strong);background:var(--card);color:var(--ink2);font-size:11.5px;padding:6px 9px;white-space:nowrap;cursor:pointer;flex:none;}',
+      '.spine-stage b{display:block;font-size:14px;color:var(--ink);line-height:1.25;}',
+      '.spine-stage em{display:block;font-style:normal;font-size:12.5px;color:var(--ink3);margin-top:3px;line-height:1.45;}',
+      '.spine-change{border:1px solid var(--line-strong);background:var(--card);color:var(--ink2);font-size:12.5px;padding:7px 10px;white-space:nowrap;cursor:pointer;flex:none;}',
+      '.qsb-main{flex:1 1 auto;min-width:0;}',
+      '.quest-stage-bar .spine-badge{height:30px;min-width:40px;font-size:14px;}',
       '.spine-ladder{display:flex;align-items:stretch;gap:3px;}',
       '.spine-node{flex:1 1 0;min-width:0;padding:7px 2px 6px;border:1px solid var(--line);background:var(--surface-soft);text-align:center;}',
-      '.spine-node b{display:block;font-family:var(--font-display);font-size:12px;letter-spacing:.03em;color:var(--ink3);}',
-      '.spine-node em{display:block;font-style:normal;font-size:8.5px;margin-top:2px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+      '.spine-node b{display:block;font-family:var(--font-display);font-size:13px;letter-spacing:.03em;color:var(--ink3);}',
+      '.spine-node em{display:block;font-style:normal;font-size:12.5px;margin-top:2px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
       '.spine-node.done{border-color:var(--line-strong);background:var(--surface-muted);}',
       '.spine-node.done b{color:var(--ink2);}',
       '.spine-node.cur{border-color:var(--ink);background:var(--ink);}',
       '.spine-node.cur b,.spine-node.cur em{color:var(--card);}',
       '.spine-node.locked{opacity:.55;background:transparent;}',
-      '.spine-arrow{flex:none;font-size:9px;color:var(--ink3);line-height:1;align-self:center;}',
+      '.spine-arrow{flex:none;font-size:12px;color:var(--ink3);line-height:1;align-self:center;}',
       '.spine-funnel{display:flex;flex-direction:column;gap:7px;}',
       '.spine-fbar{display:flex;height:12px;border:1px solid var(--line);background:var(--surface-soft);overflow:hidden;}',
       '.fn-seg{height:100%;min-width:0;transition:width .25s ease;}',
@@ -2458,8 +2556,8 @@
       '.fn-s4{background:var(--ink2);}',
       '.fn-s5{background:var(--ink);}',
       '.spine-legend{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;}',
-      '.spine-leg{display:flex;align-items:center;gap:3px;min-width:0;font-size:9.5px;color:var(--ink3);white-space:nowrap;}',
-      '.spine-leg b{font-family:var(--font-mono);font-size:9.5px;color:var(--ink2);font-weight:700;margin-left:auto;}',
+      '.spine-leg{display:flex;align-items:center;gap:3px;min-width:0;font-size:12px;color:var(--ink3);white-space:nowrap;}',
+      '.spine-leg b{font-family:var(--font-mono);font-size:12px;color:var(--ink2);font-weight:700;margin-left:auto;}',
       '.spine-leg .dot{width:6px;height:6px;flex:none;background:var(--line-strong);}',
       '.spine-leg .d0{background:var(--line);}',
       '.spine-leg .d1{background:var(--line-strong);}',
@@ -2468,73 +2566,73 @@
       '.spine-leg .d4{background:var(--ink2);}',
       '.spine-leg .d5{background:var(--ink);}',
       '.spine-chain{display:flex;flex-wrap:wrap;align-items:center;gap:4px;}',
-      '.chain-pill{border:1px solid var(--line);background:var(--surface-soft);color:var(--ink2);font-size:11px;padding:4px 7px;cursor:pointer;line-height:1.2;}',
-      '.chain-pill b{color:var(--ink);font-family:var(--font-mono);font-size:11px;}',
+      '.chain-pill{border:1px solid var(--line);background:var(--surface-soft);color:var(--ink2);font-size:12.5px;padding:5px 8px;cursor:pointer;line-height:1.3;}',
+      '.chain-pill b{color:var(--ink);font-family:var(--font-mono);font-size:12.5px;}',
       '.chain-pill:active{background:var(--ink);color:var(--card);}',
       '.chain-pill:active b{color:var(--card);}',
-      '.chain-arrow{color:var(--ink3);font-size:10px;}',
+      '.chain-arrow{color:var(--ink3);font-size:12.5px;}',
       '.gain-toast-host{position:fixed;left:50%;bottom:calc(78px + env(safe-area-inset-bottom,0px));z-index:1400;display:flex;flex-direction:column;align-items:center;gap:6px;width:max-content;max-width:calc(100vw - 28px);transform:translateX(-50%);pointer-events:none!important;}',
       '.gain-pill{pointer-events:none!important;max-width:100%;padding:9px 14px;border:1px solid var(--ink);border-radius:999px;background:var(--ink);color:var(--card);font-size:12.5px;font-weight:600;line-height:1.4;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.18);opacity:0;transform:translateY(10px) scale(.97);transition:opacity .18s ease,transform .18s ease;}',
       '.gain-pill.show{opacity:1;transform:translateY(0) scale(1);}',
       '.link-banner{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 0;padding:9px 11px;border:1px solid var(--line);border-left:3px solid var(--signal);background:var(--surface-soft);}',
-      '.link-tag{flex:none;padding:3px 6px;border:1px solid var(--line);background:var(--card);color:var(--ink3);font-family:var(--font-display);font-size:9.5px;letter-spacing:.08em;white-space:nowrap;}',
-      '.link-text{flex:1 1 200px;min-width:0;font-size:11.5px;line-height:1.5;color:var(--ink2);}',
-      '.link-cta{flex:none;border:1px solid var(--line-strong);background:var(--card);color:var(--ink);font-size:11.5px;font-weight:600;padding:6px 9px;white-space:nowrap;cursor:pointer;}',
+      '.link-tag{flex:none;padding:3px 7px;border:1px solid var(--line);background:var(--card);color:var(--ink3);font-family:var(--font-display);font-size:12px;letter-spacing:.08em;white-space:nowrap;}',
+      '.link-text{flex:1 1 200px;min-width:0;font-size:13px;line-height:1.55;color:var(--ink2);}',
+      '.link-cta{flex:none;border:1px solid var(--line-strong);background:var(--card);color:var(--ink);font-size:13px;font-weight:600;padding:7px 10px;white-space:nowrap;cursor:pointer;}',
       '.link-cta:active{background:var(--ink);color:var(--card);}',
       '.accum-dash{display:flex;flex-direction:column;gap:13px;padding:16px;margin:0 0 14px;}',
       '.accum-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;}',
       '.accum-title{margin:0;font-size:15px;line-height:1.35;color:var(--ink);letter-spacing:.01em;}',
-      '.accum-sub{margin:4px 0 0;font-size:10.5px;line-height:1.45;color:var(--ink3);}',
+      '.accum-sub{margin:4px 0 0;font-size:12.5px;line-height:1.5;color:var(--ink3);}',
       '.accum-badges{display:flex;flex:none;flex-direction:column;align-items:flex-end;gap:5px;}',
       '.accum-stage{display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:30px;padding:0 8px;background:var(--ink);color:var(--card);font-family:var(--font-display);font-weight:700;font-size:13px;}',
-      '.accum-today{padding:3px 6px;border:1px solid var(--line);background:var(--surface-soft);color:var(--ink2);font-family:var(--font-mono);font-size:9.5px;white-space:nowrap;}',
+      '.accum-today{padding:3px 6px;border:1px solid var(--line);background:var(--surface-soft);color:var(--ink2);font-family:var(--font-mono);font-size:12px;white-space:nowrap;}',
       '.accum-funnel{display:flex;flex-direction:column;gap:7px;}',
       '.accum-pillar-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;}',
       '.accum-pillar{display:flex;flex-direction:column;gap:6px;min-width:0;padding:9px 10px;border:1px solid var(--line);background:var(--surface-soft);color:var(--ink);text-align:left;cursor:pointer;}',
       '.accum-pillar:active{background:var(--surface-muted);}',
       '.accum-pillar.wide{grid-column:1 / -1;}',
       '.accum-pillar-top{display:flex;align-items:baseline;justify-content:space-between;gap:6px;}',
-      '.accum-pillar-name{font-size:12px;font-weight:700;color:var(--ink);white-space:nowrap;}',
-      '.accum-pillar-val{font-family:var(--font-mono);font-size:9.5px;line-height:1.35;color:var(--ink2);text-align:right;}',
+      '.accum-pillar-name{font-size:13.5px;font-weight:700;color:var(--ink);white-space:nowrap;}',
+      '.accum-pillar-val{font-family:var(--font-mono);font-size:12px;line-height:1.4;color:var(--ink2);text-align:right;}',
       '.accum-bar{display:block;height:5px;border:1px solid var(--line);background:var(--card);overflow:hidden;}',
       '.accum-bar i{display:block;height:100%;background:var(--ink);transition:width .25s ease;}',
-      '.accum-pillar-sub{font-size:9.5px;line-height:1.4;color:var(--ink3);}',
+      '.accum-pillar-sub{font-size:12px;line-height:1.45;color:var(--ink3);}',
       '@media(min-width:640px){.gain-toast-host{bottom:24px;}}',
       '.stage-onboard{display:flex;flex-direction:column;gap:9px;padding:14px;margin:0 0 12px;border:1px solid var(--line-strong);border-left:3px solid var(--signal);background:var(--card);}',
-      '.stage-onboard h3{margin:0;font-size:13.5px;line-height:1.45;color:var(--ink);}',
-      '.stage-onboard p{margin:0;font-size:10.5px;line-height:1.5;color:var(--ink3);}',
-      '.stage-onboard-btns{display:flex;flex-direction:column;gap:6px;margin-top:2px;}',
-      '.stage-onboard-btn{border:1px solid var(--line);background:var(--surface-soft);color:var(--ink2);font-size:12.5px;font-weight:600;padding:9px 11px;text-align:left;cursor:pointer;}',
+      '.stage-onboard h3{margin:0;font-size:15px;line-height:1.45;color:var(--ink);}',
+      '.stage-onboard p{margin:0;font-size:12.5px;line-height:1.55;color:var(--ink3);}',
+      '.stage-onboard-btns{display:flex;flex-direction:column;gap:8px;margin-top:3px;}',
+      '.stage-onboard-btn{min-height:48px;border:1px solid var(--line);background:var(--surface-soft);color:var(--ink2);font-size:14px;font-weight:600;padding:11px 13px;text-align:left;cursor:pointer;}',
       '.stage-onboard-btn.primary{border-color:var(--signal)!important;background:var(--signal)!important;color:var(--signal-ink)!important;font-weight:700;}',
       '.stage-onboard-btn:active{background:var(--surface-muted);}',
       '.stage-onboard-btn.primary:active{background:var(--ink2);}',
       '.spine-cta{display:flex;flex-direction:column;gap:2px;width:100%;border:1px solid var(--ink);background:var(--ink);color:var(--card);padding:11px 13px;text-align:left;cursor:pointer;}',
       '.spine-cta:disabled{opacity:.55;cursor:default;}',
       '.spine-cta .cta-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;}',
-      '.spine-cta .cta-title{font-size:14px;font-weight:700;line-height:1.3;}',
-      '.spine-cta .cta-mins{font-family:var(--font-mono);font-size:10.5px;opacity:.75;white-space:nowrap;}',
-      '.spine-cta .cta-reason{font-size:11px;line-height:1.45;opacity:.82;}',
+      '.spine-cta .cta-title{font-size:15px;font-weight:700;line-height:1.35;}',
+      '.spine-cta .cta-mins{font-family:var(--font-mono);font-size:12px;opacity:.75;white-space:nowrap;}',
+      '.spine-cta .cta-reason{font-size:12.5px;line-height:1.5;opacity:.85;}',
       '.handoff-card{margin:12px 0 0;padding:11px 12px;border:1px solid var(--line-strong);border-left:3px solid var(--ink);background:var(--surface-soft);}',
-      '.handoff-kicker{font-family:var(--font-display);font-size:9.5px;letter-spacing:.12em;color:var(--ink3);text-transform:uppercase;}',
-      '.handoff-sub{font-size:11px;color:var(--ink3);margin-top:2px;line-height:1.4;}',
+      '.handoff-kicker{font-family:var(--font-display);font-size:12px;letter-spacing:.12em;color:var(--ink3);text-transform:uppercase;}',
+      '.handoff-sub{font-size:12.5px;color:var(--ink3);margin-top:3px;line-height:1.5;}',
       '.handoff-btns{display:flex;flex-direction:column;gap:6px;margin-top:8px;}',
-      '.handoff-btn{display:block;width:100%;border:1px solid var(--ink);background:var(--card);color:var(--ink);padding:8px 10px;text-align:left;font-size:12.5px;font-weight:600;cursor:pointer;}',
+      '.handoff-btn{display:block;width:100%;min-height:44px;border:1px solid var(--ink);background:var(--card);color:var(--ink);padding:10px 11px;text-align:left;font-size:13.5px;font-weight:600;cursor:pointer;}',
       '.handoff-btn:active{background:var(--ink);color:var(--card);}',
       '.yq-progress-modal{position:fixed;top:0;right:0;bottom:0;left:0;z-index:1200;display:flex;align-items:flex-end;justify-content:center;}',
       '.yq-progress-mask{position:absolute;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.44);}',
       '.yq-progress-dialog{position:relative;width:100%;max-width:520px;max-height:82vh;overflow:auto;background:var(--card);border-top:1px solid var(--ink);padding:16px 15px 18px;box-sizing:border-box;}',
       '.yq-progress-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;}',
       '.yq-progress-head h3{margin:0;font-size:16px;color:var(--ink);letter-spacing:.02em;}',
-      '.yq-progress-head p{margin:5px 0 0;font-size:11.5px;line-height:1.55;color:var(--ink3);}',
+      '.yq-progress-head p{margin:5px 0 0;font-size:13px;line-height:1.6;color:var(--ink3);}',
       '.yq-progress-close{flex:none;border:1px solid var(--line);background:var(--surface-soft);color:var(--ink2);width:28px;height:28px;line-height:1;font-size:13px;cursor:pointer;}',
       '.yq-stage-list{display:flex;flex-direction:column;gap:6px;margin-top:13px;}',
-      '.yq-stage-opt{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--line);background:var(--surface-soft);padding:9px 11px;cursor:pointer;text-align:left;}',
+      '.yq-stage-opt{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--line);background:var(--surface-soft);padding:11px 12px;cursor:pointer;text-align:left;}',
       '.yq-stage-opt.cur{border-color:var(--ink);box-shadow:inset 3px 0 0 var(--ink);}',
-      '.yq-stage-name{font-size:13.5px;font-weight:700;color:var(--ink);}',
-      '.yq-stage-name span{font-size:10px;font-weight:400;color:var(--ink3);margin-left:5px;}',
-      '.yq-stage-desc{display:block;font-size:10.5px;color:var(--ink3);margin-top:2px;line-height:1.4;}',
-      '.yq-stage-go{font-family:var(--font-mono);font-size:10px;color:var(--ink2);white-space:nowrap;}',
-      '.yq-progress-note{margin:12px 0 0;font-size:10.5px;line-height:1.5;color:var(--ink3);}',
+      '.yq-stage-name{font-size:14.5px;font-weight:700;color:var(--ink);}',
+      '.yq-stage-name span{font-size:12px;font-weight:400;color:var(--ink3);margin-left:6px;}',
+      '.yq-stage-desc{display:block;font-size:12.5px;color:var(--ink3);margin-top:3px;line-height:1.5;}',
+      '.yq-stage-go{font-family:var(--font-mono);font-size:12px;color:var(--ink2);white-space:nowrap;}',
+      '.yq-progress-note{margin:12px 0 0;font-size:12.5px;line-height:1.55;color:var(--ink3);}',
       '@media(min-width:640px){.yq-progress-modal{align-items:center;}.yq-progress-dialog{border:1px solid var(--line-strong);}}'
     ].join('\n');
 
@@ -2552,98 +2650,31 @@
   function renderHomeSpine() {
     ensureStyles();
     var snap = getSnapshot();
-    var next = snap.next;
 
-    // First run: one calm choice, then the plan runs itself stage by stage.
+    // First run only: one calm, thumb-friendly starting-point choice.
     var onboard = '';
     if (!snap.profile.stageConfirmed) {
       onboard = '<section class="card stage-onboard" data-stage-onboard="1">' +
         '<h3>选择你的当前起点，系统将按阶段循序渐进排课</h3>' +
-        '<p>只需要选一次，之后随时可以在「切换起点 / 跳级」里改；已学记录不会清空。</p>' +
+        '<p>只需要选一次，之后随时可以在「切换阶段」里改；已学记录不会清空。</p>' +
         '<div class="stage-onboard-btns">' +
           '<button type="button" class="stage-onboard-btn primary" data-prog-confirm="S0">🌱 零基础 · 从五十音开始 (S0)</button>' +
           '<button type="button" class="stage-onboard-btn" data-prog-confirm="N5">🚀 已会五十音 · 从 N5 词句起步</button>' +
-          '<button type="button" class="stage-onboard-btn" data-prog-act="stageModal">选 N4–N1</button>' +
+          '<button type="button" class="stage-onboard-btn" data-prog-act="stageModal">🎯 已有基础 · 选 N4–N1</button>' +
         '</div>' +
       '</section>';
     }
 
-    // S0 keeps the chain calm: kana -> words -> 3 sentences (no grammar pill).
-    var chain;
-    if (snap.activeStage === 'S0') {
-      chain =
-        '<button type="button" class="chain-pill" data-prog-chain="kana">假名 <b>' + snap.chain.kana + '</b></button>' +
-        '<span class="chain-arrow">→</span>' +
-        '<button type="button" class="chain-pill" data-prog-chain="words">可拼词 <b>' + snap.chain.words + '</b></button>' +
-        '<span class="chain-arrow">→</span>' +
-        '<button type="button" class="chain-pill" data-prog-chain="sentences">入门短句 <b>3</b></button>';
-    } else {
-      chain =
-        '<button type="button" class="chain-pill" data-prog-chain="words">可学词 <b>' + snap.chain.words + '</b></button>' +
-        '<span class="chain-arrow">→</span>' +
-        '<button type="button" class="chain-pill" data-prog-chain="kanji">已见汉字 <b>' + snap.chain.kanji + '</b></button>' +
-        '<span class="chain-arrow">→</span>' +
-        '<button type="button" class="chain-pill" data-prog-chain="grammar">语法 <b>' + snap.chain.grammar + '</b></button>';
-    }
-
-    var ladder = snap.stages.map(function (stage, i) {
-      var cls = stage.cur ? 'cur' : (stage.locked ? 'locked' : 'done');
-      var sub = stage.inherited ? '已继承'
-        : (stage.cur ? '进行中'
-          : (stage.done ? '已通过' : '待解锁'));
-      var title = stage.id + ' · ' + (stage.name || '') +
-        (stage.lessonsTotal ? ' · ' + stage.lessonsDone + '/' + stage.lessonsTotal + ' 课' : '') +
-        (stage.id === 'S0' ? ' · 假名 ' + stage.pct + '%' : '');
-      var node = '<div class="spine-node ' + cls + '" title="' + esc(title) + '">' +
-        '<b>' + esc(stage.id) + '</b>' +
-        '<em>' + esc(sub) + '</em>' +
-      '</div>';
-      return node + (i < snap.stages.length - 1 ? '<span class="spine-arrow" aria-hidden="true">→</span>' : '');
-    }).join('');
-
-    var segments = snap.funnel.map(function (count, i) {
-      var pct = snap.funnelTotal ? (count / snap.funnelTotal) * 100 : 0;
-      return '<i class="fn-seg fn-s' + i + '" style="width:' + pct.toFixed(2) + '%"></i>';
-    }).join('');
-
-    var legend = snap.funnel.map(function (count, i) {
-      return '<span class="spine-leg"><i class="dot d' + i + '"></i>' +
-        esc(FUNNEL_LABELS[i]) + '<b>' + count + '</b></span>';
-    }).join('');
-
-    var cta;
-    if (next) {
-      cta = '<button type="button" class="spine-cta" data-prog-act="runNext" ' +
-        'aria-label="' + esc(next.title + '，约 ' + next.mins + ' 分钟') + '">' +
-        '<span class="cta-top"><span class="cta-title">▶ ' + esc(next.title) + '</span>' +
-        '<span class="cta-mins">· 约 ' + next.mins + ' 分钟</span></span>' +
-        '<span class="cta-reason">' + esc(next.reason) + '</span>' +
-      '</button>';
-    } else {
-      cta = '<button type="button" class="spine-cta" disabled>' +
-        '<span class="cta-top"><span class="cta-title">▶ 全部完成</span>' +
-        '<span class="cta-mins">· 约 2 分钟</span></span>' +
-        '<span class="cta-reason">当前阶段已经清空，回首页看看新的每日任务。</span>' +
-      '</button>';
-    }
-
-    return onboard + '<section class="card spine-card" data-guide="home-spine">' +
-      '<header class="spine-head">' +
-        '<div class="spine-stage">' +
-          '<span class="spine-badge">' + esc(snap.activeStage) + '</span>' +
-          '<div><b>当前阶段 · ' + esc(snap.activeStage) + ' ' + esc(STAGE_NAMES[snap.activeStage] || '') + '</b>' +
-            '<em>' + (snap.startStage !== 'S0' ? '已继承 ' : '已学 ') + snap.chain.kana + ' 假名 · 可学词 ' + snap.chain.words +
-              ' · 已见汉字 ' + snap.chain.kanji + '</em></div>' +
-        '</div>' +
-        '<button type="button" class="spine-change" data-prog-act="stageModal">切换起点 / 跳级</button>' +
-      '</header>' +
-      '<div class="spine-ladder">' + ladder + '</div>' +
-      '<div class="spine-funnel">' +
-        '<div class="spine-fbar" role="img" aria-label="掌握度分布">' + segments + '</div>' +
-        '<div class="spine-legend">' + legend + '</div>' +
+    // /home stays ultra-clean: just the stage + inheritance strip.
+    // The 6-tier funnel and 5-pillar analytics live on /me only.
+    return onboard + '<section class="quest-stage-bar" data-guide="home-spine">' +
+      '<span class="spine-badge">' + esc(snap.activeStage) + '</span>' +
+      '<div class="qsb-main">' +
+        '<b>' + esc(snap.stageLabel) + '</b>' +
+        '<span>已掌握 ' + snap.chain.kana + ' 假名 · 解锁 ' + snap.chain.words + ' 词' +
+          (snap.activeStage !== 'S0' ? ' · 汉字 ' + snap.chain.kanji : '') + '</span>' +
       '</div>' +
-      '<div class="spine-chain" aria-label="继承链">' + chain + '</div>' +
-      cta +
+      '<button type="button" class="spine-change" data-prog-act="stageModal">切换阶段 ▾</button>' +
     '</section>';
   }
 
@@ -2929,6 +2960,8 @@
     confirmStage: confirmStage,
     getCurrentStage: getCurrentStage,
     getStagePlan: getStagePlan,
+    s0SentencesDoneToday: s0SentencesDoneToday,
+    toggleS0Sentence: toggleS0Sentence,
     runPlanStep: runPlanStep,
     enrollLesson: enrollLesson,
     getEnrolledLessons: function () {

@@ -13,6 +13,13 @@
       if (mode === 'dark' || mode === 'light') dark = mode === 'dark';
     } catch (e) {}
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    try {
+      var fz = localStorage.getItem('yakiquiz.fz') || 'normal';
+      if (['compact', 'normal', 'large'].indexOf(fz) < 0) fz = 'normal';
+      document.documentElement.setAttribute('data-fz', fz);
+    } catch (e) {
+      document.documentElement.setAttribute('data-fz', 'normal');
+    }
     document.querySelector('meta[name="theme-color"]').content = dark ? '#111113' : '#F4F4F2';
   })();
 </script>
@@ -36,6 +43,7 @@
 <div id="app">
   <header id="topbar" class="topbar"></header>
   <main id="view" class="view"></main>
+  <nav id="thumb-nav" class="thumb-nav" aria-label="底部单手导航"></nav>
 </div>
 
 <div id="drawer-mask" class="drawer-mask"><aside id="drawer" class="drawer" aria-label="主导航菜单"></aside></div>

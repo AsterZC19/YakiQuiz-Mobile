@@ -172,7 +172,7 @@
 .lab-hist-item:active{background:var(--surface-hover);color:var(--pink-d)}
 .lab-hist-item b{font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-jp)}
 .lab-hist-item span{margin-left:auto;font-family:var(--font-mono);font-size:10px;color:var(--ink3);flex:none}
-.srs-statline{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--ink2);margin:4px 0 7px}
+.srs-statline{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--ink2);margin:4px 0 7px}
 .srs-statline b{font-family:var(--font-display);color:var(--pink-d);font-size:14px;letter-spacing:.04em}
 .srs-card{position:relative;text-align:center;padding:24px 16px 18px;min-height:270px;border-top:3px solid var(--pink);display:flex;flex-direction:column;align-items:center;justify-content:center}
 .srs-kind{font-family:var(--font-display);font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--ink3);margin-bottom:12px}
@@ -181,7 +181,7 @@
 .srs-front.xlong{font-size:21px;line-height:1.6;text-align:left}
 .srs-speak-row{display:flex;gap:8px;justify-content:center;margin-top:15px;flex-wrap:wrap}
 .srs-reveal{margin-top:17px;padding-top:15px;border-top:1px solid var(--line);width:100%;text-align:left}
-.srs-label{font-family:var(--font-display);font-size:10.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--ink3);margin:11px 0 3px}
+.srs-label{font-family:var(--font-display);font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--ink3);margin:11px 0 3px}
 .srs-label:first-child{margin-top:0}
 .srs-reading{font-size:16px;font-weight:700;color:var(--pink-d);font-family:var(--font-jp);word-break:break-word}
 .srs-meaning{font-size:15px;line-height:1.7;color:var(--ink);word-break:break-word}
@@ -191,7 +191,7 @@
 .srs-grades{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:15px;width:100%}
 .srs-grade{border:1px solid var(--line-strong);padding:9px 2px;background:var(--card);color:var(--ink);display:flex;flex-direction:column;gap:2px;align-items:center;justify-content:center;font-size:12px;font-weight:700;min-height:60px;line-height:1.25}
 .srs-grade b{font-size:12px;font-weight:700;white-space:nowrap}
-.srs-grade small{font-family:var(--font-mono);font-size:10px;font-weight:500;color:var(--ink2);white-space:nowrap}
+.srs-grade small{font-family:var(--font-mono);font-size:11px;font-weight:500;color:var(--ink2);white-space:nowrap}
 .srs-grade:active{border-color:var(--pink)}
 .srs-grade.g1{background:var(--red-bg);border-color:var(--red-border);color:var(--red)}
 .srs-grade.g2{background:var(--surface-2)}
@@ -199,7 +199,7 @@
 .srs-grade.g3 small{color:var(--accent-ink);opacity:.82}
 .srs-grade.g4{background:var(--green-bg);border-color:var(--green-border);color:var(--green)}
 .srs-blind-btn{width:100%;min-height:158px;border:1px dashed var(--outline);background:var(--surface-2);color:var(--ink);font-size:20px;font-weight:700;letter-spacing:.04em;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:16px}
-.srs-blind-btn span{font-size:12px;color:var(--ink2);font-weight:400}
+.srs-blind-btn span{font-size:13.5px;color:var(--ink2);font-weight:400}
 .srs-blind-btn:active{background:var(--pink-xl);border-color:var(--pink)}
 .srs-done{text-align:center;padding:32px 16px 24px;border-top:3px solid var(--pink)}
 .srs-done-icon{font-size:46px;line-height:1.1}
@@ -1968,9 +1968,25 @@
         if (!reviewSession || reviewSession !== session || !byId('srs-card')) return;
         var live = currentItem(engine, reviewSession);
         if (!live || live.card.key !== key || live.item.round !== rnd || live.item.verdict !== null) return;
-        var spkEl = document.querySelector('#srs-card [data-act="srsSpeak"], #srs-card [data-act="srsSpeakCard"]');
+        var spkEl = document.querySelector('#srs-card .srs-blind-btn, #srs-card .speak-btn, #srs-card .mini-speak, #srs-card [data-act="srsSpeak"], #srs-card [data-act="srsSpeakCard"]');
         speakReviewCard(live.card, 1, spkEl);
       }, 280);
+    }
+
+    if (session.mode === 'flash') {
+      var flashKey = cur.card.key + ':' + (session.revealed ? 'r' : 'f');
+      if (session.spokenCard !== flashKey) {
+        session.spokenCard = flashKey;
+        if (reviewAutoTimer) clearTimeout(reviewAutoTimer);
+        reviewAutoTimer = setTimeout(function () {
+          reviewAutoTimer = null;
+          if (!reviewSession || reviewSession !== session || !byId('srs-card')) return;
+          var live = currentItem(engine, reviewSession);
+          if (!live || live.card.key !== cur.card.key) return;
+          var flashEl = document.querySelector('#srs-card .srs-speak-row [data-act="srsSpeak"], #srs-card [data-act="srsSpeak"]');
+          speakReviewCard(live.card, 1, flashEl);
+        }, 300);
+      }
     }
   }
 
@@ -2016,7 +2032,7 @@
     if (!cur) {
       html += completionHTML(summary);
     } else {
-      html += '<section class="card srs-card" id="srs-card">' +
+      html += '<section class="card srs-card srs-thumb-stage" id="srs-card">' +
         (session.mode === 'drill' ? drillCardHTML(cur, session, engine) : flashCardHTML(cur, session, engine)) +
       '</section>';
     }
