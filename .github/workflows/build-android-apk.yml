@@ -1,0 +1,99 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'android/**'
+      - '.github/workflows/build-android-apk.yml'
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Ensure Android SDK Build-Tools 34 & Platform 34
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
+          if [[ ! -d "$SDK/build-tools/34.0.0" || ! -f "$SDK/platforms/android-34/android.jar" ]]; then
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+            "$SDK/cmdline-tools/latest/bin/sdkmanager" "build-tools;34.0.0" "platforms;android-34"
+          fi
+
+      - name: Download VOICEVOX Core 0.17.1, ONNX Runtime 1.17.3 & TTS Assets
+        run: |
+          set -euo pipefail
+          mkdir -p app/jniLibs/arm64-v8a app/libs app/assets/tts /tmp/vv
+
+          echo ">>> Downloading VOICEVOX Core 0.17.1 Java/Android AAR"
+          curl -fSL "https://github.com/VOICEVOX/voicevox_core/releases/download/0.17.1/java_packages.zip" -o /tmp/vv/java_packages.zip
+          unzip -q -j /tmp/vv/java_packages.zip \
+            "jp/hiroshiba/voicevoxcore/voicevoxcore-android/0.17.1/voicevoxcore-android-0.17.1.aar" \
+            -d /tmp/vv
+          unzip -q -j /tmp/vv/voicevoxcore-android-0.17.1.aar "classes.jar" -d app/libs
+          mv app/libs/classes.jar app/libs/voicevoxcore-android-0.17.1.jar
+          unzip -q -j /tmp/vv/voicevoxcore-android-0.17.1.aar "jni/arm64-v8a/*.so" -d app/jniLibs/arm64-v8a
+
+          echo ">>> Downloading VOICEVOX Core 0.17.1 Android arm64"
+          curl -fSL "https://github.com/VOICEVOX/voicevox_core/releases/download/0.17.1/voicevox_core-android-arm64-0.17.1.zip" -o /tmp/vv/core.zip
+          unzip -q -j /tmp/vv/core.zip "voicevox_core-android-arm64-0.17.1/lib/libvoicevox_core.so" -d app/jniLibs/arm64-v8a
+
+          echo ">>> Downloading voicevox_onnxruntime 1.17.3 Android arm64"
+          curl -fSL "https://github.com/VOICEVOX/onnxruntime-builder/releases/download/voicevox_onnxruntime-1.17.3/voicevox_onnxruntime-android-arm64-1.17.3.tgz" -o /tmp/vv/ort.tgz
+          tar -xzf /tmp/vv/ort.tgz -C /tmp/vv
+          cp -f /tmp/vv/voicevox_onnxruntime-android-arm64-1.17.3/lib/libvoicevox_onnxruntime.so app/jniLibs/arm64-v8a/libvoicevox_onnxruntime.so
+
+          echo ">>> Downloading VOICEVOX 0.vvm (0.17.1)"
+          curl -fSL "https://github.com/VOICEVOX/voicevox_vvm/releases/download/0.17.1/0.vvm" -o app/assets/tts/0.vvm
+
+          echo ">>> Downloading OpenJTalk UTF-8 1.11 dictionary"
+          curl -fSL --retry 4 --retry-delay 3 -A "curl/8.0" \
+            "https://sourceforge.net/projects/open-jtalk/files/Dictionary/open_jtalk_dic-1.11/open_jtalk_dic_utf_8-1.11.tar.gz/download" \
+            -o /tmp/vv/dic.tar.gz
+          mkdir -p /tmp/vv/dic
+          tar -xzf /tmp/vv/dic.tar.gz -C /tmp/vv/dic --strip-components=1
+          test -f /tmp/vv/dic/sys.dic
+          (cd /tmp/vv/dic && zip -qr "$OLDPWD/app/assets/tts/open_jtalk_dic.zip" .)
+
+          ls -lh app/libs app/jniLibs/arm64-v8a app/assets/tts
+          rm -rf /tmp/vv
+
+      - name: Build & Sign Android APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" ]]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/release.jks
+            export YQ_KEYSTORE_PATH="/tmp/release.jks"
+            export YQ_KEYSTORE_PASS="${ANDROID_KEYSTORE_PASS}"
+            export YQ_KEY_ALIAS="${ANDROID_KEY_ALIAS:-}"
+            export YQ_KEY_PASS="${ANDROID_KEY_PASS:-$ANDROID_KEYSTORE_PASS}"
+          fi
+          chmod +x build.sh
+          ./build.sh
+          rm -f /tmp/release.jks
+
+      - name: Upload Android APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: YakiQuiz-Android-4.0.3-apk
+          path: android/dist/YakiQuiz-Android-4.0.3.apk
+          retention-days: 30
