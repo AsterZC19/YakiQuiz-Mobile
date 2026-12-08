@@ -53,6 +53,11 @@ jobs:
           mv app/libs/classes.jar app/libs/voicevoxcore-android-0.17.1.jar
           unzip -q -j /tmp/vv/voicevoxcore-android-0.17.1.aar "jni/arm64-v8a/*.so" -d app/jniLibs/arm64-v8a
 
+          echo ">>> Downloading VOICEVOX Core 0.17.1 Java runtime dependencies"
+          curl -fSL "https://repo1.maven.org/maven2/com/google/code/gson/gson/2.10.1/gson-2.10.1.jar" -o app/libs/gson-2.10.1.jar
+          curl -fSL "https://repo1.maven.org/maven2/jakarta/validation/jakarta.validation-api/3.0.2/jakarta.validation-api-3.0.2.jar" -o app/libs/jakarta.validation-api-3.0.2.jar
+          curl -fSL "https://repo1.maven.org/maven2/jakarta/annotation/jakarta.annotation-api/2.1.1/jakarta.annotation-api-2.1.1.jar" -o app/libs/jakarta.annotation-api-2.1.1.jar
+
           echo ">>> Downloading VOICEVOX Core 0.17.1 Android arm64"
           curl -fSL "https://github.com/VOICEVOX/voicevox_core/releases/download/0.17.1/voicevox_core-android-arm64-0.17.1.zip" -o /tmp/vv/core.zip
           unzip -q -j /tmp/vv/core.zip "voicevox_core-android-arm64-0.17.1/lib/libvoicevox_core.so" -d app/jniLibs/arm64-v8a
