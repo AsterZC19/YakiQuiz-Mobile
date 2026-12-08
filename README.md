@@ -17,6 +17,7 @@ The repository uses a zero-Gradle build pipeline. Large third-party binaries and
 1. Open the **Actions** tab in your GitHub repository.
 2. Select the **Build Android APK** workflow ([`.github/workflows/build-android-apk.yml`](./.github/workflows/build-android-apk.yml)) and click **Run workflow** (it also runs automatically on pushes to `main` touching `android/**`).
 3. Download the signed `arm64-v8a` APK from the workflow run artifacts.
+4. Pushing a `v*` tag (e.g. `v4.0.3`) automatically publishes a GitHub Release with the built APK attached.
 
 For local Windows builds without Gradle, see [`android/build.ps1`](./android/build.ps1).
 

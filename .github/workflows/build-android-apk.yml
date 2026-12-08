@@ -4,9 +4,14 @@ on:
   workflow_dispatch:
   push:
     branches: [ main, master ]
+    tags:
+      - 'v*'
     paths:
       - 'android/**'
       - '.github/workflows/build-android-apk.yml'
+
+permissions:
+  contents: write
 
 jobs:
   build-apk:
@@ -97,3 +102,24 @@ jobs:
           name: YakiQuiz-Android-4.0.3-apk
           path: android/dist/YakiQuiz-Android-4.0.3.apk
           retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apks=(android/dist/YakiQuiz-Android-*.apk)
+          if [[ ${#apks[@]} -eq 0 ]]; then
+            echo "No APK found in android/dist/" >&2
+            exit 1
+          fi
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" "${apks[@]}" --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" "${apks[@]}" \
+              --title "${GITHUB_REF_NAME}" \
+              --generate-notes
+          fi
