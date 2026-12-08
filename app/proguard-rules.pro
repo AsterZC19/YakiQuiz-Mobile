@@ -1,0 +1,2 @@
+-keep class jp.hiroshiba.voicevoxcore.** { *; }
+-keep class com.yakiquiz.app.** { *; }

@@ -7,7 +7,9 @@ on:
     tags:
       - 'v*'
     paths:
-      - 'android/**'
+      - 'app/**'
+      - 'gradle/**'
+      - '*.gradle.kts'
       - '.github/workflows/build-android-apk.yml'
 
 permissions:
@@ -16,33 +18,32 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: android
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
-      - name: Ensure Android SDK Build-Tools 34 & Platform 34
+      - name: Accept Android SDK licenses
         run: |
           set -euo pipefail
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
-          if [[ ! -d "$SDK/build-tools/34.0.0" || ! -f "$SDK/platforms/android-34/android.jar" ]]; then
-            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-            "$SDK/cmdline-tools/latest/bin/sdkmanager" "build-tools;34.0.0" "platforms;android-34"
-          fi
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: wrapper
 
       - name: Download VOICEVOX Core 0.17.1, ONNX Runtime 1.17.3 & TTS Assets
         run: |
           set -euo pipefail
-          mkdir -p app/jniLibs/arm64-v8a app/libs app/assets/tts /tmp/vv
+          mkdir -p app/libs app/src/main/jniLibs/arm64-v8a app/src/main/assets/tts /tmp/vv
 
           echo ">>> Downloading VOICEVOX Core 0.17.1 Java/Android AAR"
           curl -fSL "https://github.com/VOICEVOX/voicevox_core/releases/download/0.17.1/java_packages.zip" -o /tmp/vv/java_packages.zip
@@ -51,24 +52,19 @@ jobs:
             -d /tmp/vv
           unzip -q -j /tmp/vv/voicevoxcore-android-0.17.1.aar "classes.jar" -d app/libs
           mv app/libs/classes.jar app/libs/voicevoxcore-android-0.17.1.jar
-          unzip -q -j /tmp/vv/voicevoxcore-android-0.17.1.aar "jni/arm64-v8a/*.so" -d app/jniLibs/arm64-v8a
-
-          echo ">>> Downloading VOICEVOX Core 0.17.1 Java runtime dependencies"
-          curl -fSL "https://repo1.maven.org/maven2/com/google/code/gson/gson/2.10.1/gson-2.10.1.jar" -o app/libs/gson-2.10.1.jar
-          curl -fSL "https://repo1.maven.org/maven2/jakarta/validation/jakarta.validation-api/3.0.2/jakarta.validation-api-3.0.2.jar" -o app/libs/jakarta.validation-api-3.0.2.jar
-          curl -fSL "https://repo1.maven.org/maven2/jakarta/annotation/jakarta.annotation-api/2.1.1/jakarta.annotation-api-2.1.1.jar" -o app/libs/jakarta.annotation-api-2.1.1.jar
+          unzip -q -j /tmp/vv/voicevoxcore-android-0.17.1.aar "jni/arm64-v8a/*.so" -d app/src/main/jniLibs/arm64-v8a
 
           echo ">>> Downloading VOICEVOX Core 0.17.1 Android arm64"
           curl -fSL "https://github.com/VOICEVOX/voicevox_core/releases/download/0.17.1/voicevox_core-android-arm64-0.17.1.zip" -o /tmp/vv/core.zip
-          unzip -q -j /tmp/vv/core.zip "voicevox_core-android-arm64-0.17.1/lib/libvoicevox_core.so" -d app/jniLibs/arm64-v8a
+          unzip -q -j /tmp/vv/core.zip "voicevox_core-android-arm64-0.17.1/lib/libvoicevox_core.so" -d app/src/main/jniLibs/arm64-v8a
 
           echo ">>> Downloading voicevox_onnxruntime 1.17.3 Android arm64"
           curl -fSL "https://github.com/VOICEVOX/onnxruntime-builder/releases/download/voicevox_onnxruntime-1.17.3/voicevox_onnxruntime-android-arm64-1.17.3.tgz" -o /tmp/vv/ort.tgz
           tar -xzf /tmp/vv/ort.tgz -C /tmp/vv
-          cp -f /tmp/vv/voicevox_onnxruntime-android-arm64-1.17.3/lib/libvoicevox_onnxruntime.so app/jniLibs/arm64-v8a/libvoicevox_onnxruntime.so
+          cp -f /tmp/vv/voicevox_onnxruntime-android-arm64-1.17.3/lib/libvoicevox_onnxruntime.so app/src/main/jniLibs/arm64-v8a/libvoicevox_onnxruntime.so
 
           echo ">>> Downloading VOICEVOX 0.vvm (0.17.1)"
-          curl -fSL "https://github.com/VOICEVOX/voicevox_vvm/releases/download/0.17.1/0.vvm" -o app/assets/tts/0.vvm
+          curl -fSL "https://github.com/VOICEVOX/voicevox_vvm/releases/download/0.17.1/0.vvm" -o app/src/main/assets/tts/0.vvm
 
           echo ">>> Downloading OpenJTalk UTF-8 1.11 dictionary"
           curl -fSL --retry 4 --retry-delay 3 -A "curl/8.0" \
@@ -77,12 +73,15 @@ jobs:
           mkdir -p /tmp/vv/dic
           tar -xzf /tmp/vv/dic.tar.gz -C /tmp/vv/dic --strip-components=1
           test -f /tmp/vv/dic/sys.dic
-          (cd /tmp/vv/dic && zip -qr "$OLDPWD/app/assets/tts/open_jtalk_dic.zip" .)
+          (cd /tmp/vv/dic && zip -qr "$OLDPWD/app/src/main/assets/tts/open_jtalk_dic.zip" .)
 
-          ls -lh app/libs app/jniLibs/arm64-v8a app/assets/tts
+          ls -lh app/libs app/src/main/jniLibs/arm64-v8a app/src/main/assets/tts
           rm -rf /tmp/vv
 
-      - name: Build & Sign Android APK
+      - name: Run Unit Tests & Build Release APK
+        run: gradle testDebugUnitTest assembleRelease --no-daemon
+
+      - name: Sign Release APK
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
@@ -90,41 +89,77 @@ jobs:
           ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
         run: |
           set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
+          BUILD_TOOLS="$(find "$SDK/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1)"
+          APKSIGNER="$BUILD_TOOLS/apksigner"
+
+          UNSIGNED_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          if [[ ! -f "$UNSIGNED_APK" ]]; then
+            UNSIGNED_APK="app/build/outputs/apk/release/app-release.apk"
+          fi
+          if [[ ! -f "$UNSIGNED_APK" ]]; then
+            echo "Release APK not found in app/build/outputs/apk/release/" >&2
+            exit 1
+          fi
+
+          mkdir -p dist
           if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" ]]; then
             echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/release.jks
-            export YQ_KEYSTORE_PATH="/tmp/release.jks"
-            export YQ_KEYSTORE_PASS="${ANDROID_KEYSTORE_PASS}"
-            export YQ_KEY_ALIAS="${ANDROID_KEY_ALIAS:-}"
-            export YQ_KEY_PASS="${ANDROID_KEY_PASS:-$ANDROID_KEYSTORE_PASS}"
+            export KEY_PASS="${ANDROID_KEY_PASS:-$ANDROID_KEYSTORE_PASS}"
+            SIGN_ARGS=(
+              --ks /tmp/release.jks
+              --ks-pass "env:ANDROID_KEYSTORE_PASS"
+              --key-pass "env:KEY_PASS"
+            )
+            if [[ -n "${ANDROID_KEY_ALIAS:-}" ]]; then
+              SIGN_ARGS+=(--ks-key-alias "$ANDROID_KEY_ALIAS")
+            fi
+            "$APKSIGNER" sign "${SIGN_ARGS[@]}" --out dist/YakiQuiz-Android.apk "$UNSIGNED_APK"
+            rm -f /tmp/release.jks
+          else
+            keytool -genkeypair -v \
+              -keystore /tmp/ephemeral.jks \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=YakiQuiz,O=YakiQuiz,C=JP" >/dev/null 2>&1
+            "$APKSIGNER" sign \
+              --ks /tmp/ephemeral.jks \
+              --ks-pass pass:android \
+              --ks-key-alias androiddebugkey \
+              --key-pass pass:android \
+              --out dist/YakiQuiz-Android.apk \
+              "$UNSIGNED_APK"
+            rm -f /tmp/ephemeral.jks
           fi
-          chmod +x build.sh
-          ./build.sh
-          rm -f /tmp/release.jks
+
+          "$APKSIGNER" verify dist/YakiQuiz-Android.apk
+          ls -lh dist/YakiQuiz-Android.apk
 
       - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: YakiQuiz-Android-4.0.3-apk
-          path: android/dist/YakiQuiz-Android-4.0.3.apk
+          name: YakiQuiz-Android-apk
+          path: dist/YakiQuiz-Android.apk
           retention-days: 30
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
-        working-directory: .
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          shopt -s nullglob
-          apks=(android/dist/YakiQuiz-Android-*.apk)
-          if [[ ${#apks[@]} -eq 0 ]]; then
-            echo "No APK found in android/dist/" >&2
+          if [[ ! -f dist/YakiQuiz-Android.apk ]]; then
+            echo "No APK found at dist/YakiQuiz-Android.apk" >&2
             exit 1
           fi
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
-            gh release upload "${GITHUB_REF_NAME}" "${apks[@]}" --clobber
+            gh release upload "${GITHUB_REF_NAME}" dist/YakiQuiz-Android.apk --clobber
           else
-            gh release create "${GITHUB_REF_NAME}" "${apks[@]}" \
+            gh release create "${GITHUB_REF_NAME}" dist/YakiQuiz-Android.apk \
               --title "${GITHUB_REF_NAME}" \
               --generate-notes
           fi

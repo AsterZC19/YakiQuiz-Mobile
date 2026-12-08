@@ -1,0 +1,440 @@
+package com.yakiquiz.app.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.ColorLens
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.FormatSize
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.moriafly.salt.ui.Button
+import com.moriafly.salt.ui.Item
+import com.moriafly.salt.ui.ItemEdit
+import com.moriafly.salt.ui.ItemOuterTitle
+import com.moriafly.salt.ui.ItemSwitcher
+import com.moriafly.salt.ui.ItemValue
+import com.moriafly.salt.ui.RoundedColumn
+import com.moriafly.salt.ui.SaltTheme
+import com.moriafly.salt.ui.Text
+import com.moriafly.salt.ui.TextButton
+import com.moriafly.salt.ui.TitleBar
+import com.moriafly.salt.ui.UnstableSaltUiApi
+import com.moriafly.salt.ui.dialog.BasicDialog
+import com.moriafly.salt.ui.dialog.YesNoDialog
+import com.yakiquiz.app.audio.TtsController
+import com.yakiquiz.app.data.ProgressStore
+import com.yakiquiz.app.model.FontScale
+import com.yakiquiz.app.model.ThemeMode
+
+@OptIn(UnstableSaltUiApi::class)
+@Composable
+fun SettingsScreen(
+    progressStore: ProgressStore,
+    tts: TtsController
+) {
+    val progress by progressStore.progress.collectAsState()
+    val ttsStatus by tts.status.collectAsState()
+    val clipboard = LocalClipboardManager.current
+
+    var showThemeDialog by remember { mutableStateOf(false) }
+    var showFontDialog by remember { mutableStateOf(false) }
+    var showExportDialog by remember { mutableStateOf(false) }
+    var exportedJson by remember { mutableStateOf("") }
+    var showImportDialog by remember { mutableStateOf(false) }
+    var importText by remember { mutableStateOf("") }
+    var importStatus by remember { mutableStateOf<String?>(null) }
+    var showResetDialog by remember { mutableStateOf(false) }
+    var showDiagDialog by remember { mutableStateOf(false) }
+    var diagReport by remember { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SaltTheme.colors.background)
+            .verticalScroll(rememberScrollState())
+    ) {
+        TitleBar(
+            onBack = {},
+            text = "设置",
+            showBackBtn = false
+        )
+
+        ItemOuterTitle(text = "外观")
+        RoundedColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+        ) {
+            Item(
+                onClick = { showThemeDialog = true },
+                text = "主题模式",
+                sub = themeLabel(progress.settings.themeMode),
+                iconPainter = rememberVectorPainter(Icons.Rounded.ColorLens)
+            )
+            Item(
+                onClick = { showFontDialog = true },
+                text = "字体大小",
+                sub = fontScaleLabel(progress.settings.fontScale),
+                iconPainter = rememberVectorPainter(Icons.Rounded.FormatSize)
+            )
+        }
+
+        ItemOuterTitle(text = "离线语音")
+        RoundedColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+        ) {
+            ItemValue(
+                text = "VOICEVOX 引擎状态",
+                sub = if (ttsStatus.isReady) {
+                    "就绪 (${ttsStatus.state})"
+                } else {
+                    "${ttsStatus.state}${ttsStatus.lastError?.let { " · $it" } ?: ""}"
+                }
+            )
+            Item(
+                onClick = { tts.warmUp() },
+                text = "初始化 / 预热语音引擎",
+                sub = "加载离线日文语音模型"
+            )
+            Item(
+                onClick = {
+                    tts.speak(
+                        "こんにちは、日本語の勉強を頑張りましょう。",
+                        rate = progress.settings.ttsRate
+                    )
+                },
+                text = "试听测试",
+                sub = "播放日语示例语音 (${progress.settings.ttsRate}x)",
+                iconPainter = rememberVectorPainter(Icons.Rounded.VolumeUp)
+            )
+            ItemSwitcher(
+                state = progress.settings.ttsRate < 0.9f,
+                onChange = { slow ->
+                    progressStore.updateSettings {
+                        it.copy(ttsRate = if (slow) 0.75f else 1.0f)
+                    }
+                },
+                text = "默认慢速朗读",
+                sub = "开启后默认使用 0.75x 语速"
+            )
+            ItemSwitcher(
+                state = !progress.settings.autoPlayAudio,
+                onChange = { blind ->
+                    progressStore.updateSettings {
+                        it.copy(autoPlayAudio = !blind)
+                    }
+                },
+                text = "默认盲听模式",
+                sub = "单词练习第 1 轮默认隐藏日文拼写"
+            )
+        }
+
+        ItemOuterTitle(text = "数据与备份")
+        RoundedColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+        ) {
+            Item(
+                onClick = {
+                    val json = progressStore.exportJson()
+                    clipboard.setText(AnnotatedString(json))
+                    exportedJson = json
+                    showExportDialog = true
+                },
+                text = "导出学习数据",
+                sub = "复制备份 JSON 到剪贴板并预览",
+                iconPainter = rememberVectorPainter(Icons.Rounded.Upload)
+            )
+            Item(
+                onClick = {
+                    importText = ""
+                    importStatus = null
+                    showImportDialog = true
+                },
+                text = "导入恢复 JSON",
+                sub = "从剪贴板或文本恢复学习记录",
+                iconPainter = rememberVectorPainter(Icons.Rounded.Restore)
+            )
+            Item(
+                onClick = { showResetDialog = true },
+                text = "重置全部进度",
+                textColor = Color(0xFFD32F2F),
+                sub = "清空单词、语法、五十音与刷题进度（保留设置）",
+                iconPainter = rememberVectorPainter(Icons.Rounded.DeleteForever),
+                iconColor = Color(0xFFD32F2F)
+            )
+        }
+
+        ItemOuterTitle(text = "诊断与关于")
+        RoundedColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+        ) {
+            Item(
+                onClick = {
+                    diagReport = tts.buildDiagnosticsReport()
+                    showDiagDialog = true
+                },
+                text = "诊断报告",
+                sub = "查看或复制 TTS 与运行日志",
+                iconPainter = rememberVectorPainter(Icons.Rounded.BugReport)
+            )
+            ItemValue(
+                text = "版本",
+                sub = "5.0.0"
+            )
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+    }
+
+    if (showThemeDialog) {
+        BasicDialog(onDismissRequest = { showThemeDialog = false }) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "选择主题模式",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SaltTheme.colors.text
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                ThemeMode.entries.forEach { mode ->
+                    Item(
+                        onClick = {
+                            progressStore.updateSettings { it.copy(themeMode = mode) }
+                            showThemeDialog = false
+                        },
+                        text = themeLabel(mode),
+                        tag = if (progress.settings.themeMode == mode) "当前" else null
+                    )
+                }
+            }
+        }
+    }
+
+    if (showFontDialog) {
+        BasicDialog(onDismissRequest = { showFontDialog = false }) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "选择字体大小",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SaltTheme.colors.text
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                FontScale.entries.forEach { scale ->
+                    Item(
+                        onClick = {
+                            progressStore.updateSettings { it.copy(fontScale = scale) }
+                            showFontDialog = false
+                        },
+                        text = fontScaleLabel(scale),
+                        tag = if (progress.settings.fontScale == scale) "当前" else null
+                    )
+                }
+            }
+        }
+    }
+
+    if (showExportDialog) {
+        BasicDialog(onDismissRequest = { showExportDialog = false }) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "学习数据已复制到剪贴板",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SaltTheme.colors.text
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 240.dp)
+                        .verticalScroll(rememberScrollState())
+                        .background(SaltTheme.colors.background)
+                        .padding(10.dp)
+                ) {
+                    Text(
+                        text = exportedJson,
+                        fontSize = 12.sp,
+                        color = SaltTheme.colors.subText
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TextButton(
+                        onClick = { clipboard.setText(AnnotatedString(exportedJson)) },
+                        text = "再次复制",
+                        textColor = SaltTheme.colors.text,
+                        backgroundColor = SaltTheme.colors.background,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = { showExportDialog = false },
+                        text = "关闭",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+
+    if (showImportDialog) {
+        BasicDialog(onDismissRequest = { showImportDialog = false }) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "导入恢复 JSON",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SaltTheme.colors.text
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                ItemEdit(
+                    text = importText,
+                    onChange = {
+                        importText = it
+                        importStatus = null
+                    },
+                    hint = "粘贴导出的 JSON 内容"
+                )
+                if (importStatus != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = importStatus.orEmpty(),
+                        fontSize = 13.sp,
+                        color = Color(0xFFD32F2F)
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TextButton(
+                        onClick = { showImportDialog = false },
+                        text = "取消",
+                        textColor = SaltTheme.colors.text,
+                        backgroundColor = SaltTheme.colors.background,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = {
+                            progressStore.importJson(importText)
+                                .onSuccess { showImportDialog = false }
+                                .onFailure { err ->
+                                    importStatus = "导入失败：${err.message ?: "JSON 格式错误"}"
+                                }
+                        },
+                        text = "确认恢复",
+                        enabled = importText.isNotBlank(),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+
+    if (showResetDialog) {
+        YesNoDialog(
+            onDismissRequest = { showResetDialog = false },
+            onConfirm = {
+                progressStore.resetProgress()
+                showResetDialog = false
+            },
+            title = "重置全部进度",
+            content = "此操作将清空所有已学单词、FSRS 调度记录、语法进度与错题记录，且无法撤销。是否继续？"
+        )
+    }
+
+    if (showDiagDialog) {
+        BasicDialog(onDismissRequest = { showDiagDialog = false }) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "诊断报告",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SaltTheme.colors.text
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 260.dp)
+                        .verticalScroll(rememberScrollState())
+                        .background(SaltTheme.colors.background)
+                        .padding(10.dp)
+                ) {
+                    Text(
+                        text = diagReport,
+                        fontSize = 12.sp,
+                        color = SaltTheme.colors.subText
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TextButton(
+                        onClick = { clipboard.setText(AnnotatedString(diagReport)) },
+                        text = "复制报告",
+                        textColor = SaltTheme.colors.text,
+                        backgroundColor = SaltTheme.colors.background,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = { showDiagDialog = false },
+                        text = "关闭",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun themeLabel(mode: ThemeMode): String = when (mode) {
+    ThemeMode.SYSTEM -> "跟随系统"
+    ThemeMode.LIGHT -> "浅色模式"
+    ThemeMode.DARK -> "深色模式"
+}
+
+private fun fontScaleLabel(scale: FontScale): String = when (scale) {
+    FontScale.SMALL -> "紧凑 (0.9x)"
+    FontScale.NORMAL -> "标准 (1.0x)"
+    FontScale.LARGE -> "偏大 (1.15x)"
+}
