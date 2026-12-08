@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -65,6 +66,12 @@ fun SettingsScreen(
     val progress by progressStore.progress.collectAsState()
     val ttsStatus by tts.status.collectAsState()
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    val appVersion = remember(context) {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull() ?: "4.0.4"
+    }
 
     var showTargetLevelDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
@@ -230,7 +237,7 @@ fun SettingsScreen(
             )
             ItemValue(
                 text = "版本",
-                sub = "5.0.0"
+                sub = appVersion
             )
         }
 

@@ -17,7 +17,7 @@ Large third-party native binaries and models (VOICEVOX Core 0.17.1, `voicevox_on
 
 1. Open the **Actions** tab and run **Build Android APK** ([`.github/workflows/build-android-apk.yml`](./.github/workflows/build-android-apk.yml)), or push changes to `main`/`master` touching `app/**`, `gradle/**`, or `*.gradle.kts`.
 2. Download the signed `arm64-v8a` APK (`YakiQuiz-Android.apk`) from the workflow run artifacts.
-3. Pushing a `v*` tag (e.g. `v5.0.0`) automatically builds, signs, and attaches `YakiQuiz-Android.apk` to a GitHub Release.
+3. Pushing a `v*` tag (e.g. `v4.0.4`) automatically builds, signs, and attaches `YakiQuiz-Android.apk` to a GitHub Release.
 
 ## Project Layout
 
