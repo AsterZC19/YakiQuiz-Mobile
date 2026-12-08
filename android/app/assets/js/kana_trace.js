@@ -66,10 +66,6 @@
     return total;
   }
 
-  function clamp(value, min, max) {
-    return value < min ? min : (value > max ? max : value);
-  }
-
   function dist(a, b) {
     if (!a || !b) return Infinity;
     var dx = a.x - b.x;
@@ -103,7 +99,7 @@
       var a = points[segment];
       var b = points[Math.min(segment + 1, points.length - 1)];
       var t = segmentLen > 0 ? (target - travelled) / segmentLen : 0;
-      t = clamp(t, 0, 1);
+      t = global.YQ.clamp(t, 0, 1);
       out.push({
         x: a.x + (b.x - a.x) * t,
         y: a.y + (b.y - a.y) * t
@@ -158,58 +154,6 @@
   /* is injected from here so no stylesheet outside this module needs    */
   /* to change.                                                          */
   /* ------------------------------------------------------------------ */
-
-  var stepperStylesDone = false;
-
-  function ensureStepperStyles() {
-    if (stepperStylesDone || !doc || !doc.head) return;
-    if (doc.getElementById('kt-stepper-style')) {
-      stepperStylesDone = true;
-      return;
-    }
-    var css = [
-      /* One-screen stepper: a single 2-row header (tabs + slim meta line),
-         one square canvas and one tool row. Every redundant banner strip is
-         gone so the whole writing pad stays above the thumb dock. */
-      '.kt-wrap.kt-compact{padding:8px 9px 9px;}',
-      '.kt-wrap .kt-dual-tabs{display:flex;flex-wrap:nowrap;align-items:stretch;gap:6px;margin:0 0 4px;}',
-      '.kt-wrap .kt-dual-tab{position:relative;flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;gap:5px;min-height:32px;padding:5px 6px;background:var(--surface-soft);border:1px solid var(--line);color:var(--ink2);font-family:inherit;font-size:11px;font-weight:700;line-height:1.2;letter-spacing:.02em;white-space:nowrap;text-align:center;cursor:pointer;-webkit-appearance:none;appearance:none;touch-action:manipulation;transition:background-color .15s ease,border-color .15s ease,color .15s ease;}',
-      '.kt-wrap .kt-dual-tab:active{background:var(--surface-hover);}',
-      '.kt-wrap .kt-dual-tab.on{background:var(--signal-tint);border-color:var(--signal);color:var(--ink);box-shadow:inset 0 0 0 1px var(--signal-border);}',
-      '.kt-wrap .kt-dual-tab.done{border-color:var(--ok);}',
-      '.kt-wrap .kt-dual-tab.done.on{background:rgba(45,198,83,.13);border-color:var(--ok);box-shadow:inset 0 0 0 1px rgba(45,198,83,.35);}',
-      '.kt-wrap .kt-tab-num{flex:none;font-family:var(--font-display);font-size:12px;font-weight:800;line-height:1;color:var(--ink3);}',
-      '.kt-wrap .kt-dual-tab.on .kt-tab-num{color:var(--ink);}',
-      '.kt-wrap .kt-tab-script{flex:none;font-size:10px;font-weight:700;color:var(--ink3);}',
-      '.kt-wrap .kt-dual-tab.on .kt-tab-script{color:var(--ink2);}',
-      '.kt-wrap .kt-tab-char{flex:none;font-family:var(--font-jp);font-size:16px;font-weight:700;line-height:1;color:var(--ink);}',
-      '.kt-wrap .kt-tab-check{display:none;flex:none;align-items:center;justify-content:center;width:14px;height:14px;margin-left:1px;background:var(--ok);color:var(--card);font-style:normal;font-size:9px;font-weight:800;line-height:1;}',
-      '.kt-wrap .kt-dual-tab.done .kt-tab-check{display:inline-flex;}',
-      '.kt-wrap .kt-dual-count{flex:none;align-self:center;display:inline-flex;align-items:center;padding:3px 7px;border:1px solid var(--line-strong);background:var(--surface-soft);font-family:var(--font-display);font-size:10.5px;font-weight:700;line-height:1;color:var(--ink2);white-space:nowrap;}',
-      '.kt-wrap .kt-dual-count.done{border-color:var(--ok);background:rgba(45,198,83,.14);color:var(--ok);}',
-      /* Ultra-slim 22px status line: left script·stroke-count, right step. */
-      '.kt-wrap .kt-dual-status{display:flex;align-items:center;justify-content:space-between;gap:8px;height:22px;margin:0 0 4px;padding:0 2px;background:transparent;border:0;color:var(--ink3);font-size:10.5px;line-height:1;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-align:left;}',
-      '.kt-wrap .kt-dual-status .kt-dual-meta{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;}',
-      '.kt-wrap .kt-dual-status .kt-dual-step{flex:none;font-weight:700;color:var(--ink2);}',
-      '.kt-wrap .kt-dual-status.flash{color:var(--ink);}',
-      '.kt-wrap .kt-dual-status.flash .kt-dual-meta{font-weight:700;}',
-      '.kt-wrap .kt-dual-status.done{color:var(--ok);}',
-      '.kt-wrap .kt-dual-status.done .kt-dual-meta,.kt-wrap .kt-dual-status.done .kt-dual-step{color:var(--ok);font-weight:700;}',
-      /* Square canvas sized to stay fully visible on 360x780 and 390x844. */
-      '.kt-wrap .kt-pane{width:min(216px,56vw);max-width:100%;margin:6px auto;}',
-      '.kt-wrap .kt-pane .kt-pad{border:0;background:transparent;padding:0;box-shadow:none;}',
-      '.kt-wrap .kt-pane .kt-pad-head{display:none;}',
-      '.kt-wrap .kt-pane .kt-stage{width:min(216px,56vw);height:min(216px,56vw);max-width:100%;margin:0 auto;}',
-      '.kt-wrap .kt-pane .kt-hint{margin-top:4px;padding:0 1px;font-size:10px;line-height:1.3;min-height:13px;color:var(--ink3);}',
-      '.kt-wrap .kt-tools{display:flex;flex-wrap:nowrap;gap:5px;width:100%;margin-top:6px;}',
-      '.kt-wrap .kt-tool-btn{white-space:nowrap;flex:1;min-width:0;min-height:36px;padding:0 4px;font-size:11px;font-weight:700;line-height:1.15;}'
-    ].join('');
-    var style = doc.createElement('style');
-    style.id = 'kt-stepper-style';
-    style.appendChild(doc.createTextNode(css));
-    doc.head.appendChild(style);
-    stepperStylesDone = true;
-  }
 
   /* ------------------------------------------------------------------ */
   /* Pure-math fallback sampler: M/m L/l C/c S/s/H/h/V/v/Z/z             */
@@ -393,7 +337,7 @@
       while (edgeAt < edges.length - 1 && target > edges[edgeAt].start + edges[edgeAt].len) edgeAt++;
       var edge = edges[edgeAt];
       var frac = edge.len > 0 ? (target - edge.start) / edge.len : 0;
-      frac = clamp(frac, 0, 1);
+      frac = global.YQ.clamp(frac, 0, 1);
       sampled.push({
         x: edge.a.x + (edge.b.x - edge.a.x) * frac,
         y: edge.a.y + (edge.b.y - edge.a.y) * frac
@@ -629,33 +573,18 @@
 
     function requestFrame(fn) {
       if (destroyed) return 0;
-      var nativeRaf = (typeof global.requestAnimationFrame === 'function' &&
-        typeof global.cancelAnimationFrame === 'function');
-      var id;
-      if (nativeRaf) {
-        id = global.requestAnimationFrame(function (stamp) {
-          var at = rafs.indexOf(id);
-          if (at >= 0) rafs.splice(at, 1);
-          if (!destroyed) fn(stamp);
-        });
-      } else {
-        id = setTimeout(function () {
-          var at = rafs.indexOf(id);
-          if (at >= 0) rafs.splice(at, 1);
-          if (!destroyed) fn(Date.now());
-        }, 16);
-      }
+      var id = global.requestAnimationFrame(function (stamp) {
+        var at = rafs.indexOf(id);
+        if (at >= 0) rafs.splice(at, 1);
+        if (!destroyed) fn(stamp);
+      });
       rafs.push(id);
       return id;
     }
 
     function killFrame(id) {
       if (!id) return;
-      if (typeof global.requestAnimationFrame === 'function' && typeof global.cancelAnimationFrame === 'function') {
-        global.cancelAnimationFrame(id);
-      } else {
-        clearTimeout(id);
-      }
+      global.cancelAnimationFrame(id);
       var at = rafs.indexOf(id);
       if (at >= 0) rafs.splice(at, 1);
     }
@@ -862,8 +791,8 @@
       var y0 = ref.start.y;
       var x1 = ref.end.x;
       var y1 = ref.end.y;
-      var textX = clamp(x0, 11, 98);
-      var textY = clamp(y0, 11, 98);
+      var textX = global.YQ.clamp(x0, 11, 98);
+      var textY = global.YQ.clamp(y0, 11, 98);
 
       pad.markerLayer.appendChild(svgEl('circle', {
         'class': 'kt-start-pulse',
@@ -1167,29 +1096,26 @@
     }
 
     function persistAndPulse() {
-      try {
-        var yq = global.YQ;
-        var state = (yq && typeof yq.state === 'function') ? yq.state() : null;
-        if (state) {
-          if (!state.kana || typeof state.kana !== 'object') state.kana = {};
-          if (!state.kana.traced || typeof state.kana.traced !== 'object') state.kana.traced = {};
-          if (padBySide.hira) {
-            var hiraKey = padBySide.hira.text;
-            state.kana.traced[hiraKey] = (Number(state.kana.traced[hiraKey]) || 0) + 1;
-          }
-          if (padBySide.kata) {
-            var kataKey = padBySide.kata.text;
-            state.kana.traced[kataKey] = (Number(state.kana.traced[kataKey]) || 0) + 1;
-          }
-          if (yq && typeof yq.save === 'function') yq.save();
+      var yq = global.YQ;
+      var state = (yq && typeof yq.state === 'function') ? yq.state() : null;
+      if (state) {
+        if (!state.kana || typeof state.kana !== 'object') state.kana = {};
+        if (!state.kana.traced || typeof state.kana.traced !== 'object') state.kana.traced = {};
+        if (padBySide.hira) {
+          var hiraKey = padBySide.hira.text;
+          state.kana.traced[hiraKey] = (Number(state.kana.traced[hiraKey]) || 0) + 1;
         }
-      } catch (e) {}
+        if (padBySide.kata) {
+          var kataKey = padBySide.kata.text;
+          state.kana.traced[kataKey] = (Number(state.kana.traced[kataKey]) || 0) + 1;
+        }
+        yq.save();
+      }
       try {
-        var yq2 = global.YQ;
-        if (yq2 && yq2.Progress && typeof yq2.Progress.pulseGain === 'function') {
+        if (yq && yq.Progress && typeof yq.Progress.pulseGain === 'function') {
           var hiraTextNow = padBySide.hira ? padBySide.hira.text : '';
           var kataTextNow = padBySide.kata ? padBySide.kata.text : '';
-          yq2.Progress.pulseGain('kana', { char: hiraTextNow + '⇄' + kataTextNow, level: 2 });
+          yq.Progress.pulseGain('kana', { char: hiraTextNow + '⇄' + kataTextNow, level: 2 });
         }
       } catch (e2) {}
     }
@@ -1212,12 +1138,6 @@
           try { onBothComplete(info); } catch (e2) {}
         }
       }
-    }
-
-    function haptic(value) {
-      try {
-        if (global.YQ && typeof global.YQ.haptic === 'function') global.YQ.haptic(value);
-      } catch (e) {}
     }
 
     function speak(text) {
@@ -1376,7 +1296,7 @@
           if (destroyed || !demo.active) return;
           if (stamp == null || typeof stamp !== 'number') stamp = Date.now();
           if (startedAt == null) startedAt = stamp;
-          var progress = clamp((stamp - startedAt) / duration, 0, 1);
+          var progress = global.YQ.clamp((stamp - startedAt) / duration, 0, 1);
           var offset = dash * (1 - progress);
           flow.style.strokeDashoffset = String(offset);
           flow.setAttribute('stroke-dashoffset', String(offset));
@@ -1487,7 +1407,7 @@
       pad.live.setAttribute('class', 'kt-live');
       renderGhost(pad);
       updateTabs();
-      haptic(14);
+      global.YQ.haptic(14);
       if (global.YQ_SFX && global.YQ_SFX.correct) {
         try { global.YQ_SFX.correct(1); } catch (e) { /* audio never blocks tracing */ }
       }
@@ -1534,7 +1454,7 @@
         live.setAttribute('class', 'kt-live');
       }, 240);
       shakePad(pad, 320);
-      haptic(16);
+      global.YQ.haptic(16);
 
       if (!evaluation.forwardOk) {
         pad.hintEl.textContent = '注意笔顺方向：从 ① 起笔向箭头方向写';
@@ -1561,7 +1481,7 @@
       pad.live.setAttribute('class', 'kt-live');
       var list = currentStrokes(pad);
       pad.missCount = 0;
-      haptic(8);
+      global.YQ.haptic(8);
       if (global.YQ_SFX && global.YQ_SFX.stroke) {
         try { global.YQ_SFX.stroke(); } catch (e) { /* audio never blocks tracing */ }
       }
@@ -1601,7 +1521,7 @@
       if (!rect || !rect.width || !rect.height) rect = pad.svg.getBoundingClientRect();
       var x = ((clientX - rect.left) / Math.max(1, rect.width)) * 109;
       var y = ((clientY - rect.top) / Math.max(1, rect.height)) * 109;
-      return { x: clamp(x, 0, 109), y: clamp(y, 0, 109) };
+      return { x: global.YQ.clamp(x, 0, 109), y: global.YQ.clamp(y, 0, 109) };
     }
 
     function livePathData(points) {
@@ -1934,13 +1854,12 @@
       for (var t = 0; t < timers.length; t++) clearTimeout(timers[t]);
       timers.length = 0;
       for (var r = 0; r < rafs.length; r++) {
-        if (typeof global.cancelAnimationFrame === 'function') global.cancelAnimationFrame(rafs[r]);
-        else clearTimeout(rafs[r]);
+        global.cancelAnimationFrame(rafs[r]);
       }
       rafs.length = 0;
       for (var l = 0; l < listeners.length; l++) {
         var item = listeners[l];
-        try { item.target.removeEventListener(item.type, item.fn, item.options); } catch (e) {}
+        item.target.removeEventListener(item.type, item.fn, item.options);
       }
       listeners.length = 0;
       if (wrap && wrap.parentNode) wrap.parentNode.removeChild(wrap);
@@ -1951,7 +1870,6 @@
 
     /* ------------------------- build UI ------------------------- */
 
-    ensureStepperStyles();
 
     if (hiraOk) makePad('hira', hiraText, activeSide === 'hira');
     if (kataOk) makePad('kata', kataText, activeSide === 'kata');
@@ -2021,12 +1939,9 @@
           if (!pads[i].done) pending.push(pads[i]);
         }
         if (!pending.length) return;
-        try {
-          if (wrap.scrollIntoView) {
-            try { wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
-            catch (e) { wrap.scrollIntoView(false); }
-          }
-        } catch (e2) {}
+        if (wrap.scrollIntoView) {
+          wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
         for (var s = 0; s < pending.length; s++) shakePad(pending[s], 380);
         stopSequence();
         cancelAllPadDemos();

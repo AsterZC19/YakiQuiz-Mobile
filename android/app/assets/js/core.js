@@ -145,6 +145,10 @@
     return a;
   }
 
+  function clamp(n, min, max) {
+    return Math.max(min, Math.min(max, n));
+  }
+
   function sample(arr, n) { return shuffle(arr).slice(0, n); }
 
   function uniq(arr) {
@@ -179,7 +183,7 @@
     sheetOpen = true;
     mask.onclick = function (e) { if (e.target === mask) closeSheet(); };
     var first = box.querySelector('[data-autofocus]');
-    if (first && first.focus) { try { first.focus(); } catch (err) {} }
+    if (first && first.focus) first.focus();
     if (opts.after) opts.after(box);
   }
 
@@ -255,12 +259,10 @@
   // time, so no entry point can leave the two out of step.
   function syncFzVar() {
     var scale = fzScale(state.settings.fontSize);
-    try {
-      var root = document.documentElement;
-      if (!root || !root.style) return;
-      root.style.setProperty('--fz', String(scale));
-      root.style.fontSize = (FZ_BASE_PX * scale).toFixed(2) + 'px';
-    } catch (e) {}
+    var root = document.documentElement;
+    if (!root || !root.style) return;
+    root.style.setProperty('--fz', String(scale));
+    root.style.fontSize = (FZ_BASE_PX * scale).toFixed(2) + 'px';
   }
 
   // Paint every font-size control at once: the drawer's A- / A / A+ cells
@@ -286,7 +288,7 @@
     }
     // A- | A | A+ segmented control: the active cell is painted immediately so
     // the tap feels instant even before the drawer is re-rendered. Styling
-    // lives in app.css (`.fz-vbtn`, data-fz-step glyph sizes, volt `.on`).
+    // lives in app.css (`.fz-vbtn`, data-fz-step glyph sizes, accent `.on`).
     syncFzButtons();
     var sfxBtn = $('.dr-sfx-quick');
     if (sfxBtn) {
@@ -308,15 +310,13 @@
   // the inline --fz + root font-size override in sync, on the same scale.
   function watchFzVar() {
     if (!global.MutationObserver || !document.documentElement) return;
-    try {
-      var observer = new global.MutationObserver(function () {
-        var attr = document.documentElement.getAttribute('data-fz');
-        if (attr) state.settings.fontSize = normalizeFz(attr);
-        syncFzVar();
-        updateDrawerQuickState();
-      });
-      observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-fz'] });
-    } catch (e) {}
+    var observer = new global.MutationObserver(function () {
+      var attr = document.documentElement.getAttribute('data-fz');
+      if (attr) state.settings.fontSize = normalizeFz(attr);
+      syncFzVar();
+      updateDrawerQuickState();
+    });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-fz'] });
   }
 
   try {
@@ -331,7 +331,7 @@
   } catch (e) {}
   // Mirror the saved choice onto <html data-fz> BEFORE anything renders, so a
   // cold boot and the drawer agree on the active A- / A / A+ cell.
-  try { document.documentElement.setAttribute('data-fz', normalizeFz(state.settings.fontSize)); } catch (e3) {}
+  document.documentElement.setAttribute('data-fz', normalizeFz(state.settings.fontSize));
   watchFzVar();
   syncFzVar();
 
@@ -421,16 +421,14 @@
     $$('[data-act="cycleRate"]').forEach(function (el) { el.textContent = label; });
     var value = normalizeRate(state.settings.rate);
     // Any explicit 0.7 / 0.85 / 1.0 / 1.2 chips rendered elsewhere (settings,
-    // future audio bars) keep the same volt `.on` state as the pill.
+    // future audio bars) keep the same accent `.on` state as the pill.
     $$('[data-act="setRate"]').forEach(function (el) {
       var on = normalizeRate(el.getAttribute('data-v')) === value;
       el.classList.toggle('on', on);
       el.setAttribute('aria-pressed', String(on));
     });
     var range = $('#rate-range');
-    if (range) {
-      try { range.value = String(value); } catch (e) {}
-    }
+    if (range) range.value = String(value);
     var num = $('.rate-num');
     if (num) num.textContent = value.toFixed(2);
   }
@@ -2298,21 +2296,19 @@
   //   any sub-page  -> one step up the navStack (or Home), return true
   function overlayElementVisible(el) {
     if (!el || el.nodeType !== 1 || el.hidden) return false;
-    var style = null;
-    try { style = global.getComputedStyle ? global.getComputedStyle(el) : null; } catch (e) {}
+    var style = global.getComputedStyle ? global.getComputedStyle(el) : null;
     if (style && (style.display === 'none' || style.visibility === 'hidden')) return false;
-    try {
-      var rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
-      if (rect && (rect.width > 0 || rect.height > 0)) return true;
-    } catch (e2) {}
+    var rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (rect && (rect.width > 0 || rect.height > 0)) return true;
     return !!(el.classList && el.classList.contains('open'));
   }
 
   function clickFirstIn(node, selectors) {
     for (var i = 0; i < selectors.length; i++) {
       var btn = node.querySelector(selectors[i]);
-      if (btn && typeof btn.click === 'function') {
-        try { btn.click(); return true; } catch (e) {}
+      if (btn && btn.click) {
+        btn.click();
+        return true;
       }
     }
     return false;
@@ -2444,6 +2440,7 @@
     clone: clone,
     merge: merge,
     esc: esc,
+    clamp: clamp,
     $: $,
     $$: $$,
     pad2: pad2,

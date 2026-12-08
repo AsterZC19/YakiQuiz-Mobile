@@ -42,13 +42,6 @@
     return isFinite(value) ? value : fallback;
   }
 
-  function clamp(value, low, high) {
-    value = num(value, low);
-    if (value < low) return low;
-    if (value > high) return high;
-    return value;
-  }
-
   function round4(value) {
     value = num(value, 0);
     return Math.round(value * 10000) / 10000;
@@ -57,11 +50,7 @@
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
 
   function dayKey(ts) {
-    if (YQ && typeof YQ.todayKey === 'function') {
-      try { return YQ.todayKey(ts ? new Date(ts) : new Date()); } catch (e) { /* fall through */ }
-    }
-    var d = ts ? new Date(ts) : new Date();
-    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+    return YQ.todayKey(ts ? new Date(ts) : new Date());
   }
 
   function dayKeyOffset(offset) {
@@ -178,8 +167,8 @@
       var card = cards[key];
       if (!card || typeof card !== 'object') return;
       if (!card.type) card.type = keyType(key);
-      card.s = clamp(num(card.s, 0), 0, 36500);
-      card.d = clamp(num(card.d, 5), 1, 10);
+      card.s = YQ.clamp(num(card.s, 0), 0, 36500);
+      card.d = YQ.clamp(num(card.d, 5), 1, 10);
       card.reps = Math.max(0, Math.round(num(card.reps, 0)));
       card.lapses = Math.max(0, Math.round(num(card.lapses, 0)));
       card.due = num(card.due, now());
@@ -467,45 +456,45 @@
 
   // ------------------------------------------------------------- scheduling
   function retrievability(stability, elapsedDays) {
-    stability = clamp(stability, 0.05, 36500);
+    stability = YQ.clamp(stability, 0.05, 36500);
     var t = Math.max(0, num(elapsedDays, 0));
-    return clamp(Math.pow(1 + t / (9 * stability), -1), 0.01, 1);
+    return YQ.clamp(Math.pow(1 + t / (9 * stability), -1), 0.01, 1);
   }
 
   function initDifficulty(grade) {
     // A better-than-Good first answer means an easier card.
-    return clamp(4.8 - 0.75 * (grade - 3), 1, 10);
+    return YQ.clamp(4.8 - 0.75 * (grade - 3), 1, 10);
   }
 
   function nextDifficulty(difficulty, grade) {
-    difficulty = clamp(difficulty, 1, 10);
+    difficulty = YQ.clamp(difficulty, 1, 10);
     var delta = grade === 1 ? 1.1 : grade === 2 ? 0.45 : grade === 3 ? 0 : -0.55;
-    return clamp(difficulty + delta, 1, 10);
+    return YQ.clamp(difficulty + delta, 1, 10);
   }
 
   function recallStability(difficulty, stability, forgotten, grade) {
     stability = Math.max(0.1, num(stability, 0.1));
-    var growth = Math.exp(1.1) * (11 - clamp(difficulty, 1, 10)) *
+    var growth = Math.exp(1.1) * (11 - YQ.clamp(difficulty, 1, 10)) *
       Math.pow(stability, -0.14) * (Math.exp(0.9 * (1 - forgotten)) - 1);
     var factor = 1 + growth;
     if (grade === 2) factor = 1 + growth * 0.45;
     else if (grade === 4) factor = (1 + growth) * 1.28;
-    factor = clamp(factor, 1.02, 8);
-    return clamp(stability * factor, stability + 0.01, 36500);
+    factor = YQ.clamp(factor, 1.02, 8);
+    return YQ.clamp(stability * factor, stability + 0.01, 36500);
   }
 
   function forgetStability(difficulty, stability, forgotten) {
     stability = Math.max(0.1, num(stability, 0.1));
     var value = stability * (0.18 + 0.22 * (1 - forgotten));
-    return clamp(value, 0.1, Math.max(0.2, stability * 0.8));
+    return YQ.clamp(value, 0.1, Math.max(0.2, stability * 0.8));
   }
 
   function nextFor(card, grade, at) {
     at = num(at, now());
-    grade = Math.round(clamp(grade, 1, 4));
+    grade = Math.round(YQ.clamp(num(grade, 1), 1, 4));
     var state = STATES.indexOf(card && card.state) >= 0 ? card.state : 'new';
-    var stability = clamp(num(card && card.s, 0), 0, 36500);
-    var difficulty = clamp(num(card && card.d, 5), 1, 10);
+    var stability = YQ.clamp(num(card && card.s, 0), 0, 36500);
+    var difficulty = YQ.clamp(num(card && card.d, 5), 1, 10);
     var last = Math.max(0, num(card && card.last, 0));
     var elapsed = last > 0 ? Math.max(0, (at - last) / DAY) : 0;
     var forgotten = state === 'review' ? retrievability(stability, elapsed) : 0.9;
@@ -536,7 +525,7 @@
       nextState = 'review';
     }
 
-    ns = clamp(ns, 0.05, 36500);
+    ns = YQ.clamp(ns, 0.05, 36500);
     return {
       s: round4(ns),
       d: round4(nd),
@@ -603,7 +592,7 @@
       good += Math.max(0, num(entry.g, 0));
     }
     if (!total) return 0;
-    return clamp(Math.round((good / total) * 100), 0, 100);
+    return YQ.clamp(Math.round((good / total) * 100), 0, 100);
   }
 
   // ------------------------------------------------------------------ rating
@@ -612,7 +601,7 @@
   function rate(key, grade, meta) {
     key = String(key || '');
     if (!key) return null;
-    grade = Math.round(clamp(grade, 1, 4));
+    grade = Math.round(YQ.clamp(num(grade, 1), 1, 4));
     var at = now();
 
     var existed = !!db.cards[key];

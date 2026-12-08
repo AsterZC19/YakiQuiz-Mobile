@@ -7,105 +7,6 @@
   var session = null;
   var resultFilter = 'all';
 
-  function ensureQuizStyles() {
-    if (!global.document || typeof global.document.createElement !== 'function') return;
-    try {
-      if (global.document.getElementById('yq-quiz-thumb-style')) return;
-      var style = global.document.createElement('style');
-      style.id = 'yq-quiz-thumb-style';
-      style.type = 'text/css';
-      style.textContent = [
-        '.quiz-guide{border:1px solid var(--line);background:var(--card);color:var(--ink2);font-size:calc(12.5px * var(--fz, 1));font-weight:700;flex:none;padding:7px 10px;min-height:34px;}',
-        '.quiz-guide:active{border-color:var(--pink);color:var(--pink-d);}',
-        '.quiz-exit{font-size:calc(13px * var(--fz, 1));font-weight:700;min-height:34px;padding:7px 10px;}',
-        '.quiz-title{font-size:calc(13.5px * var(--fz, 1));}',
-        '.quiz-foot.hg-quiz-foot{padding:14px 15px 20px !important;padding-bottom:calc(20px + env(safe-area-inset-bottom)) !important;gap:12px;}',
-        '.quiz-foot.hg-quiz-foot .btn{flex:1;min-height:52px;font-size:calc(16px * var(--fz, 1));font-weight:800;letter-spacing:.02em;}',
-        '.quiz-foot.hg-quiz-foot .btn.primary.is-ready{background:var(--hg-volt)!important;color:#141416!important;border-color:rgba(0,0,0,0.16)!important;box-shadow:none;transition:background .18s ease,color .18s ease,border-color .18s ease;}',
-        '@media (prefers-reduced-motion:reduce){.q-deep-chev{transition:none;}}',
-        '.q-segbar{display:flex;align-items:stretch;gap:3px;height:7px;margin-top:10px;}',
-        '.q-seg{flex:1 1 0;min-width:3px;height:7px;background:var(--track);border:1px solid transparent;box-sizing:border-box;transition:background .18s ease,border-color .18s ease;}',
-        '.q-seg.is-done{background:var(--line-strong);}',
-        '.q-seg.is-ok{background:var(--ok,var(--green));}',
-        '.q-seg.is-bad{background:var(--bad,var(--red));}',
-        '.q-seg.is-retry{background:var(--signal-tint,#F4F6DC);border:1px dashed var(--gold,#8A7600);}',
-        '.q-seg.is-retry.is-ok{background:var(--ok,var(--green));border-color:var(--gold,#8A7600);}',
-        '.q-seg.is-retry.is-bad{background:var(--bad,var(--red));border-color:var(--gold,#8A7600);}',
-        '.q-seg.is-cur{background:var(--hg-volt);border:1px solid var(--ink);box-shadow:0 0 0 2px var(--hg-volt-bg, rgba(212, 225, 0, 0.16));}',
-        '.q-seg.is-cur.is-ok{background:var(--ok,var(--green));}',
-        '.q-seg.is-cur.is-bad{background:var(--bad,var(--red));}',
-        '.q-seg.is-cur.is-retry{border-style:solid;}',
-        '.q-requeue-badge{flex:none;padding:2px 6px;border:1px dashed var(--gold,#8A7600);background:var(--signal-tint,#F4F6DC);color:var(--gold,#8A7600);font-family:var(--font-display);font-size:calc(10px * var(--fz, 1));font-weight:800;letter-spacing:.08em;line-height:1.5;}',
-        '.opt.is-correct{border-color:var(--green-border);background:var(--green-bg);box-shadow:inset 3px 0 0 0 var(--ok,var(--green));}',
-        '.opt.is-correct .opt-text{color:var(--green);font-weight:700;}',
-        '.opt.is-correct .opt-mark{background:var(--ok,var(--green));border-color:var(--ok,var(--green));color:var(--card);}',
-        '.opt.is-wrong{border-color:var(--red-border);background:var(--red-bg);box-shadow:inset 3px 0 0 0 var(--bad,var(--red));}',
-        '.opt.is-wrong .opt-text{color:var(--red);font-weight:700;}',
-        '.opt.is-wrong .opt-mark{background:var(--bad,var(--red));border-color:var(--bad,var(--red));color:var(--card);}',
-        /* One-screen grammar micro-session (390x844 audit): sticky top bar,
-           stem card flexes so the 4 options land in the thumb arc above the
-           fixed .hg-quiz-foot, and the feedback block stays compact so
-           下一题 → is always one thumb-reach away. */
-        '.quiz-top{position:sticky;top:0;z-index:30;}',
-        '.quiz-body{display:flex;flex-direction:column;min-height:calc(100vh - 158px);min-height:calc(100dvh - 158px);padding-top:10px;padding-bottom:calc(104px + env(safe-area-inset-bottom));}',
-        '.quiz-body .qcard{display:flex;flex-direction:column;flex:1 1 auto;padding:14px;}',
-        '.quiz-body .qmeta{margin-bottom:10px;}',
-        '.quiz-body .stem{line-height:1.75;}',
-        '.quiz-body .options{margin-top:auto;padding-top:14px;}',
-        '.quiz-body .order-pool{margin-top:auto;padding-top:14px;}',
-        '.quiz-body .q-speak-row{flex:none;margin-top:8px;}',
-        '.q-micro-fb{margin-top:10px;border:1px solid var(--line);background:var(--surface-2);padding:10px 12px;box-shadow:none;}',
-        '.q-micro-fb.ok{border-color:rgba(46, 125, 91, 0.28);border-left:3px solid var(--ok,var(--green));background:rgba(46, 125, 91, 0.08);}',
-        '.q-micro-fb.bad{border-color:rgba(198, 70, 70, 0.28);border-left:3px solid var(--bad,var(--red));background:rgba(198, 70, 70, 0.08);}',
-        '.q-micro-head{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap;}',
-        '.q-micro-status{flex:1 1 150px;min-width:0;font-size:calc(13px * var(--fz, 1));font-weight:800;line-height:1.55;letter-spacing:.02em;}',
-        '.q-micro-status.ok{color:var(--ok,var(--green));}',
-        '.q-micro-status.bad{color:var(--bad,var(--red));}',
-        '.q-micro-listen{flex:none;display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:7px 9px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink);font-size:calc(11.5px * var(--fz, 1));font-weight:700;letter-spacing:.02em;}',
-        '.q-micro-listen:active{background:var(--hg-volt);border-color:#141416;color:#141416;}',
-        '.q-micro-one{margin-top:6px;padding:6px 8px;border-left:2px solid var(--hg-volt);background:var(--card);color:var(--ink2);font-size:calc(12px * var(--fz, 1));line-height:1.6;}',
-        '.q-micro-one b{margin-right:6px;color:var(--ink);font-family:var(--font-display);font-size:calc(10.5px * var(--fz, 1));letter-spacing:.1em;}',
-        '.q-audio-pills{display:inline-flex;align-items:center;gap:5px;flex:none;}',
-        '.qmeta .q-audio-pills{margin-left:auto;}',
-        '.drill-head .q-audio-pills{margin-left:6px;vertical-align:middle;}',
-        '.q-audio-pill{flex:none;display:inline-flex;align-items:center;justify-content:center;min-height:30px;padding:5px 8px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink2);font-family:var(--font-mono,monospace);font-size:calc(10.5px * var(--fz, 1));font-weight:700;line-height:1;letter-spacing:.02em;white-space:nowrap;}',
-        '.q-audio-pill:active{background:var(--hg-volt);border-color:#141416;color:#141416;}',
-        '.q-audio-pill.on{border-color:var(--hg-volt);background:var(--hg-volt-bg, rgba(212, 225, 0, 0.16));color:var(--ink);}',
-        '.q-micro-audio{display:flex;justify-content:flex-end;margin-top:6px;}',
-        '.q-speak-row{display:flex;align-items:stretch;gap:6px;margin-top:10px;flex-wrap:wrap;}',
-        '.q-speak-row .speak-line{flex:1;min-width:0;margin-top:0;}',
-        '.q-speak-row .q-audio-pills{align-self:center;}',
-        '.q-deep-exp{margin-top:9px;border-top:1px solid var(--line);}',
-        '.q-deep-exp>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 2px 2px;cursor:pointer;font-size:calc(12px * var(--fz, 1));font-weight:700;color:var(--ink2);}',
-        '.q-deep-exp>summary::-webkit-details-marker{display:none;}',
-        '.q-deep-chev{display:inline-block;color:var(--ink3);transition:transform .18s ease;}',
-        '.q-deep-exp[open] .q-deep-chev{transform:rotate(180deg);}',
-        '.q-deep-body{padding:8px 2px 2px;color:var(--ink-explain,var(--ink2));font-size:calc(12.5px * var(--fz, 1));line-height:1.75;white-space:pre-wrap;}',
-        '.q-grammar-btn{display:block;width:100%;margin-top:9px;padding:10px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink);font-size:calc(12px * var(--fz, 1));font-weight:700;letter-spacing:.03em;text-align:center;}',
-        '.q-grammar-btn:active{border-color:var(--hg-volt);background:var(--signal-tint,#F4F6DC);}',
-        '.q-requeue-cleared{margin-top:10px;padding:10px 12px;border:1px solid var(--green-border);border-left:3px solid var(--ok,var(--green));background:var(--green-bg);color:var(--green);font-size:calc(12.5px * var(--fz, 1));font-weight:800;letter-spacing:.02em;}',
-        '.q-requeue-cleared span{display:block;margin-top:3px;color:var(--ink2);font-size:calc(11px * var(--fz, 1));font-weight:600;letter-spacing:0;}',
-        '.q-requeue-note{margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-left:3px solid var(--gold,#8A7600);background:var(--surface-2);color:var(--ink2);font-size:calc(12px * var(--fz, 1));line-height:1.6;}',
-        '.result-again5{width:100%;min-height:52px;margin-bottom:8px;background:var(--hg-volt);border:1px solid #141416;color:#141416;font-size:calc(14.5px * var(--fz, 1));font-weight:800;letter-spacing:.03em;box-shadow:none;}',
-        '.result-again5:active{background:#141416;border-color:#141416;color:var(--hg-volt);}',
-        '.result-again-space{height:72px;}',
-        '.result-foot.with-again5{padding-top:9px;}',
-        '.q-gs{padding:2px 0 8px;}',
-        '.q-gs-kicker{font-family:var(--font-display);font-size:calc(10px * var(--fz, 1));letter-spacing:.14em;color:var(--ink3);}',
-        '.q-gs-pattern{margin-top:5px;padding-left:9px;border-left:3px solid var(--hg-volt);font-family:var(--font-jp);font-size:calc(22px * var(--fz, 1));font-weight:700;line-height:1.5;}',
-        '.q-gs-reading{margin-top:2px;padding-left:12px;color:var(--ink3);font-size:calc(11.5px * var(--fz, 1));}',
-        '.q-gs-meaning{margin-top:9px;color:var(--ink);font-size:calc(14px * var(--fz, 1));font-weight:700;line-height:1.6;}',
-        '.q-gs-label{margin:12px 0 4px;color:var(--ink3);font-family:var(--font-display);font-size:calc(10px * var(--fz, 1));letter-spacing:.12em;}',
-        '.q-gs-text{color:var(--ink2);font-size:calc(12.5px * var(--fz, 1));line-height:1.75;white-space:pre-wrap;}',
-        '.q-gs-ex{display:flex;align-items:flex-start;gap:8px;margin-top:10px;padding:9px;border:1px solid var(--line);background:var(--surface-2);font-family:var(--font-jp);font-size:calc(14px * var(--fz, 1));line-height:1.7;}',
-        '.q-gs-ex>span:first-child{flex:1;}',
-        '.q-gs-close{width:100%;margin-top:12px;}'
-      ].join('\n');
-      var head = global.document.head || global.document.documentElement;
-      if (head) head.appendChild(style);
-    } catch (e) { /* ignore */ }
-  }
-
   function nowId() { return 's' + Date.now().toString(36) + Math.floor(Math.random() * 1000); }
 
   function startGrammar(spec) {
@@ -582,7 +483,6 @@
   }
 
   function renderQuiz() {
-    ensureQuizStyles();
     if (!session) {
       return { html: '<div class="pad"><div class="card">没有正在进行的练习。<button class="btn primary wide" data-act="goto" data-to="/home">回到首页</button></div></div>' };
     }
@@ -724,7 +624,7 @@
     session.answers.push(null);
     session.locked.push(false);
     session.requeueCount = (session.requeueCount || 0) + 1;
-    try { YQ.toast('错题已加入本局末尾回炉，做对才算通关', 2200); } catch (e) { /* ignore */ }
+    YQ.toast('错题已加入本局末尾回炉，做对才算通关', 2200);
   }
 
   function speakCurrentSentence() {
@@ -886,9 +786,7 @@
     YQ.confirm('退出练习？', '本次作答不会记录。', '退出').then(function (ok) {
       if (!ok) return;
       var completed = !!(session && session._cpCompleted);
-      if (YQ && typeof YQ.stopSpeak === 'function') {
-        try { YQ.stopSpeak(); } catch (e) { /* ignore */ }
-      }
+      YQ.stopSpeak();
       if (!completed && global.YQ && typeof global.YQ.cancelCampaignNode === 'function') {
         try { global.YQ.cancelCampaignNode(); } catch (e2) { /* ignore */ }
       }
@@ -1125,17 +1023,7 @@
   }
 
   function shuffleList(list) {
-    var arr = list.slice();
-    try {
-      if (YQ.shuffle) return YQ.shuffle(arr);
-    } catch (e) { /* ignore */ }
-    for (var i = arr.length - 1; i > 0; i--) {
-      var j = Math.floor(Math.random() * (i + 1));
-      var tmp = arr[i];
-      arr[i] = arr[j];
-      arr[j] = tmp;
-    }
-    return arr;
+    return YQ.shuffle(list.slice());
   }
 
   function pickFreshQuestions(level, count, exclude) {
@@ -1173,7 +1061,6 @@
   }
 
   function renderResult() {
-    ensureQuizStyles();
     var res = session && session.result;
     if (!res) {
       return { html: '<div class="pad"><div class="card">没有可以显示的结果。<button class="btn primary wide" data-act="goto" data-to="/home">回到首页</button></div></div>' };
@@ -1288,20 +1175,14 @@
     setTimeout(function () {
       var target = document.getElementById('review-q-' + index);
       if (!target) return;
-      try {
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      } catch (e) {
-        target.scrollIntoView();
-      }
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
       target.classList.add('jump-hit');
       setTimeout(function () { target.classList.remove('jump-hit'); }, 1200);
     }, hidden ? 90 : 30);
   });
 
   YQ.action('resultHome', function () {
-    if (YQ && typeof YQ.stopSpeak === 'function') {
-      try { YQ.stopSpeak(); } catch (e) { /* ignore */ }
-    }
+    YQ.stopSpeak();
     session = null;
     YQ.go('/home', true);
   });

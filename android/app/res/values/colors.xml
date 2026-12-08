@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="hg_light_bg">#FFF4F4F2</color>
-    <color name="hg_dark_bg">#FF111113</color>
-    <color name="hg_volt">#FFDCE846</color>
-    <color name="hg_black">#FF18181B</color>
+    <color name="salt_light_bg">#FFF3F3F3</color>
+    <color name="salt_dark_bg">#FF000000</color>
+    <color name="salt_light_accent">#FF0470E6</color>
+    <color name="salt_dark_accent">#FF0088FF</color>
+    <color name="salt_dark_nav">#FF1C1C1E</color>
 </resources>

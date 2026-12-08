@@ -1,4 +1,4 @@
-/* YakiQuiz Android — Hypergryph Spotlight Visual Guide (crisp frame, brackets, pulsing beacon, action micro-guides) */
+/* YakiQuiz Android — Spotlight Visual Guide */
 (function (global) {
   'use strict';
 
@@ -513,58 +513,6 @@
     ? function (id) { global.cancelAnimationFrame(id); }
     : function (id) { clearTimeout(id); };
 
-  function ensureStyles() {
-    if (document.getElementById('yq-guide-extra-styles')) return;
-    var css = [
-      '.guide-link-tag{margin-top:9px;padding:6px 9px;background:var(--signal-tint,#F4F6DC);border-left:2px solid var(--hg-volt, #D4E100);font-size:11px;line-height:1.55;color:var(--ink2,#555);letter-spacing:.01em;}',
-      '.guide-map{margin:0 0 16px;padding:13px;background:var(--card,#fff);border:1px solid var(--line,#ddd);border-top:3px solid var(--hg-volt, #D4E100);box-shadow:var(--shadow,0 6px 18px rgba(0,0,0,.08));}',
-      '.guide-map-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:11px;}',
-      '.guide-map-head b{font-size:14.5px;letter-spacing:.02em;color:var(--ink,#222);}',
-      '.guide-map-head span{font-size:10px;color:var(--ink3,#888);letter-spacing:.06em;white-space:nowrap;}',
-      '.guide-map-flow{display:flex;flex-wrap:wrap;align-items:center;gap:7px;}',
-      '.guide-map-stage{display:flex;align-items:center;flex-wrap:wrap;gap:5px;min-width:0;}',
-      '.guide-map-code{flex:none;font-family:var(--font-display,sans-serif);font-size:10px;font-weight:700;letter-spacing:.1em;color:var(--pink-d,#9aa300);}',
-      '.guide-map-node{display:inline-flex;flex-direction:column;align-items:flex-start;gap:1px;min-height:38px;padding:5px 8px;border:1px solid var(--line,#ddd);background:var(--surface-soft,#f5f5f2);color:var(--ink,#222);font-size:11.5px;font-weight:700;line-height:1.3;text-align:left;}',
-      '.guide-map-node b{font-size:11.5px;font-weight:700;}',
-      '.guide-map-node em{font-style:normal;font-size:9.5px;font-weight:500;color:var(--ink3,#888);letter-spacing:.02em;}',
-      '.guide-map-node:active{border-color:var(--hg-volt, #D4E100);background:var(--signal-tint,#F4F6DC);}',
-      '.guide-map-arrow{flex:none;font-size:11px;color:var(--pink-d,#9aa300);}',
-      '.guide-map-amp{font-size:10px;color:var(--ink3,#888);}',
-      '.guide-map-side{flex-direction:row;align-items:center;gap:6px;margin-top:7px;}',
-      '.guide-list .guide-row{flex-wrap:wrap;}',
-      '.guide-list .guide-row .gr-main{flex:1 1 120px;}',
-      '.guide-open-btn{flex:none;font-size:10.5px;padding:6px 8px;white-space:nowrap;}',
-      '.guides-screen .page-head{align-items:flex-start;}',
-      '@media (max-width:420px){.guide-map{padding:11px;}.guide-map-flow{gap:6px;}.guide-map-node{padding:4px 7px;}.guide-map-head span{display:none;}}',
-      /* ---- v6: action micro-guide visual affordances ----
-         0px radius is preserved everywhere: the only round things are the
-         ● ○ ○ step glyphs themselves. */
-      '#spot-box{position:absolute;top:-6px;left:-6px;right:-6px;bottom:-6px;border:2px solid var(--hg-volt, #D4E100);box-shadow:0 0 0 1px rgba(212, 225, 0, 0.20),0 0 16px rgba(212, 225, 0, 0.28);pointer-events:none;animation:yqSpotPulse 1.9s cubic-bezier(.4,0,.2,1) infinite;}',
-      ':root[data-theme="dark"] #spot-box{border-color:var(--hg-volt, #D4E100);}',
-      '@keyframes yqSpotPulse{0%,100%{opacity:.52;}50%{opacity:1;}}',
-      '#spot-frame .guide-beacon{background:var(--hg-volt, #D4E100);box-shadow:0 0 0 3px rgba(212, 225, 0, 0.18),0 0 12px rgba(212, 225, 0, 0.45);animation:yqSpotPulse 1.9s ease-in-out infinite;}',
-      '#spot-frame .guide-corner{border-color:var(--hg-volt, #D4E100);}',
-      '#spot-card .guide-card-head{gap:8px;align-items:center;}',
-      '#spot-card .guide-dots{display:inline-flex;align-items:center;gap:3px;flex:none;margin-left:4px;font-size:10px;line-height:1;}',
-      '#spot-card .guide-dots i{display:inline-block;font-style:normal;color:rgba(244,244,246,.42);}',
-      '#spot-card .guide-dots i.on{color:var(--hg-volt, #D4E100);text-shadow:0 0 6px rgba(212, 225, 0, 0.45);}',
-      ':root[data-theme="dark"] #spot-card .guide-dots i.on{color:var(--hg-volt, #D4E100);}',
-      '#spot-card .guide-card-foot{display:flex;align-items:stretch;gap:8px;}',
-      '#spot-card .guide-card-foot .guide-skip{flex:0 0 auto;min-width:44px;min-height:42px;padding:0 10px;border:0 !important;background:transparent !important;color:rgba(244,244,246,.62) !important;font-size:12px;font-weight:600;letter-spacing:.06em;text-decoration:underline;}',
-      '#spot-card .guide-card-foot .guide-skip:active{color:var(--hg-volt, #D4E100) !important;background:transparent !important;}',
-      '#spot-card .guide-card-foot .guide-prev{flex:0 0 auto;min-width:66px;min-height:42px !important;padding:0 10px !important;font-size:13px !important;}',
-      '#spot-card .guide-card-foot .guide-next{flex:1 1 auto;min-height:42px !important;padding:8px 12px !important;font-size:13.5px !important;}',
-      '#spot-card .guide-card-foot .guide-next b{font-size:13px;}',
-      '#spot-card.guide-card.guide-fallback{max-height:calc(100vh - 40px);overflow-y:auto;-webkit-overflow-scrolling:touch;box-shadow:0 18px 44px rgba(0,0,0,.55) !important;}',
-      '@media (prefers-reduced-motion: reduce){#spot-box,#spot-frame .guide-beacon{animation:none !important;}}'
-    ].join('');
-    var style = document.createElement('style');
-    style.id = 'yq-guide-extra-styles';
-    style.type = 'text/css';
-    style.appendChild(document.createTextNode(css));
-    (document.head || document.documentElement).appendChild(style);
-  }
-
   function ensureLayer() {
     var layer = document.getElementById('spot-layer');
     if (layer) return layer;
@@ -610,21 +558,14 @@
 
   function isVisible(el) {
     if (!el || el.nodeType !== 1) return false;
-    try {
-      var r = el.getBoundingClientRect();
-      return r.width > 6 && r.height > 6;
-    } catch (e) {
-      return false;
-    }
+    var r = el.getBoundingClientRect();
+    return r.width > 6 && r.height > 6;
   }
 
   function findTarget(selector) {
     if (!selector) return null;
-    // Try the primary [data-guide] hook first, then each fallback. Every probe
-    // is individually guarded: an unsupported selector, a detached node or a
-    // mid-animation layout can never take the whole guide down.
-    var raw = '';
-    try { raw = String(selector); } catch (e) { return null; }
+    // Try the primary [data-guide] hook first, then each fallback.
+    var raw = String(selector);
     var parts = raw.split(',');
     for (var p = 0; p < parts.length; p++) {
       var part = parts[p].replace(/^\s+|\s+$/g, '');
@@ -632,9 +573,7 @@
       try {
         var list = document.querySelectorAll(part);
         for (var i = 0; i < list.length; i++) {
-          try {
-            if (isVisible(list[i])) return list[i];
-          } catch (eVisible) {}
+          if (isVisible(list[i])) return list[i];
         }
       } catch (e) { /* invalid selector: try the next fallback */ }
     }
@@ -672,14 +611,9 @@
   function scrollTargetIntoView(el) {
     if (!el || typeof el.scrollIntoView !== 'function') return;
     var vh = window.innerHeight || 800;
-    var r = null;
-    try { r = el.getBoundingClientRect(); } catch (e) { return; }
+    var r = el.getBoundingClientRect();
     if (r.top < 62 || r.bottom > vh - 84) {
-      try {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      } catch (e2) {
-        try { el.scrollIntoView(); } catch (e3) {}
-      }
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       settle(1000);
     }
   }
@@ -720,79 +654,72 @@
     if (global.visualViewport && global.visualViewport.height) {
       vh = Math.min(vh, Math.round(global.visualViewport.height));
     }
-    var el = null;
-    try { el = findTarget(step.target); } catch (eTarget) { el = null; }
+    var el = findTarget(step.target);
 
     if (!el) {
       showCenteredCard(card, dim, frame, hole, arrow, vw);
       return;
     }
 
-    try {
-      var r = el.getBoundingClientRect();
-      var pad = 6;
-      var left = Math.max(6, r.left - pad);
-      var right = Math.min(vw - 6, r.right + pad);
-      var top = Math.max(6, r.top - pad);
-      var bottom = Math.min(vh - 6, r.bottom + pad);
-      var width = right - left;
-      var height = bottom - top;
+    var r = el.getBoundingClientRect();
+    var pad = 6;
+    var left = Math.max(6, r.left - pad);
+    var right = Math.min(vw - 6, r.right + pad);
+    var top = Math.max(6, r.top - pad);
+    var bottom = Math.min(vh - 6, r.bottom + pad);
+    var width = right - left;
+    var height = bottom - top;
 
-      // While a long smooth scroll is in flight the target can be fully
-      // off-screen; show a clean dim + centred card until it arrives.
-      if (width < 16 || height < 16) {
-        showCenteredCard(card, dim, frame, hole, arrow, vw);
-        return;
-      }
-
-      dim.style.display = 'none';
-      frame.style.display = 'block';
-      hole.style.display = 'block';
-      frame.style.top = top + 'px';
-      frame.style.left = left + 'px';
-      frame.style.width = width + 'px';
-      frame.style.height = height + 'px';
-      hole.style.top = top + 'px';
-      hole.style.left = left + 'px';
-      hole.style.width = width + 'px';
-      hole.style.height = height + 'px';
-
-      card.classList.remove('centered', 'guide-centered', 'guide-fallback');
-      var cardW = Math.min(vw - 32, 336);
-      card.style.width = cardW + 'px';
-      var targetCenterX = left + width / 2;
-      // Keep 16px of breathing room on both sides so the callout never touches
-      // the viewport edge (comfortable one-handed tapping).
-      var cardLeft = Math.max(16, Math.min(vw - cardW - 16, targetCenterX - cardW / 2));
-      card.style.left = cardLeft + 'px';
-
-      // Hard viewport clamp: top stays inside [16, vh - cardHeight - 20] so
-      // the 知道了 ✓ button can never clip below window.innerHeight - 20.
-      var cardH = Math.min(card.offsetHeight || 150, Math.max(120, vh - 36));
-      var spaceBelow = vh - bottom - 14;
-      var spaceAbove = top - 14;
-      var placeBelow = spaceBelow >= cardH + 8 || spaceBelow >= spaceAbove;
-      var cardTop = placeBelow ? bottom + 10 : top - cardH - 10;
-      var minTop = 16;
-      var maxTop = Math.max(minTop, vh - cardH - 20);
-      cardTop = Math.max(minTop, Math.min(maxTop, cardTop));
-      card.style.top = cardTop + 'px';
-
-      if (arrow) {
-        var arrowX = Math.round(Math.max(16, Math.min(cardW - 16, targetCenterX - cardLeft)));
-        arrow.style.display = 'block';
-        arrow.style.left = (arrowX - 7) + 'px';
-        arrow.className = 'guide-arrow ' + (placeBelow ? 'up' : 'down');
-      }
-    } catch (eLayout) {
-      // Never leave a half-positioned frame behind.
+    // While a long smooth scroll is in flight the target can be fully
+    // off-screen; show a clean dim + centred card until it arrives.
+    if (width < 16 || height < 16) {
       showCenteredCard(card, dim, frame, hole, arrow, vw);
+      return;
+    }
+
+    dim.style.display = 'none';
+    frame.style.display = 'block';
+    hole.style.display = 'block';
+    frame.style.top = top + 'px';
+    frame.style.left = left + 'px';
+    frame.style.width = width + 'px';
+    frame.style.height = height + 'px';
+    hole.style.top = top + 'px';
+    hole.style.left = left + 'px';
+    hole.style.width = width + 'px';
+    hole.style.height = height + 'px';
+
+    card.classList.remove('centered', 'guide-centered', 'guide-fallback');
+    var cardW = Math.min(vw - 32, 336);
+    card.style.width = cardW + 'px';
+    var targetCenterX = left + width / 2;
+    // Keep 16px of breathing room on both sides so the callout never touches
+    // the viewport edge (comfortable one-handed tapping).
+    var cardLeft = Math.max(16, Math.min(vw - cardW - 16, targetCenterX - cardW / 2));
+    card.style.left = cardLeft + 'px';
+
+    // Hard viewport clamp: top stays inside [16, vh - cardHeight - 20] so
+    // the 知道了 ✓ button can never clip below window.innerHeight - 20.
+    var cardH = Math.min(card.offsetHeight || 150, Math.max(120, vh - 36));
+    var spaceBelow = vh - bottom - 14;
+    var spaceAbove = top - 14;
+    var placeBelow = spaceBelow >= cardH + 8 || spaceBelow >= spaceAbove;
+    var cardTop = placeBelow ? bottom + 10 : top - cardH - 10;
+    var minTop = 16;
+    var maxTop = Math.max(minTop, vh - cardH - 20);
+    cardTop = Math.max(minTop, Math.min(maxTop, cardTop));
+    card.style.top = cardTop + 'px';
+
+    if (arrow) {
+      var arrowX = Math.round(Math.max(16, Math.min(cardW - 16, targetCenterX - cardLeft)));
+      arrow.style.display = 'block';
+      arrow.style.left = (arrowX - 7) + 'px';
+      arrow.className = 'guide-arrow ' + (placeBelow ? 'up' : 'down');
     }
   }
 
   function renderStep() {
     if (!activeGuide) return;
-    ensureStyles();
     var layer = ensureLayer();
     var card = document.getElementById('spot-card');
     if (!card) return;
@@ -839,8 +766,7 @@
     void card.offsetWidth;
     card.classList.add('step-in');
 
-    var target = null;
-    try { target = findTarget(step.target); } catch (eTarget) { target = null; }
+    var target = findTarget(step.target);
     scrollTargetIntoView(target);
     reposition();
     raf(reposition);
@@ -1012,7 +938,6 @@
   }
 
   function guidesScreen() {
-    ensureStyles();
     var rows = GUIDES.map(function (g) {
       var done = isGuideDone(g.id);
       var firstTitle = g.steps[0] ? g.steps[0].title : '';
@@ -1082,10 +1007,8 @@
     else if (event.key === 'ArrowLeft') { event.preventDefault(); prevStep(); }
   });
 
-  if (typeof YQ.reset === 'function') {
-    var origReset = YQ.reset;
-    YQ.reset = function () { resetAll(); return origReset.apply(this, arguments); };
-  }
+  var origReset = YQ.reset;
+  YQ.reset = function () { resetAll(); return origReset.apply(this, arguments); };
 
   global.YQ_GUIDE = {
     GUIDES: GUIDES,

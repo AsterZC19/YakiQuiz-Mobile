@@ -77,30 +77,9 @@
     }
   }
 
-  function esc(s) {
-    if (YQ && typeof YQ.esc === 'function') return YQ.esc(s);
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  }
-
-  function shuffle(arr) {
-    if (YQ && typeof YQ.shuffle === 'function') return YQ.shuffle(arr);
-    var a = arr.slice();
-    for (var i = a.length - 1; i > 0; i--) {
-      var j = Math.floor(Math.random() * (i + 1));
-      var t = a[i]; a[i] = a[j]; a[j] = t;
-    }
-    return a;
-  }
-
   function sample(arr, n) {
     if (YQ && typeof YQ.sample === 'function') return YQ.sample(arr, n);
-    return shuffle(arr).slice(0, n);
-  }
-
-  function byId(id) {
-    return global.document ? global.document.getElementById(id) : null;
+    return YQ.shuffle(arr).slice(0, n);
   }
 
   function closestEl(el, selector) {
@@ -116,23 +95,13 @@
   }
 
   function setText(id, value) {
-    var el = byId(id);
+    var el = document.getElementById(id);
     if (el) el.textContent = String(value);
   }
 
   function setHtml(id, html) {
-    var el = byId(id);
+    var el = document.getElementById(id);
     if (el) el.innerHTML = html;
-  }
-
-  function toast(msg) {
-    if (YQ && typeof YQ.toast === 'function') YQ.toast(msg);
-  }
-
-  function haptic(ms) {
-    if (YQ && typeof YQ.haptic === 'function') {
-      try { YQ.haptic(ms || 10); } catch (e) {}
-    }
   }
 
   function speakerIcon() {
@@ -230,11 +199,10 @@
   }
 
   function scrollToFeedback() {
-    var el = byId('kdr-feedback');
+    var el = document.getElementById('kdr-feedback');
     if (!el || !el.scrollIntoView) return;
     setTimeout(function () {
-      try { el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
-      catch (e) { try { el.scrollIntoView(false); } catch (e2) {} }
+      el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }, 40);
   }
 
@@ -1209,248 +1177,6 @@
   }
 
   // -------------------------------------------------------------------------
-  // supplemental CSS (app.css already owns the shared .kana-hero / .sprint-*
-  // / .mp-* / .hg-thumb-dock components; these only lay out the drill screens)
-  // -------------------------------------------------------------------------
-  var STYLE = [
-    /* `clip` keeps .kdr-route from becoming a scroll container (the hidden
-       fallback would), which is what lets the sticky .kdr-top pin itself to
-       the viewport while the page itself scrolls. */
-    '.kdr-route{min-height:100vh;min-height:100dvh;background:var(--bg);padding-bottom:108px;padding-bottom:calc(108px + env(safe-area-inset-bottom));overflow-x:hidden;overflow-x:clip;}',
-    '.kdr-route.kdr-dock-tall{padding-bottom:172px;padding-bottom:calc(172px + env(safe-area-inset-bottom));}',
-    '.kdr-route [hidden]{display:none!important;}',
-    '.kdr-route.kdr-result-mode{padding-bottom:calc(20px + env(safe-area-inset-bottom));}',
-    '.kdr-wrap{width:100%;max-width:640px;margin:0 auto;padding:12px 13px 26px;}',
-    '.kdr-route .kdr-top{position: sticky; top: 0; z-index: 30; background: var(--bg); padding-top: calc(8px + env(safe-area-inset-top));}',
-    '.kdr-back{flex:none;width:34px;height:34px;display:grid;place-items:center;padding:0;background:var(--card);border:1px solid var(--line-strong);color:var(--ink);font-size:calc(17px * var(--fz, 1));line-height:1;}',
-    '.kdr-hud-title{min-width:0;line-height:1.15;}',
-    '.kdr-hud-title b{display:block;font-size:calc(15px * var(--fz, 1));font-weight:700;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
-    '.kdr-hud-title small{display:block;margin-bottom:1px;font-family:var(--font-display);font-size:calc(9px * var(--fz, 1));font-weight:700;letter-spacing:.14em;color:var(--ink3);text-transform:uppercase;}',
-    '.kdr-guide-btn{flex:none;padding:5px 10px;background:var(--card);border:1px solid var(--line-strong);color:var(--ink);font-size:calc(12.5px * var(--fz, 1));font-weight:700;letter-spacing:.04em;line-height:1.4;white-space:nowrap;}',
-    '.kdr-guide-btn:active{background:var(--signal-tint);border-color:var(--signal-border);}',
-    '.kdr-hud-stat{flex:none;text-align:right;line-height:1.05;}',
-    '.kdr-hud-stat b{display:block;font-family:var(--font-display);font-size:calc(18px * var(--fz, 1));font-weight:700;letter-spacing:.02em;}',
-    '.kdr-hud-stat span{display:block;margin-top:1px;font-size:calc(9px * var(--fz, 1));letter-spacing:.08em;color:var(--ink3);}',
-    '.kdr-toolbar{width:100%;max-width:640px;margin:8px auto 0;padding:0 13px;}',
-    '.kdr-toolbar .seg{margin:0;}',
-    '.kdr-toolbar .seg-btn{padding:6px 3px;font-size:calc(10.5px * var(--fz, 1));}',
-    '.kdr-timebar{height:3px;margin-top:7px;background:var(--track);overflow:hidden;}',
-    '.kdr-timebar i{display:block;height:100%;width:100%;background:var(--signal);transition:width .1s linear;}',
-    '.kdr-loading{padding:42px 12px;text-align:center;color:var(--ink3);font-size:calc(12px * var(--fz, 1));letter-spacing:.06em;}',
-    '.kdr-loading b{display:block;margin-bottom:6px;font-family:var(--font-display);font-size:calc(10px * var(--fz, 1));letter-spacing:.18em;color:var(--ink2);}',
-
-    '.hg-thumb-dock{position:fixed;left:0;right:0;bottom:0;z-index:70;padding:8px 12px calc(18px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line-strong);box-shadow:0 -10px 28px rgba(0,0,0,.16);}',
-    '.htd-inner{display:flex;flex-direction:column;gap:8px;width:100%;max-width:640px;margin:0 auto;}',
-    '.htd-tools{display:flex;gap:8px;width:100%;}',
-    '.htd-tool{flex:1 1 0;display:flex;align-items:center;justify-content:center;gap:7px;min-height:46px;padding:7px 10px;background:var(--card);border:1px solid var(--line-strong);color:var(--ink);font-size:calc(13.5px * var(--fz, 1));font-weight:700;line-height:1.25;letter-spacing:.02em;}',
-    '.htd-tool:active{background:var(--signal-tint);border-color:var(--signal-border);}',
-    '.htd-tool .px-spk{flex:none;width:22px;height:19px;}',
-    '.htd-primary{width:100%;min-height:52px;padding:12px 14px;background:#DCE846;border:1px solid #C4D000;color:#202500;font-size:calc(17px * var(--fz, 1));font-weight:800;line-height:1.25;letter-spacing:.02em;box-shadow:0 4px 0 #A7B400;}',
-    '.htd-primary.ready{background:#DCE846;border-color:#C4D000;color:#202500;}',
-    '.htd-primary.pending{background:var(--surface-soft);border:1px dashed var(--line-strong);color:var(--ink2);font-size:calc(14px * var(--fz, 1));font-weight:600;box-shadow:none;}',
-    '.htd-primary.pending.half{border-color:var(--signal-border);color:var(--ink);}',
-    '.htd-primary:active{transform:translateY(1px);box-shadow:0 2px 0 #A7B400;}',
-    '.kdr-dock-next[hidden]{display:none!important;}',
-    '.kdr-teach-cta.ready{background:#DCE846;border-color:#C4D000;color:#202500;}',
-    '.kdr-teach-cta.pending{background:var(--surface-soft);border:1px dashed var(--line-strong);color:var(--ink2);font-weight:600;box-shadow:none;}',
-    '.kdr-teach-cta.pending.half{border-color:var(--signal-border);color:var(--ink);}',
-
-    '.kdr-hero-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;margin-top:8px;font-size:calc(10.5px * var(--fz, 1));color:var(--ink3);}',
-    '.kdr-hero-foot b{color:var(--ink);font-family:var(--font-display);font-size:calc(13px * var(--fz, 1));}',
-    '.kdr-legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;margin:6px 0 2px;font-size:calc(10px * var(--fz, 1));color:var(--ink2);}',
-    '.kdr-legend span{display:flex;align-items:center;gap:5px;min-width:0;}',
-    '.kdr-dot{display:inline-block;flex:none;width:7px;height:7px;background:var(--track);border:1px solid var(--line-strong);}',
-    '.kdr-dot.kana-heat-0{background:var(--surface-2);}',
-    '.kdr-dot.kana-heat-1{background:var(--signal-tint);}',
-    '.kdr-dot.kana-heat-2{background:var(--signal-border);}',
-    '.kdr-dot.kana-heat-3{background:var(--signal);}',
-    '.kdr-lag-suggest{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;margin-top:9px;padding:8px 10px;text-align:left;background:var(--signal-tint);border:1px solid var(--signal-border);border-left:3px solid var(--signal);color:var(--ink);font-size:calc(11.5px * var(--fz, 1));font-weight:700;letter-spacing:.02em;}',
-    '.kdr-lag-suggest em{font-style:normal;font-family:var(--font-display);font-size:calc(10px * var(--fz, 1));letter-spacing:.08em;color:var(--gold);white-space:nowrap;}',
-    '.kdr-hero-cta{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;margin-top:10px;padding:11px 12px;background:var(--pink);border:1px solid var(--pink);color:var(--accent-ink);text-align:left;box-shadow:var(--pink-shadow);}',
-    '.kdr-hero-cta b{display:block;font-size:calc(13.5px * var(--fz, 1));font-weight:700;letter-spacing:.03em;}',
-    '.kdr-hero-cta small{display:block;margin-top:2px;font-family:var(--font-display);font-size:calc(9px * var(--fz, 1));letter-spacing:.14em;opacity:.72;}',
-    '.kdr-hero-cta span{font-family:var(--font-display);font-size:calc(16px * var(--fz, 1));font-weight:700;}',
-    '.kdr-bar-pct{margin-top:4px;font-family:var(--font-mono);font-size:calc(9.5px * var(--fz, 1));letter-spacing:.04em;color:var(--ink3);text-align:right;}',
-    '.drill-mode-card .drill-mode-badge{position:static;top:auto;right:auto;display:inline-flex;align-items:center;align-self:flex-start;margin-bottom:6px;color:var(--card);font-size:calc(9.5px * var(--fz, 1));font-weight:700;letter-spacing:.1em;line-height:1.4;}',
-    '.drill-mode-card b{padding-right:0;}',
-    '.drill-mode-card.kdr-mode-sync{background:var(--signal-tint);border-top-color:var(--signal);}',
-    '.drill-mode-card.kdr-mode-sync .drill-mode-badge{background:var(--signal);color:var(--signal-ink);}',
-
-    '.kdr-aid-head{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-bottom:9px;}',
-    '.kdr-aid-title{font-size:calc(15px * var(--fz, 1));font-weight:700;letter-spacing:.03em;color:var(--ink);}',
-    '.kdr-aid-romaji{font-family:var(--font-display);font-size:calc(19px * var(--fz, 1));font-weight:700;letter-spacing:.04em;color:var(--pink-d);}',
-    '.kdr-detail-pair{margin-top:0;}',
-    '.kdr-detail-pair .kdp-side{text-align:left;padding:10px 9px;}',
-    '.kdr-detail-pair .kdp-side small{font-family:var(--font-mono);font-size:calc(9.5px * var(--fz, 1));letter-spacing:.08em;color:var(--ink3);}',
-    '.kdr-detail-pair .kdp-side .kdr-side-line{margin:6px 0 0;font-size:calc(10px * var(--fz, 1));line-height:1.55;text-align:left;color:var(--ink2);}',
-    '.kdr-side-label{display:inline-block;margin-right:4px;padding:0 3px;background:var(--surface-2);border:1px solid var(--line);font-family:var(--font-display);font-size:calc(8px * var(--fz, 1));font-weight:700;line-height:1.5;letter-spacing:.06em;color:var(--ink3);}',
-    '.kdr-slow-row{margin-top:6px;}',
-    '.kdr-slow-btn{padding:5px 7px!important;font-size:calc(9.5px * var(--fz, 1))!important;line-height:1.3;white-space:nowrap;}',
-    '.kdr-conf-title{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:13px 0 0;font-size:calc(13.5px * var(--fz, 1));font-weight:700;letter-spacing:.03em;color:var(--ink);}',
-    '.kdr-conf-title small{font-weight:400;font-size:calc(10px * var(--fz, 1));color:var(--ink3);}',
-    '.kdr-compare-box{margin-top:10px;}',
-    '.kdr-compare-box .kana-conf-compare{margin-top:0;}',
-    '.kdr-cmp-side{padding:10px 8px!important;text-align:left!important;}',
-    '.kdr-cmp-side .kdr-cmp-tag{display:inline-block;margin-bottom:3px;padding:1px 5px;background:var(--surface-2);border:1px solid var(--line);font-family:var(--font-display);font-size:calc(8px * var(--fz, 1));font-weight:700;line-height:1.5;letter-spacing:.08em;color:var(--ink3);}',
-    '.kdr-cmp-side b{display:block;font-family:var(--font-jp);font-size:calc(30px * var(--fz, 1));font-weight:700;line-height:1.1;}',
-    '.kdr-cmp-side small{display:block;margin-top:2px;font-family:var(--font-mono);font-size:calc(10px * var(--fz, 1));letter-spacing:.06em;color:var(--ink3);}',
-    '.kdr-cmp-side .kdr-speak-inline{margin-top:5px;}',
-    '.kdr-speak-inline{display:inline-flex;align-items:center;justify-content:center;min-width:32px;min-height:28px;padding:3px 7px;background:var(--card);border:1px solid var(--line-strong);color:var(--ink);font-size:calc(10px * var(--fz, 1));line-height:1;}',
-    '.kdr-speak-inline .px-spk{width:17px;height:15px;}',
-    '.kdr-script-mini{margin-left:3px;font-size:calc(8px * var(--fz, 1));font-weight:400;color:var(--ink3);}',
-
-    '.kdr-qmeta{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:1px 0 9px;}',
-    '.kdr-qcount{flex:none;font-family:var(--font-display);font-size:calc(10px * var(--fz, 1));font-weight:700;letter-spacing:.1em;color:var(--ink3);}',
-    '.kdr-play{display:flex;flex-direction:column;padding-top:2px;}',
-    '.kdr-play:not(.is-answered){min-height:calc(100vh - 168px);min-height:calc(100vh - 168px - env(safe-area-inset-top) - env(safe-area-inset-bottom));min-height:calc(100dvh - 168px - env(safe-area-inset-top) - env(safe-area-inset-bottom));}',
-    '.kdr-prompt-zone{flex:1;display:flex;flex-direction:column;justify-content:center;padding: 22px 18px;}',
-    '.kdr-play .kdr-choice-grid{margin-top:auto;padding-bottom:6px;scroll-margin-bottom:calc(160px + env(safe-area-inset-bottom));}',
-    '.kdr-play.is-answered .kdr-choice-grid{min-height:58px;}',
-    /* One flat prompt surface: a signal rule carries the hierarchy instead of
-       another full border sitting inside the drill stage. */
-    '.kdr-audio-box{padding:20px 14px 16px;margin-bottom:14px;text-align:center;background:transparent;border:0;border-top:2px solid var(--signal);}',
-    '.kdr-audio-btn{width:76px;height:76px;display:inline-grid;place-items:center;padding:0;background:var(--signal-tint);border:1px solid var(--signal-border);color:var(--ink);}',
-    '.kdr-audio-btn:active{background:var(--signal);color:var(--signal-ink);}',
-    '.kdr-audio-btn .px-spk{width:40px;height:34px;}',
-    '.kdr-audio-hint{margin-top:9px;font-size:calc(14px * var(--fz, 1));line-height:1.5;letter-spacing:.02em;color:var(--ink2);}',
-    '.kdr-showbox{padding:18px 14px 14px;margin-bottom:14px;text-align:center;background:transparent;border:0;border-top:2px solid var(--signal);}',
-    '.kdr-show-char{font-family:var(--font-jp);font-size:calc(56px * clamp(0.92, var(--fz, 1), 1.08));font-weight:700;line-height:1;letter-spacing:.02em;color:var(--ink);}',
-    '.kdr-show-sub{margin-top:8px;font-size:calc(14px * var(--fz, 1));line-height:1.5;color:var(--ink2);letter-spacing:.02em;}',
-    '.kdr-showbox .kdr-audio-btn{width:52px;height:52px;margin-top:8px;}',
-    '.kdr-showbox .kdr-audio-btn .px-spk{width:28px;height:24px;}',
-    '.kdr-choice{min-height:84px!important;font-size:calc(36px * clamp(0.92, var(--fz, 1), 1.08))!important;font-weight:700;}',
-    '.kdr-route .kdr-choice,.kdr-route .mp-card{min-height: 54px;}',
-    '.kdr-flash-msg{margin-top:10px;padding:9px 10px;background:var(--surface-soft);border:1px solid var(--line);font-size:calc(13.5px * var(--fz, 1));color:var(--ink2);text-align:center;}',
-    '.kdr-flash-msg.good{border-color:var(--green-border);background:var(--green-bg);color:var(--green);font-weight:700;}',
-    '.kdr-flash-msg.bad{border-color:var(--red-border);background:var(--red-bg);color:var(--red);font-weight:700;}',
-    '.kdr-feedback{margin-top:14px;padding:11px 0 2px 12px;background:transparent;border:0;border-left:3px solid var(--ink);scroll-margin-bottom:calc(150px + env(safe-area-inset-bottom));}',
-    '.kdr-feedback.good{border-left-color:var(--green);background:transparent;}',
-    '.kdr-feedback.bad{border-left-color:var(--red);background:transparent;}',
-    '.kdr-feedback .kana-dual-pair{border:0;background:transparent;}',
-    '.kdr-feedback .kana-dual-pair .kdp-side{padding:8px 8px 8px 0;}',
-    '.kdr-feedback .kana-dual-pair .kdp-arrow{padding:0 6px;background:transparent;border:0;}',
-    '.kdr-feedback.sync,.kdr-feedback .kana-dual-pair.sync{box-shadow:none;}',
-    '.kdr-feedback-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:calc(13.5px * var(--fz, 1));font-weight:700;letter-spacing:.03em;color:var(--ink);}',
-    '.kdr-feedback-head span{font-family:var(--font-display);font-size:calc(10px * var(--fz, 1));letter-spacing:.08em;color:var(--ink3);}',
-    '.kdr-dual-badge{display:inline-flex;align-items:baseline;gap:6px;margin:7px 0 4px;padding:4px 8px;background:var(--card);border:1px solid var(--line-strong);font-family:var(--font-jp);font-size:calc(12px * var(--fz, 1));font-weight:700;letter-spacing:.04em;color:var(--ink);}',
-    '.kdr-dual-badge b{font-size:calc(16px * var(--fz, 1));line-height:1;}',
-    '.kdr-dual-badge i{font-style:normal;color:var(--gold);}',
-    '.kdr-dual-badge span{font-family:var(--font-mono);font-size:calc(10px * var(--fz, 1));font-weight:400;color:var(--ink3);}',
-    '.kdr-feedback .kana-aid-row{padding:6px 0;font-size:calc(14px * var(--fz, 1));line-height:1.6;}',
-    '.kdr-route .mp-tip{font-size:calc(13.5px * var(--fz, 1));line-height:1.65;}',
-    '.kdr-route .kana-aid-row{font-size:calc(14px * var(--fz, 1));line-height:1.6;}',
-    '.kdr-wrong-pair{margin-top:8px;}',
-    '.kdr-wrong-pair .kdp-side b{font-size:calc(30px * var(--fz, 1));}',
-    '.kdr-mp-pair .kdp-side b{font-size:calc(20px * var(--fz, 1));line-height:1.25;}',
-    '.kdr-mp-pair .kdp-side p{font-size:calc(11px * var(--fz, 1));}',
-    '.kdr-mp-pair .kdr-speak-inline{margin-top:6px;}',
-    '.kdr-teach{padding:2px 0 4px;}',
-    '.kdr-teach .kana-dual-pair.sync{margin-top:0;margin-bottom:6px;}',
-    '.kdr-trace-host{margin:6px 0 7px;}',
-    '.kdr-teach-actions{margin-top:6px;}',
-    '.kdr-teach .mp-tip{margin-top:6px;line-height:1.6;}',
-    '.kdr-teach-cta{width:100%;margin:0;}',
-    '.kdr-skip-trace{display:block;width:100%;margin:5px 0 0;padding:5px;background:none;border:0;color:var(--ink3);font-size:calc(12px * var(--fz, 1));line-height:1.45;text-decoration:underline;text-underline-offset:2px;}',
-    '.kdr-skip-trace[hidden]{display:none;}',
-
-    '.kdr-result{padding:6px 0 10px;}',
-    '.kdr-result-kicker{font-family:var(--font-display);font-size:calc(10px * var(--fz, 1));font-weight:700;letter-spacing:.18em;color:var(--ink3);text-transform:uppercase;}',
-    '.kdr-result-title{margin-top:3px;font-size:calc(21px * var(--fz, 1));font-weight:700;letter-spacing:.03em;color:var(--ink);}',
-    '.kdr-result-score{margin:14px 0 4px;font-family:var(--font-display);font-size:clamp(64px,19vw,92px);font-weight:700;line-height:.9;letter-spacing:.01em;color:var(--ink);}',
-    '.kdr-result-score small{font-size:calc(15px * var(--fz, 1));font-weight:600;color:var(--ink3);letter-spacing:.04em;}',
-    '.kdr-result-sub{font-size:calc(11.5px * var(--fz, 1));color:var(--ink2);}',
-    '.kdr-result-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:13px;}',
-    '.kdr-result-stats > div{padding:9px 8px;background:var(--surface-soft);border:1px solid var(--line);text-align:center;}',
-    '.kdr-result-stats b{display:block;font-family:var(--font-display);font-size:calc(19px * var(--fz, 1));font-weight:700;line-height:1.1;color:var(--ink);}',
-    '.kdr-result-stats span{display:block;margin-top:3px;font-size:calc(9.5px * var(--fz, 1));letter-spacing:.06em;color:var(--ink3);}',
-    '.kdr-pb{display:inline-block;margin-top:10px;padding:4px 9px;background:var(--signal);border:1px solid var(--signal-border);color:var(--signal-ink);font-size:calc(11.5px * var(--fz, 1));font-weight:700;letter-spacing:.04em;}',
-    '.kdr-missed{margin-top:15px;}',
-    '.kdr-missed-list{margin-top:7px;border-top:1px solid var(--line);}',
-    '.kdr-missed-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);}',
-    '.kdr-missed-row .kdr-missed-char{flex:none;width:42px;font-family:var(--font-jp);font-size:calc(24px * var(--fz, 1));font-weight:700;line-height:1;color:var(--ink);}',
-    '.kdr-missed-row .kdr-missed-meta{flex:1;min-width:0;font-size:calc(10.5px * var(--fz, 1));color:var(--ink3);letter-spacing:.04em;}',
-    '.kdr-result-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;}',
-    '.kdr-result-actions .btn{flex:1;min-width:120px;margin:0;}',
-
-    '.kdr-pair-stage{padding-top:2px;}',
-    '.kdr-pair-intro{margin:2px 0 11px;font-size:calc(13.5px * var(--fz, 1));color:var(--ink2);line-height:1.65;}',
-    '.kdr-pair-intro b{color:var(--ink);}',
-    '.kdr-pair-listen{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:10px;}',
-    '.kdr-pair-listen .kdr-audio-btn{width:58px;height:58px;}',
-    '.kdr-pair-listen .kdr-audio-btn .px-spk{width:30px;height:26px;}',
-    '.kdr-pair-listen span{font-size:calc(13.5px * var(--fz, 1));color:var(--ink2);letter-spacing:.02em;}',
-    '.kdr-pair-mora{font-family:var(--font-mono);font-size:calc(12px * var(--fz, 1));letter-spacing:.18em;color:var(--ink2);}',
-    '.kdr-route .mp-card{min-height:54px;padding:16px 12px 14px;}',
-    '.kdr-route .mp-card b{font-weight:700;}',
-    '.kdr-route .mp-card small,.kdr-route .mp-card > span{color:var(--ink2);}',
-    '.kdr-card-letter{display:inline-block;margin-right:5px;padding:1px 4px;background:var(--surface-2);border:1px solid var(--line);font-family:var(--font-display);font-size:calc(9px * var(--fz, 1));font-weight:700;line-height:1.5;letter-spacing:.06em;color:var(--ink3);vertical-align:middle;}',
-    '.mp-card b .kdr-card-letter{font-size:calc(9px * var(--fz, 1));}',
-    '.kdr-mp-pair + .mp-tip{margin-top:10px;margin-bottom:0;}',
-    '.kdr-karaoke-wrap{margin-top:10px;}',
-    '.kdr-karaoke-wrap .kara-box{font-size:clamp(16px,4.8vw,21px);line-height:1.9;}',
-    '.kdr-pair-toggle{display:flex;align-items:center;gap:8px;margin-top:10px;}',
-
-    '.kdr-mode-line{display:flex;align-items:center;justify-content:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--line);background:var(--surface-soft);font-size:calc(10px * var(--fz, 1));color:var(--ink3);letter-spacing:.04em;}',
-    '.kdr-mode-line b{color:var(--ink);font-weight:700;}',
-    '.kdr-empty{margin-top:12px;padding:16px 12px;border:1px dashed var(--line-strong);color:var(--ink3);font-size:calc(11.5px * var(--fz, 1));text-align:center;}',
-    '.kdr-tip-line{margin-top:9px;padding:8px 10px;background:var(--signal-tint);border-left:2px solid var(--signal);color:var(--ink2);font-size:calc(11px * var(--fz, 1));line-height:1.6;}',
-
-    /* Compact horizontal pair strip (teach screen): ~50px tall, two halves. */
-    '.kdr-pair-strip{display:flex;align-items:stretch;margin:0 0 4px;background:var(--card);border:1px solid var(--line-strong);}',
-    '.kps-side{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:7px;padding:8px;}',
-    '.kps-char{flex:none;font-family:var(--font-jp);font-size:calc(32px * clamp(0.92, var(--fz, 1), 1.08));font-weight:700;line-height:1;color:var(--ink);}',
-    '.kps-meta{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px;}',
-    '.kps-meta em{font-style:normal;font-family:var(--font-display);font-size:calc(12px * var(--fz, 1));font-weight:700;letter-spacing:.04em;line-height:1.1;color:var(--pink-d);}',
-    '.kps-meta small{display:block;font-size:calc(10px * var(--fz, 1));line-height:1.25;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
-    '.kps-speak{flex:none;min-width:30px;min-height:30px;padding:4px 6px;}',
-    '.kps-speak .px-spk{width:16px;height:14px;}',
-    '.kps-link{flex:none;display:flex;align-items:center;justify-content:center;width:22px;background:var(--surface-soft);border-left:1px solid var(--line);border-right:1px solid var(--line);color:var(--gold);font-size:calc(12px * var(--fz, 1));}',
-
-    /* Collapsed-by-default mnemonic fold: one quiet 30px toggle row. */
-    '.kdr-mnem-fold{margin:0 0 6px;border:1px solid var(--line);background:var(--surface-soft);}',
-    '.kdr-mnem-fold>summary{list-style:none;display:flex;align-items:center;justify-content:center;gap:5px;height:30px;padding:0 10px;cursor:pointer;font-size:calc(11px * var(--fz, 1));font-weight:700;letter-spacing:.04em;color:var(--ink2);-webkit-tap-highlight-color:transparent;}',
-    '.kdr-mnem-fold>summary::-webkit-details-marker{display:none;}',
-    '.kdr-mnem-fold>summary::marker{content:"";}',
-    '.kdr-mnem-fold[open]>summary{color:var(--ink);border-bottom:1px solid var(--line);}',
-    '.kdr-fold-caret{font-size:calc(10px * var(--fz, 1));transition:transform .15s ease;}',
-    '.kdr-mnem-fold[open] .kdr-fold-caret{transform:rotate(180deg);}',
-    '.kdr-mnem-body{max-height:150px;overflow-y:auto;padding:8px 10px;font-size:calc(11.5px * var(--fz, 1));line-height:1.55;color:var(--ink2);}',
-    '.kdr-mnem-body p{margin:0 0 6px;}',
-    '.kdr-mnem-body p:last-child{margin-bottom:0;}',
-    '.kdr-mnem-tag{display:inline-block;margin-right:5px;padding:0 4px;background:var(--surface-2);border:1px solid var(--line);font-size:calc(9px * var(--fz, 1));font-weight:700;color:var(--ink3);}',
-    '.kdr-mnem-tip{color:var(--ink3);font-size:calc(10.5px * var(--fz, 1));}',
-
-    /* Crisp monochrome inline icons (speaker + slow clock), no cartoon emoji. */
-    '.px-slow{display:inline-block;width:1.15em;height:1.15em;vertical-align:-0.22em;flex:none;color:inherit;pointer-events:none;}',
-    '.kdr-slow-btn{display:inline-flex;align-items:center;gap:5px;}',
-    '.kdr-slow-btn .px-slow{width:14px;height:14px;}',
-    '.mp-replay-row .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;}',
-    '.mp-replay-row .px-spk{width:16px;height:14px;}',
-    '.mp-replay-row .px-slow{width:15px;height:15px;}',
-    '.kdr-conf-title .px-spk{width:14px;height:12px;vertical-align:-2px;}',
-    '#kdr-dock .htd-tool .px-slow{width:18px;height:18px;}',
-
-    /* Tightened palm-safe dock: secondary row 40px, primary CTA 48px. */
-    '#kdr-dock.hg-thumb-dock{padding:8px 14px calc(12px + env(safe-area-inset-bottom));}',
-    '#kdr-dock .htd-inner{gap:6px;}',
-    '#kdr-dock .htd-tool{min-height:40px;}',
-    '#kdr-dock .htd-primary{min-height:48px;padding:10px 14px;}',
-
-    /* Zero-scroll route padding matched to the dock height. */
-    '#kdr-root.kdr-route{padding-bottom:calc(72px + env(safe-area-inset-bottom));}',
-    '#kdr-root.kdr-route.kdr-dock-tall{padding-bottom:calc(124px + env(safe-area-inset-bottom));}',
-    '#kdr-root.kdr-route.kdr-result-mode{padding-bottom:calc(20px + env(safe-area-inset-bottom));}'
-  ].join('');
-
-  function ensureStyles() {
-    if (!global.document || !global.document.head) return;
-    if (global.document.getElementById('kdr-style')) return;
-    var style = global.document.createElement('style');
-    style.id = 'kdr-style';
-    style.appendChild(global.document.createTextNode(STYLE));
-    global.document.head.appendChild(style);
-  }
-
   // -------------------------------------------------------------------------
   // hero summary + mode bar
   // -------------------------------------------------------------------------
@@ -1480,7 +1206,7 @@
       { lv: 0, label: '未学' }
     ].map(function (item) {
       return '<span><i class="kdr-dot kana-heat-' + item.lv + '"></i>' +
-        esc(item.label) + ' <b>' + counts[item.lv] + '</b></span>';
+        YQ.esc(item.label) + ' <b>' + counts[item.lv] + '</b></span>';
     }).join('');
 
     var lag = p.kataLagCount > 0
@@ -1523,7 +1249,7 @@
       '</div>' +
       lag +
       '<button type="button" class="kdr-hero-cta" data-act="kdOpenMode" data-mode="' + recommended.mode + '">' +
-        '<span><b>' + esc(recommended.title) + '</b><small>' + esc(recommended.sub) + '</small></span>' +
+        '<span><b>' + YQ.esc(recommended.title) + '</b><small>' + YQ.esc(recommended.sub) + '</small></span>' +
         '<span>→</span>' +
       '</button>' +
     '</section>';
@@ -1555,10 +1281,10 @@
       modes.map(function (m) {
         return '<button type="button" class="drill-mode-card' + (m.id === 'sync' ? ' kdr-mode-sync' : '') + '"' +
           ' data-kana-mode="' + m.id + '" data-act="kdOpenMode" data-mode="' + m.id + '">' +
-          '<span class="drill-mode-badge">' + esc(m.badge) + '</span>' +
-          '<b>' + esc(m.label) + '</b>' +
-          '<span>' + esc(m.desc) + '</span>' +
-          '<em>' + esc(m.em) + '</em>' +
+          '<span class="drill-mode-badge">' + YQ.esc(m.badge) + '</span>' +
+          '<b>' + YQ.esc(m.label) + '</b>' +
+          '<span>' + YQ.esc(m.desc) + '</span>' +
+          '<em>' + YQ.esc(m.em) + '</em>' +
         '</button>';
       }).join('') +
     '</div>';
@@ -1605,7 +1331,7 @@
 
   function slowButton(char) {
     return '<button type="button" class="btn ghost xs kdr-slow-btn" data-act="kdSpeakSlow" data-text="' +
-      esc(char) + '">' + slowIcon() + '<span>0.72× 慢速听音</span></button>';
+      YQ.esc(char) + '">' + slowIcon() + '<span>0.72× 慢速听音</span></button>';
   }
 
   function comparisonHtml(currentChar, otherChar) {
@@ -1616,23 +1342,23 @@
     return '<div class="kana-conf-compare">' +
         '<div class="kdr-cmp-side">' +
           '<span class="kdr-cmp-tag">当前字</span>' +
-          '<b>' + esc(a.char) + '</b><small>' + esc(a.romaji || '—') + '</small>' +
+          '<b>' + YQ.esc(a.char) + '</b><small>' + YQ.esc(a.romaji || '—') + '</small>' +
           speakerButton(a.char) +
         '</div>' +
         '<em>VS</em>' +
         '<div class="kdr-cmp-side">' +
           '<span class="kdr-cmp-tag">易混字</span>' +
-          '<b>' + esc(b.char) + '</b><small>' + esc(b.romaji || '—') + '</small>' +
+          '<b>' + YQ.esc(b.char) + '</b><small>' + YQ.esc(b.romaji || '—') + '</small>' +
           speakerButton(b.char) +
         '</div>' +
       '</div>' +
       '<div class="kana-aid-row"><b>记忆口诀</b><span>' +
-        esc(a.mnemonic) + '<br><br>' + esc(b.mnemonic) +
+        YQ.esc(a.mnemonic) + '<br><br>' + YQ.esc(b.mnemonic) +
       '</span></div>' +
       '<div class="kana-aid-row"><b>发音区别</b><span>' +
-        esc(a.tip) + '<br><br>' + esc(b.tip) +
+        YQ.esc(a.tip) + '<br><br>' + YQ.esc(b.tip) +
       '</span></div>' +
-      '<div class="kdr-tip-line">' + esc(diff) + '</div>';
+      '<div class="kdr-tip-line">' + YQ.esc(diff) + '</div>';
   }
 
   function renderDetailAid(kanaObj) {
@@ -1648,10 +1374,10 @@
     if (h) {
       sides += '<div class="kdp-side hira">' +
         '<span class="kdp-tag">平假名 · HIRAGANA</span>' +
-        '<b>' + esc(h.char) + '</b>' +
-        '<small>' + esc(h.romaji || romaji || '—') + '</small>' +
-        '<p class="kdr-side-line"><span class="kdr-side-label">字源</span>' + esc(h.origin) + '</p>' +
-        '<p class="kdr-side-line"><span class="kdr-side-label">口诀</span>' + esc(h.mnemonic) + '</p>' +
+        '<b>' + YQ.esc(h.char) + '</b>' +
+        '<small>' + YQ.esc(h.romaji || romaji || '—') + '</small>' +
+        '<p class="kdr-side-line"><span class="kdr-side-label">字源</span>' + YQ.esc(h.origin) + '</p>' +
+        '<p class="kdr-side-line"><span class="kdr-side-label">口诀</span>' + YQ.esc(h.mnemonic) + '</p>' +
         '<div class="kdr-slow-row">' + slowButton(h.char) + '</div>' +
       '</div>';
     }
@@ -1659,10 +1385,10 @@
     if (k) {
       sides += '<div class="kdp-side kata">' +
         '<span class="kdp-tag">片假名 · KATAKANA</span>' +
-        '<b>' + esc(k.char) + '</b>' +
-        '<small>' + esc(k.romaji || romaji || '—') + '</small>' +
-        '<p class="kdr-side-line"><span class="kdr-side-label">字源</span>' + esc(k.origin) + '</p>' +
-        '<p class="kdr-side-line"><span class="kdr-side-label">口诀</span>' + esc(k.mnemonic) + '</p>' +
+        '<b>' + YQ.esc(k.char) + '</b>' +
+        '<small>' + YQ.esc(k.romaji || romaji || '—') + '</small>' +
+        '<p class="kdr-side-line"><span class="kdr-side-label">字源</span>' + YQ.esc(k.origin) + '</p>' +
+        '<p class="kdr-side-line"><span class="kdr-side-label">口诀</span>' + YQ.esc(k.mnemonic) + '</p>' +
         '<div class="kdr-slow-row">' + slowButton(k.char) + '</div>' +
       '</div>';
     }
@@ -1694,31 +1420,31 @@
 
     var chips = confs.slice(0, 10).map(function (ch) {
       return '<button type="button" class="kana-conf-chip" data-act="kdCompare" data-char="' +
-        esc(ch) + '">' + esc(ch) + '<span class="kdr-script-mini">' +
+        YQ.esc(ch) + '">' + YQ.esc(ch) + '<span class="kdr-script-mini">' +
         (isKata(ch) ? '片' : '平') + '</span></button>';
     }).join('');
 
     var canTrace = !!(YQ.KanaTrace && typeof YQ.KanaTrace.hasStrokes === 'function' &&
       (YQ.KanaTrace.hasStrokes(hira) || YQ.KanaTrace.hasStrokes(kata)));
 
-    var html = '<section class="kana-aid" data-hira="' + esc(hira) + '" data-kata="' + esc(kata) + '">' +
+    var html = '<section class="kana-aid" data-hira="' + YQ.esc(hira) + '" data-kata="' + YQ.esc(kata) + '">' +
       '<div class="kdr-aid-head">' +
         '<div><div class="kh-kicker">DUAL-SCRIPT MEMORY</div><div class="kdr-aid-title">平片同步记忆</div></div>' +
-        '<div class="kdr-aid-romaji">' + esc(romaji || '—') + '</div>' +
+        '<div class="kdr-aid-romaji">' + YQ.esc(romaji || '—') + '</div>' +
       '</div>' +
       '<div class="kana-dual-pair kdr-detail-pair">' +
         sides +
-        '<div class="kana-dual-pair-badge"><b>' + esc(hira || '—') + ' ⇄ ' + esc(kata || '—') +
-          '</b> · ' + esc(romaji || '—') + '</div>' +
+        '<div class="kana-dual-pair-badge"><b>' + YQ.esc(hira || '—') + ' ⇄ ' + YQ.esc(kata || '—') +
+          '</b> · ' + YQ.esc(romaji || '—') + '</div>' +
       '</div>' +
       (canTrace ? '<div class="kt-sheet-host" data-kt-auto="1" data-kt-compact="1" data-kt-hira="' +
-        esc(hira) + '" data-kt-kata="' + esc(kata) + '"></div>' : '') +
+        YQ.esc(hira) + '" data-kt-kata="' + YQ.esc(kata) + '"></div>' : '') +
       '<div class="kana-aid-row"><b>字源演变</b><span>' +
-        esc(originText.join('　／　')) + '</span></div>' +
+        YQ.esc(originText.join('　／　')) + '</span></div>' +
       '<div class="kana-aid-row"><b>记忆口诀</b><span>' +
-        esc(mnemonicText.join('　／　')) + '</span></div>' +
+        YQ.esc(mnemonicText.join('　／　')) + '</span></div>' +
       '<div class="kana-aid-row"><b>发音要领</b><span>' +
-        esc(tipText.join('　／　')) + '</span></div>' +
+        YQ.esc(tipText.join('　／　')) + '</span></div>' +
       '<div class="kdr-conf-title"><span>别和它们搞混</span><small>点一下立即并排对比</small></div>' +
       '<div class="kana-conf-list">' +
         (chips || '<span class="muted tiny">暂无明显近形字，先记字源与口型。</span>') +
@@ -1777,19 +1503,17 @@
       try { YQ.KanaTrace.unmount(); } catch (e) {}
     }
     S = null;
-    if (YQ && typeof YQ.stopSpeak === 'function') {
-      try { YQ.stopSpeak(); } catch (e) {}
-    }
+    YQ.stopSpeak();
   }
 
   function ensureRoot() {
-    var root = byId('kdr-root');
+    var root = document.getElementById('kdr-root');
     if (root) return root;
     if (!global.document) return null;
-    var view = byId('view');
+    var view = document.getElementById('view');
     if (!view) return null;
     view.innerHTML = '<div class="kdr-route" id="kdr-root"></div>';
-    return byId('kdr-root');
+    return document.getElementById('kdr-root');
   }
 
   function setRoot(html, extraClass) {
@@ -1803,7 +1527,7 @@
   function hudTop(kicker, title, right) {
     return '<header class="sprint-hud kdr-top">' +
       '<button type="button" class="kdr-back" data-act="kdExit" aria-label="返回五十音">←</button>' +
-      '<div class="kdr-hud-title"><small>' + esc(kicker) + '</small><b>' + esc(title) + '</b></div>' +
+      '<div class="kdr-hud-title"><small>' + YQ.esc(kicker) + '</small><b>' + YQ.esc(title) + '</b></div>' +
       '<div class="spacer"></div>' +
       '<button type="button" class="kdr-guide-btn" data-act="kdGuide" aria-label="练习引导">引导</button>' +
       (right || '') +
@@ -1836,11 +1560,7 @@
     if (openGuard.mode === mode && now - openGuard.ts < 320) return;
     openGuard = { mode: mode, ts: now };
     requestedMode = mode;
-    if (YQ && typeof YQ.go === 'function') {
-      YQ.go('/kana-drill?mode=' + mode);
-    } else if (global.location) {
-      global.location.hash = '#/kana-drill?mode=' + mode;
-    }
+    YQ.go('/kana-drill?mode=' + mode);
   }
 
   function openSprint() { openMode('sprint'); }
@@ -1851,44 +1571,40 @@
   function patchCore() {
     if (!YQ || YQ.__kanaDrillsPatched) return;
 
-    if (typeof YQ.go === 'function') {
-      var origGo = YQ.go;
-      YQ.go = function (path, replace) {
-        var p = String(path || '');
-        if (p.indexOf('/kana-drill') === 0) {
-          var m = modeFromPath(p);
-          requestedMode = m ? normalizeMode(m) : null;
-        } else {
-          requestedMode = null;
-        }
-        return origGo.call(YQ, p, replace);
-      };
-    }
+    var origGo = YQ.go;
+    YQ.go = function (path, replace) {
+      var p = String(path || '');
+      if (p.indexOf('/kana-drill') === 0) {
+        var m = modeFromPath(p);
+        requestedMode = m ? normalizeMode(m) : null;
+      } else {
+        requestedMode = null;
+      }
+      return origGo.call(YQ, p, replace);
+    };
 
-    if (typeof YQ.render === 'function') {
-      var origRender = YQ.render;
-      YQ.render = function () {
-        if (global.location) {
-          var hash = String(global.location.hash || '');
-          if (hash.indexOf('/kana-drill?') >= 0) {
-            var m = modeFromHash();
-            if (m) requestedMode = m;
-            var base = global.location.href.split('#')[0] + '#/kana-drill';
-            try {
-              if (global.history && global.history.replaceState) {
-                global.history.replaceState(null, '', base);
-              } else {
-                global.location.hash = '/kana-drill';
-              }
-            } catch (e) {
-              try { global.location.hash = '/kana-drill'; } catch (e2) {}
+    var origRender = YQ.render;
+    YQ.render = function () {
+      if (global.location) {
+        var hash = String(global.location.hash || '');
+        if (hash.indexOf('/kana-drill?') >= 0) {
+          var m = modeFromHash();
+          if (m) requestedMode = m;
+          var base = global.location.href.split('#')[0] + '#/kana-drill';
+          try {
+            if (global.history && global.history.replaceState) {
+              global.history.replaceState(null, '', base);
+            } else {
+              global.location.hash = '/kana-drill';
             }
+          } catch (e) {
+            try { global.location.hash = '/kana-drill'; } catch (e2) {}
           }
         }
-        teardown();
-        return origRender.apply(YQ, arguments);
-      };
-    }
+      }
+      teardown();
+      return origRender.apply(YQ, arguments);
+    };
 
     YQ.__kanaDrillsPatched = true;
   }
@@ -1899,19 +1615,19 @@
   function dualBadge(pair) {
     if (!pair) return '';
     var label = pair.hira + ' ⇄ ' + pair.kata + ' · ' + pair.romaji;
-    return '<div class="kdr-dual-badge" aria-label="' + esc(label) + '"><b>' + esc(pair.hira) +
-      '</b> <i>⇄</i> <b>' + esc(pair.kata) + '</b> <span>· ' + esc(pair.romaji) + '</span></div>';
+    return '<div class="kdr-dual-badge" aria-label="' + YQ.esc(label) + '"><b>' + YQ.esc(pair.hira) +
+      '</b> <i>⇄</i> <b>' + YQ.esc(pair.kata) + '</b> <span>· ' + YQ.esc(pair.romaji) + '</span></div>';
   }
 
   function speakerButton(char, cls) {
     var text = String(char == null ? '' : char);
     var mora = singleMora(text);
     var speech = mora
-      ? ' data-act="speak" data-kana="1" data-text="' + esc(mora) + '"'
-      : ' data-act="speak" data-ja="1" data-text="' + esc(text) + '"';
+      ? ' data-act="speak" data-kana="1" data-text="' + YQ.esc(mora) + '"'
+      : ' data-act="speak" data-ja="1" data-text="' + YQ.esc(text) + '"';
     return '<button type="button" class="' + (cls || 'kdr-speak-inline') +
       '"' + speech +
-      ' aria-label="朗读 ' + esc(text) + '">' + speakerIcon() + '</button>';
+      ' aria-label="朗读 ' + YQ.esc(text) + '">' + speakerIcon() + '</button>';
   }
 
   function guideIdExists(id) {
@@ -1936,18 +1652,18 @@
   // primary action only appears when it is genuinely the next step.
   function syncThumbDock() {
     if (!global.document) return;
-    var dock = byId('kdr-dock');
+    var dock = document.getElementById('kdr-dock');
     if (!dock) return;
-    var inner = byId('kdr-dock-inner');
-    var tools = byId('kdr-dock-tools');
-    var next = byId('kdr-dock-next');
+    var inner = document.getElementById('kdr-dock-inner');
+    var tools = document.getElementById('kdr-dock-tools');
+    var next = document.getElementById('kdr-dock-next');
     if (!inner || !tools || !next) return;
 
-    var root = byId('kdr-root');
+    var root = document.getElementById('kdr-root');
     var tall = false;
     var teach = !!(S && !S.dead && S.mode === 'sync' && S.phase === 'quiz' &&
       S.current && S.current.teach && !S.current.taught);
-    var cta = byId('kdr-teach-cta');
+    var cta = document.getElementById('kdr-teach-cta');
     if (!teach) {
       if (cta && cta.parentNode) cta.parentNode.removeChild(cta);
       cta = null;
@@ -1984,7 +1700,7 @@
         cta.className = 'htd-primary kdr-teach-cta pending';
         cta.textContent = '请先描红写完平/片两个假名 (0/2)';
       }
-      var skip = byId('kdr-teach-skip');
+      var skip = document.getElementById('kdr-teach-skip');
       if (skip) skip.hidden = bothDone;
     } else if (S && !S.dead && S.mode === 'sprint' && S.phase === 'sprint' && S.current) {
       tall = true;
@@ -2055,7 +1771,7 @@
   function pairsShell() {
     var pills = CATS.map(function (c) {
       return '<button type="button" class="' + (c.id === S.category ? 'on' : '') +
-        '" data-act="kdPairCategory" data-v="' + c.id + '">' + esc(c.label) + '</button>';
+        '" data-act="kdPairCategory" data-v="' + c.id + '">' + YQ.esc(c.label) + '</button>';
     }).join('');
     return hudTop('MINIMAL PAIRS · LISTEN', '👂 近音听辨',
       '<div class="kdr-hud-stat"><b id="kdr-pair-correct">0</b><span>听对</span></div>') +
@@ -2074,7 +1790,7 @@
       { id: 'kata', label: '仅片' }
     ].map(function (m) {
       return '<button type="button" class="seg-btn' + (script === m.id ? ' on' : '') +
-        '" data-act="kdSprintScript" data-v="' + m.id + '">' + esc(m.label) + '</button>';
+        '" data-act="kdSprintScript" data-v="' + m.id + '">' + YQ.esc(m.label) + '</button>';
     }).join('');
 
     return hudTop('SPRINT · 60 SEC', '⏱ 60 秒听音冲刺',
@@ -2091,7 +1807,6 @@
 
   function startMode(mode) {
     mode = normalizeMode(mode);
-    ensureStyles();
     teardown();
     if (mode === 'sprint') startSprint();
     else if (mode === 'pairs') startPairs();
@@ -2162,7 +1877,6 @@
 
   function startSprint() {
     teardown();
-    ensureStyles();
     S = {
       mode: 'sprint',
       dead: false,
@@ -2200,13 +1914,13 @@
   function tickSprint() {
     if (!S || S.dead || S.phase !== 'sprint') return;
     var left = Math.max(0, S.deadline - Date.now());
-    var timer = byId('kdr-timer');
+    var timer = document.getElementById('kdr-timer');
     if (timer) {
       timer.innerHTML = (left / 1000).toFixed(1) + '<small>s</small>';
       if (left <= 10000) timer.classList.add('low');
       else timer.classList.remove('low');
     }
-    var bar = byId('kdr-timebar');
+    var bar = document.getElementById('kdr-timebar');
     if (bar) bar.style.width = ((left / SPRINT_MS) * 100) + '%';
     if (left <= 0) finishSprint();
   }
@@ -2214,7 +1928,7 @@
   function updateSprintHud() {
     if (!S) return;
     setText('kdr-score', S.score);
-    var combo = byId('kdr-combo');
+    var combo = document.getElementById('kdr-combo');
     if (!combo) return;
     if (S.combo >= 2) {
       combo.hidden = false;
@@ -2240,14 +1954,14 @@
         if (i === flash.index && !flash.ok) cls += ' wrong';
       }
       return '<button type="button" class="' + cls + '" data-act="kdSprintPick" data-i="' + i + '"' +
-        (flash ? ' disabled' : '') + '>' + esc(ch) + '</button>';
+        (flash ? ' disabled' : '') + '>' + YQ.esc(ch) + '</button>';
     }).join('');
 
     var message = '';
     if (flash) {
       message = flash.ok
         ? '<div class="kdr-flash-msg good">✓ +1 · ' + S.combo + ' 连击</div>'
-        : '<div class="kdr-flash-msg bad">正解：' + esc(q.char) + ' · ' + esc(q.romaji) + '</div>';
+        : '<div class="kdr-flash-msg bad">正解：' + YQ.esc(q.char) + ' · ' + YQ.esc(q.romaji) + '</div>';
     }
 
     setHtml('kdr-stage',
@@ -2301,7 +2015,7 @@
     }
     recordResult(q.char, ok);
     recordStudy(ok);
-    haptic(ok ? 12 : 18);
+    YQ.haptic(ok ? 12 : 18);
     updateSprintHud();
     renderSprintStage();
     if (S.nextTimer) clearTimeout(S.nextTimer);
@@ -2317,9 +2031,7 @@
     S.phase = 'result';
     clearSessionTimers();
     S.locked = true;
-    if (YQ && typeof YQ.stopSpeak === 'function') {
-      try { YQ.stopSpeak(); } catch (e) {}
-    }
+    YQ.stopSpeak();
     var stats = getStats();
     var oldBest = num(stats.bestSprint);
     var pb = S.score > oldBest;
@@ -2352,8 +2064,8 @@
     var accuracy = S.answeredCount ? Math.round((S.score / S.answeredCount) * 100) : 0;
     var missed = S.missed.map(function (m) {
       return '<div class="kdr-missed-row">' +
-        '<span class="kdr-missed-char">' + esc(m.char) + '</span>' +
-        '<span class="kdr-missed-meta">' + esc(scriptLabel(m.script)) + ' · ' + esc(m.romaji || '') + '</span>' +
+        '<span class="kdr-missed-char">' + YQ.esc(m.char) + '</span>' +
+        '<span class="kdr-missed-meta">' + YQ.esc(scriptLabel(m.script)) + ' · ' + YQ.esc(m.romaji || '') + '</span>' +
         speakerButton(m.char) +
       '</div>';
     }).join('');
@@ -2430,7 +2142,6 @@
 
   function startPairs() {
     teardown();
-    ensureStyles();
     S = {
       mode: 'pairs',
       dead: false,
@@ -2485,11 +2196,11 @@
     var inner;
     var n = moraCount(s.hira || s.ja);
     if (answered) {
-      inner = '<b><span class="kdr-card-letter">' + side.toUpperCase() + '</span>' + esc(s.ja) + '</b>' +
-        '<span>' + esc(s.romaji || '—') + '</span>' +
-        '<small>' + esc(s.zh || '') + '</small>';
+      inner = '<b><span class="kdr-card-letter">' + side.toUpperCase() + '</span>' + YQ.esc(s.ja) + '</b>' +
+        '<span>' + YQ.esc(s.romaji || '—') + '</span>' +
+        '<small>' + YQ.esc(s.zh || '') + '</small>';
     } else {
-      inner = '<b><span class="kdr-card-letter">' + side.toUpperCase() + '</span>' + esc(s.ja) + '</b>' +
+      inner = '<b><span class="kdr-card-letter">' + side.toUpperCase() + '</span>' + YQ.esc(s.ja) + '</b>' +
         '<span class="kdr-pair-mora">' + moraDots(n) + '</span>' +
         '<small>约 ' + n + ' 拍 · 点击选择（罗马字与中文暂时隐藏）</small>';
     }
@@ -2501,7 +2212,7 @@
     try {
       if (YQ && YQ.karaokeHtml) return YQ.karaokeHtml(text);
     } catch (e) {}
-    return esc(text);
+    return YQ.esc(text);
   }
 
   function pairFeedbackHtml() {
@@ -2513,27 +2224,27 @@
     return '<div id="kdr-feedback" class="kdr-feedback drill-feedback ' + (correct ? 'good' : 'bad') + '">' +
       '<div class="kdr-feedback-head">' +
         '<b>' + (correct ? '✓ 听对了' : '✗ 再听一次') + '</b>' +
-        '<span>目标 ' + target.toUpperCase() + ' · ' + esc(CAT_LABEL[pair.cat] || '近音') + '</span>' +
+        '<span>目标 ' + target.toUpperCase() + ' · ' + YQ.esc(CAT_LABEL[pair.cat] || '近音') + '</span>' +
       '</div>' +
       '<div class="kana-dual-pair sync kdr-mp-pair">' +
         '<div class="kdp-side hira">' +
           '<span class="kdp-tag">A' + (target === 'a' ? ' · 目标' : '') + '</span>' +
-          '<b>' + esc(a.ja) + '</b><small>' + esc(a.romaji || '—') + '</small>' +
-          '<p>' + esc(a.zh || '') + '</p>' +
+          '<b>' + YQ.esc(a.ja) + '</b><small>' + YQ.esc(a.romaji || '—') + '</small>' +
+          '<p>' + YQ.esc(a.zh || '') + '</p>' +
           '<button type="button" class="kdr-speak-inline" data-act="kdPairReplay" data-side="a" aria-label="听 A">' +
             speakerIcon() + '</button>' +
         '</div>' +
         '<div class="kdp-arrow">VS</div>' +
         '<div class="kdp-side kata">' +
           '<span class="kdp-tag">B' + (target === 'b' ? ' · 目标' : '') + '</span>' +
-          '<b>' + esc(b.ja) + '</b><small>' + esc(b.romaji || '—') + '</small>' +
-          '<p>' + esc(b.zh || '') + '</p>' +
+          '<b>' + YQ.esc(b.ja) + '</b><small>' + YQ.esc(b.romaji || '—') + '</small>' +
+          '<p>' + YQ.esc(b.zh || '') + '</p>' +
           '<button type="button" class="kdr-speak-inline" data-act="kdPairReplay" data-side="b" aria-label="听 B">' +
             speakerIcon() + '</button>' +
         '</div>' +
-        '<div class="kana-dual-pair-badge"><b>A / B</b> · ' + esc(pair.tip ? '听辨最小对立' : '近音对比') + '</div>' +
+        '<div class="kana-dual-pair-badge"><b>A / B</b> · ' + YQ.esc(pair.tip ? '听辨最小对立' : '近音对比') + '</div>' +
       '</div>' +
-      '<div class="mp-tip"><b>听辨要领</b> · ' + esc(pair.tip || '先分辨清浊与长短，再对照假名形状。') + '</div>' +
+      '<div class="mp-tip"><b>听辨要领</b> · ' + YQ.esc(pair.tip || '先分辨清浊与长短，再对照假名形状。') + '</div>' +
       '<div class="kdr-karaoke-wrap"><div class="kara-box" data-kara="1">' + karaokeHtml(ja) + '</div></div>' +
       '<div class="mp-replay-row">' +
         '<button type="button" class="btn ghost" data-act="kdPairReplay" data-side="a">' + speakerIcon() + '<span>听 A</span></button>' +
@@ -2552,7 +2263,7 @@
       '<div class="kdr-play kdr-pair-play' + (answered ? ' is-answered' : '') + '">' +
         '<div class="kdr-prompt-zone">' +
           '<div class="kdr-pair-intro">' +
-            '<b>第 ' + S.pairNo + ' 组 · ' + esc(CAT_LABEL[pair.cat] || '近音') + '</b><br>' +
+            '<b>第 ' + S.pairNo + ' 组 · ' + YQ.esc(CAT_LABEL[pair.cat] || '近音') + '</b><br>' +
             '先听发音，再点选 A 或 B。答案揭晓前只给假名和拍数，罗马字与中文会在答完后显示。' +
           '</div>' +
           '<div class="kdr-pair-listen">' +
@@ -2590,7 +2301,7 @@
     var target = pairSide(S.current.target);
     recordResult(target.char, correct);
     recordStudy(correct);
-    haptic(correct ? 12 : 18);
+    YQ.haptic(correct ? 12 : 18);
     renderPairStage();
     updatePairHud();
     scrollToFeedback();
@@ -2645,7 +2356,7 @@
     // Two separate words: the queue speaks each run on its own so A and B are
     // never glued into one synthetic string.
     sayQueue(items, { rate: 0.72, isJa: true, isKana: false, user: true });
-    haptic(10);
+    YQ.haptic(10);
   }
 
   function autoSpeakPairWord() {
@@ -2717,14 +2428,14 @@
       used[cc] = 1;
       out.push(cc);
     });
-    var pool = shuffle(scriptPool(script));
+    var pool = YQ.shuffle(scriptPool(script));
     for (var i = 0; i < pool.length && out.length < count; i++) {
       var ch = pool[i];
       if (!ch || used[ch]) continue;
       used[ch] = 1;
       out.push(ch);
     }
-    return shuffle(out);
+    return YQ.shuffle(out);
   }
 
   function makeQuestion(pair, type, teach) {
@@ -3024,7 +2735,7 @@
       var bi = itemOf(stats, b.char) || {};
       return num(bi.wrong) - num(ai.wrong);
     });
-    var ordered = weak.concat(unseen, shuffle(rest));
+    var ordered = weak.concat(unseen, YQ.shuffle(rest));
     var queue = [];
     var seen = {};
     ordered.forEach(function (e) {
@@ -3053,7 +2764,6 @@
 
   function startSync() {
     teardown();
-    ensureStyles();
     S = {
       mode: 'sync',
       dead: false,
@@ -3082,7 +2792,6 @@
 
   function startWeak() {
     teardown();
-    ensureStyles();
     S = {
       mode: 'weak',
       dead: false,
@@ -3150,16 +2859,16 @@
   function pairStripHtml(h, k) {
     return '<div class="kdr-pair-strip" role="group" aria-label="平片假名配对">' +
       '<div class="kps-side hira">' +
-        '<b class="kps-char">' + esc(h.char) + '</b>' +
-        '<span class="kps-meta"><em>' + esc(h.romaji || '—') + '</em>' +
-          '<small>' + esc(compactOrigin(h.char, h.origin)) + '</small></span>' +
+        '<b class="kps-char">' + YQ.esc(h.char) + '</b>' +
+        '<span class="kps-meta"><em>' + YQ.esc(h.romaji || '—') + '</em>' +
+          '<small>' + YQ.esc(compactOrigin(h.char, h.origin)) + '</small></span>' +
         speakerButton(h.char, 'kdr-speak-inline kps-speak') +
       '</div>' +
       '<span class="kps-link" aria-hidden="true">⇄</span>' +
       '<div class="kps-side kata">' +
-        '<b class="kps-char">' + esc(k.char) + '</b>' +
-        '<span class="kps-meta"><em>' + esc(k.romaji || '—') + '</em>' +
-          '<small>' + esc(compactOrigin(k.char, k.origin)) + '</small></span>' +
+        '<b class="kps-char">' + YQ.esc(k.char) + '</b>' +
+        '<span class="kps-meta"><em>' + YQ.esc(k.romaji || '—') + '</em>' +
+          '<small>' + YQ.esc(compactOrigin(k.char, k.origin)) + '</small></span>' +
         speakerButton(k.char, 'kdr-speak-inline kps-speak') +
       '</div>' +
     '</div>';
@@ -3172,9 +2881,9 @@
     return '<details class="kdr-mnem-fold">' +
       '<summary>字源口诀 <span class="kdr-fold-caret" aria-hidden="true">▾</span></summary>' +
       '<div class="kdr-mnem-body">' +
-        '<p><span class="kdr-mnem-tag">平</span>' + esc(h.mnemonic) + '</p>' +
-        '<p><span class="kdr-mnem-tag">片</span>' + esc(k.mnemonic) + '</p>' +
-        '<p class="kdr-mnem-tip"><b>发音</b> ' + esc(h.tip) + '</p>' +
+        '<p><span class="kdr-mnem-tag">平</span>' + YQ.esc(h.mnemonic) + '</p>' +
+        '<p><span class="kdr-mnem-tag">片</span>' + YQ.esc(k.mnemonic) + '</p>' +
+        '<p class="kdr-mnem-tip"><b>发音</b> ' + YQ.esc(h.tip) + '</p>' +
       '</div>' +
     '</details>';
   }
@@ -3210,7 +2919,7 @@
     setHtml('kdr-stage', teachHtml(q));
     if (S) S.traceCtrl = null;
     syncThumbDock();
-    if (!byId('kdr-trace-mount') || !YQ.KanaTrace ||
+    if (!document.getElementById('kdr-trace-mount') || !YQ.KanaTrace ||
         typeof YQ.KanaTrace.mountDualWidget !== 'function') {
       maybeTriggerDrillGuide('kana-teach');
       return;
@@ -3243,8 +2952,8 @@
     var prompt;
     if (conversion) {
       prompt = '<div class="kdr-showbox">' +
-        '<div class="kdr-show-char">' + esc(q.promptChar) + '</div>' +
-        '<div class="kdr-show-sub">' + esc(kind) + ' · 听发音再选择</div>' +
+        '<div class="kdr-show-char">' + YQ.esc(q.promptChar) + '</div>' +
+        '<div class="kdr-show-sub">' + YQ.esc(kind) + ' · 听发音再选择</div>' +
         '<button type="button" class="kdr-audio-btn" data-act="kdReplay" aria-label="重听发音">' +
           speakerIcon() + '</button>' +
       '</div>';
@@ -3252,7 +2961,7 @@
       prompt = '<div class="kdr-audio-box">' +
         '<button type="button" class="kdr-audio-btn" data-act="kdReplay" aria-label="重听发音">' +
           speakerIcon() + '</button>' +
-        '<div class="kdr-audio-hint">听发音，选出正确的' + esc(scriptLabel(q.answerScript)) + '</div>' +
+        '<div class="kdr-audio-hint">听发音，选出正确的' + YQ.esc(scriptLabel(q.answerScript)) + '</div>' +
       '</div>';
     }
 
@@ -3263,7 +2972,7 @@
         else if (i === S.pickedIndex) cls += ' wrong';
       }
       return '<button type="button" class="' + cls + '" data-act="kdAnswer" data-i="' + i + '"' +
-        (S.answered ? ' disabled' : '') + '>' + esc(ch) + '</button>';
+        (S.answered ? ' disabled' : '') + '>' + YQ.esc(ch) + '</button>';
     }).join('');
 
     var feedback = '';
@@ -3275,19 +2984,19 @@
         (ok ? 'good' : 'bad') + (S.mode === 'sync' ? ' sync' : '') + '">' +
         '<div class="kdr-feedback-head">' +
           '<b>' + (ok ? '✓ 回答正确' : '✗ 差一点') + '</b>' +
-          '<span>' + esc(TYPE_LABEL[q.type] || '') + '</span>' +
+          '<span>' + YQ.esc(TYPE_LABEL[q.type] || '') + '</span>' +
         '</div>' +
         dualBadge(q.pair) +
-        '<div class="kana-aid-row"><b>读音</b><span>' + esc(q.answerChar) + ' · ' +
-          esc(q.pair.romaji) + ' · ' + esc(scriptLabel(q.answerScript)) + '</span></div>' +
-        '<div class="kana-aid-row"><b>记忆</b><span>' + esc(aid.mnemonic) + '</span></div>' +
+        '<div class="kana-aid-row"><b>读音</b><span>' + YQ.esc(q.answerChar) + ' · ' +
+          YQ.esc(q.pair.romaji) + ' · ' + YQ.esc(scriptLabel(q.answerScript)) + '</span></div>' +
+        '<div class="kana-aid-row"><b>记忆</b><span>' + YQ.esc(aid.mnemonic) + '</span></div>' +
         (ok ? '' : wrongCompareHtml(q.answerChar, picked, q)) +
       '</div>';
     }
 
     return '<div class="kdr-play' + (S.answered ? ' is-answered' : '') + '">' +
       '<div class="kdr-prompt-zone">' +
-        '<div class="kdr-qmeta"><span class="kh-kicker">' + esc(kind) + '</span>' +
+        '<div class="kdr-qmeta"><span class="kh-kicker">' + YQ.esc(kind) + '</span>' +
           '<span class="kdr-qcount">' + (S.idx + 1) + ' / ' + S.queue.length + '</span></div>' +
         prompt +
       '</div>' +
@@ -3304,21 +3013,21 @@
       '<div class="kana-dual-pair kdr-wrong-pair">' +
         '<div class="kdp-side hira">' +
           '<span class="kdp-tag">目标</span>' +
-          '<b>' + esc(target.char) + '</b><small>' + esc(target.romaji || '—') + '</small>' +
-          '<p>' + esc(target.mnemonic) + '</p>' +
+          '<b>' + YQ.esc(target.char) + '</b><small>' + YQ.esc(target.romaji || '—') + '</small>' +
+          '<p>' + YQ.esc(target.mnemonic) + '</p>' +
           speakerButton(target.char) +
         '</div>' +
         '<div class="kdp-arrow">VS</div>' +
         '<div class="kdp-side kata">' +
           '<span class="kdp-tag">你选的</span>' +
-          '<b>' + esc(chosen.char) + '</b><small>' + esc(chosen.romaji || '—') + '</small>' +
-          '<p>' + esc(chosen.mnemonic) + '</p>' +
+          '<b>' + YQ.esc(chosen.char) + '</b><small>' + YQ.esc(chosen.romaji || '—') + '</small>' +
+          '<p>' + YQ.esc(chosen.mnemonic) + '</p>' +
           speakerButton(chosen.char) +
         '</div>' +
       '</div>' +
-      '<div class="mp-tip"><b>区别</b> · ' + esc(target.tip) + '<br>' + esc(chosen.tip) + '</div>' +
-      (q && q.pair ? '<div class="kdr-tip-line">配对记忆：' + esc(q.pair.hira) + ' ⇄ ' +
-        esc(q.pair.kata) + ' · ' + esc(q.pair.romaji) + '</div>' : '');
+      '<div class="mp-tip"><b>区别</b> · ' + YQ.esc(target.tip) + '<br>' + YQ.esc(chosen.tip) + '</div>' +
+      (q && q.pair ? '<div class="kdr-tip-line">配对记忆：' + YQ.esc(q.pair.hira) + ' ⇄ ' +
+        YQ.esc(q.pair.kata) + ' · ' + YQ.esc(q.pair.romaji) + '</div>' : '');
   }
 
   function renderQuizStage() {
@@ -3356,7 +3065,7 @@
     }
     recordResult(q.answerChar, ok);
     recordStudy(ok);
-    haptic(ok ? 12 : 18);
+    YQ.haptic(ok ? 12 : 18);
     renderQuizStage();
     updateQuizHud();
     scrollToFeedback();
@@ -3367,7 +3076,7 @@
     if (S.mode === 'sync' && S.current && S.current.teach && !S.current.taught) {
       if (S.traceCtrl && !S.current.traceBothDone) {
         if (S.traceCtrl.pulsePending) S.traceCtrl.pulsePending();
-        toast('请先描红写完平假名和片假名两个假名');
+        YQ.toast('请先描红写完平假名和片假名两个假名');
         return;
       }
       if (YQ.KanaTrace && YQ.KanaTrace.unmount) YQ.KanaTrace.unmount();
@@ -3378,7 +3087,7 @@
       return;
     }
     if (!S.answered) {
-      toast('先选一个答案');
+      YQ.toast('先选一个答案');
       return;
     }
     S.idx++;
@@ -3390,9 +3099,7 @@
     if (!S || S.dead || S.phase === 'result') return;
     S.phase = 'result';
     clearSessionTimers();
-    if (YQ && typeof YQ.stopSpeak === 'function') {
-      try { YQ.stopSpeak(); } catch (e) {}
-    }
+    YQ.stopSpeak();
     setRoot(quizResultHtml(S.mode), 'kdr-result-mode');
     sfxVictory();
     if (!S._cpCompleted) {
@@ -3409,8 +3116,8 @@
     var title = mode === 'sync' ? '⚡ 平片同步完成' : '🎯 薄弱专练完成';
     var missed = S.missed.map(function (m) {
       return '<div class="kdr-missed-row">' +
-        '<span class="kdr-missed-char">' + esc(m.char) + '</span>' +
-        '<span class="kdr-missed-meta">' + esc(scriptLabel(m.script)) + ' · ' + esc(m.romaji || '') + '</span>' +
+        '<span class="kdr-missed-char">' + YQ.esc(m.char) + '</span>' +
+        '<span class="kdr-missed-meta">' + YQ.esc(scriptLabel(m.script)) + ' · ' + YQ.esc(m.romaji || '') + '</span>' +
         speakerButton(m.char) +
       '</div>';
     }).join('');
@@ -3451,7 +3158,7 @@
     var mora = singleMora(text);
     if (!mora) return;
     sayKana(mora, { rate: 0.72, user: true, el: el });
-    haptic(8);
+    YQ.haptic(8);
   }
 
   function compareChip(el) {
@@ -3472,11 +3179,10 @@
     el.classList.add('on');
     if (box.scrollIntoView) {
       setTimeout(function () {
-        try { box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
-        catch (e) { try { box.scrollIntoView(false); } catch (e2) {} }
+        box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }, 30);
     }
-    haptic(8);
+    YQ.haptic(8);
   }
 
   function speakCurrent(slow, el) {
@@ -3536,30 +3242,25 @@
 
     YQ.action('kdExit', function () {
       var completed = !!(S && S._cpCompleted);
-      if (YQ && typeof YQ.stopSpeak === 'function') {
-        try { YQ.stopSpeak(); } catch (e) {}
-      }
+      YQ.stopSpeak();
       if (!completed && global.YQ && typeof global.YQ.cancelCampaignNode === 'function') {
         try { global.YQ.cancelCampaignNode(); } catch (e2) {}
       }
       teardown();
-      if (YQ && typeof YQ.back === 'function') YQ.back('/learn/kana');
-      else if (YQ && typeof YQ.go === 'function') YQ.go('/learn/kana');
+      if (typeof YQ.back === 'function') YQ.back('/learn/kana');
+      else YQ.go('/learn/kana');
     });
 
     YQ.action('kdHome', function () {
-      if (YQ && typeof YQ.stopSpeak === 'function') {
-        try { YQ.stopSpeak(); } catch (e) {}
-      }
+      YQ.stopSpeak();
       teardown();
-      if (YQ && typeof YQ.go === 'function') YQ.go('/home', true);
-      else if (global.location) global.location.hash = '#/home';
+      YQ.go('/home', true);
     });
 
     YQ.action('kdGuide', function () {
       var g = global.YQ_GUIDE;
       if (!g || typeof g.open !== 'function') {
-        toast('练习引导暂时不可用');
+        YQ.toast('练习引导暂时不可用');
         return;
       }
       var guideId = 'kana-drill';
@@ -3572,7 +3273,7 @@
           g.open('kana-drill', true);
         }
       } catch (e) {
-        toast('练习引导暂时不可用');
+        YQ.toast('练习引导暂时不可用');
       }
     });
 
@@ -3597,7 +3298,7 @@
       for (var i = 0; i < buttons.length; i++) {
         buttons[i].className = 'seg-btn' + (buttons[i].getAttribute('data-v') === v ? ' on' : '');
       }
-      haptic(8);
+      YQ.haptic(8);
     });
 
     YQ.action('kdSprintAgain', function () { startSprint(); });
@@ -3630,11 +3331,11 @@
           if (S.traceCtrl.pulsePending) S.traceCtrl.pulsePending();
           if (st.doneCount === 1) {
             var miss = !st.hiraDone ? ('平假名「' + S.current.pair.hira + '」') : ('片假名「' + S.current.pair.kata + '」');
-            toast('两个假名都要书写哦！请把' + miss + '也描红写完');
+            YQ.toast('两个假名都要书写哦！请把' + miss + '也描红写完');
           } else {
-            toast('请先在手写格里描红写完「' + S.current.pair.hira + '」和「' + S.current.pair.kata + '」两个假名');
+            YQ.toast('请先在手写格里描红写完「' + S.current.pair.hira + '」和「' + S.current.pair.kata + '」两个假名');
           }
-          haptic(14);
+          YQ.haptic(14);
           return;
         }
       }
@@ -3643,7 +3344,7 @@
       S.current.taught = true;
       renderQuizStage();
       autoSpeakText(S.current.autoChar);
-      haptic(8);
+      YQ.haptic(8);
     });
 
     YQ.action('kdSyncTeachSkip', function () {
@@ -3653,7 +3354,7 @@
       S.current.taught = true;
       renderQuizStage();
       autoSpeakText(S.current.autoChar);
-      haptic(6);
+      YQ.haptic(6);
     });
 
     YQ.action('kdRestartMode', function (el) {
@@ -3691,13 +3392,11 @@
     var mask = global.document && global.document.getElementById('sheet-mask');
     if (mask && global.MutationObserver) {
       var wasOpen = mask.classList.contains('open');
-      try {
-        new global.MutationObserver(function () {
-          var open = mask.classList.contains('open');
-          if (wasOpen && !open) cleanupSheetTrace();
-          wasOpen = open;
-        }).observe(mask, { attributes: true, attributeFilter: ['class'] });
-      } catch (e) {}
+      new global.MutationObserver(function () {
+        var open = mask.classList.contains('open');
+        if (wasOpen && !open) cleanupSheetTrace();
+        wasOpen = open;
+      }).observe(mask, { attributes: true, attributeFilter: ['class'] });
     }
   }
 
@@ -3712,7 +3411,6 @@
     }
   }
 
-  ensureStyles();
   patchCore();
   bindActions();
   bindCleanup();

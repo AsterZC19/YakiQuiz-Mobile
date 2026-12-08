@@ -3,7 +3,7 @@
    Zero-MB procedural Web Audio SFX + geometric confetti reward engine.
 
    Design language:
-   - Arknights: Endfield — crisp, short, mechanical UI ticks with a soft
+   - Minimalist UI — crisp, short, subtle UI ticks with a soft
      filtered attack; no square-wave buzz, no clipping.
    - Duolingo — combo-pitch escalation, a bright stage-clear fanfare and a
      tactile, non-blocking combo badge.
@@ -21,7 +21,6 @@
   var noiseBuffer = null;
   var memoryEnabled = null;
 
-  var styleInjected = false;
   var badgeEl = null;
   var badgeFadeTimer = null;
   var badgeRemoveTimer = null;
@@ -47,29 +46,12 @@
     try { return fn(); } catch (e) { return undefined; }
   }
 
-  function clamp(n, lo, hi) {
-    n = Number(n);
-    if (!isFinite(n)) n = lo;
-    return n < lo ? lo : (n > hi ? hi : n);
-  }
-
   function rand(a, b) { return a + Math.random() * (b - a); }
 
   function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 
   function reducedMotion() {
-    try {
-      return !!(global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    } catch (e) {
-      return false;
-    }
-  }
-
-  function haptic(ms) {
-    safe(function () {
-      var YQ = global.YQ;
-      if (YQ && typeof YQ.haptic === 'function') YQ.haptic(ms || 10);
-    });
+    return !!(global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
 
   /* ------------------------------------------------------------------ */
@@ -255,7 +237,7 @@
     if (!ctx || !master) return;
     var P = PRESETS[kind] || PRESETS.marimba;
     try {
-      var atk = clamp(dur * 0.05, 0.002, 0.012);
+      var atk = global.YQ.clamp(dur * 0.05, 0.002, 0.012);
       var bus = ctx.createGain();
       bus.gain.value = 1;
 
@@ -269,7 +251,7 @@
       bus.connect(lp);
       if (pan && typeof ctx.createStereoPanner === 'function') {
         var pn = ctx.createStereoPanner();
-        pn.pan.value = clamp(pan, -1, 1);
+        pn.pan.value = global.YQ.clamp(pan, -1, 1);
         lp.connect(pn);
         pn.connect(master);
         nodes.push(pn);
@@ -439,7 +421,7 @@
         pluck(1567.982, t + 0.004, 0.055, 0.03, 'marimba', 0.15);
       } catch (e) {}
     }
-    haptic(8);
+    global.YQ.haptic(8);
   }
 
   function correct(combo) {
@@ -460,7 +442,7 @@
     }
 
     if (n >= 2) showComboBadge(n);
-    haptic(12);
+    global.YQ.haptic(12);
   }
 
   /* Combo cue = the pitched correct chime + badge (pitch rises with the streak). */
@@ -476,10 +458,8 @@
         warmTone(235, 222, t + 0.09, 0.13, 0.058);
       } catch (e) {}
     }
-    haptic(20);
-    safe(function () {
-      setTimeout(function () { haptic(20); }, 110);
-    });
+    global.YQ.haptic(20);
+    setTimeout(function () { global.YQ.haptic(20); }, 110);
   }
 
   function victory() {
@@ -538,7 +518,7 @@
       var out = bus;
       if (pan && typeof ctx.createStereoPanner === 'function') {
         var pn = ctx.createStereoPanner();
-        pn.pan.value = clamp(pan, -1, 1);
+        pn.pan.value = global.YQ.clamp(pan, -1, 1);
         bus.connect(pn);
         pn.connect(master);
         nodes.push(pn);
@@ -624,7 +604,7 @@
       // A whisper of air under the very first note reads as a "sparkle" start.
       noiseHit(t, 0.05, 0.012, 6200, 2.2);
     } catch (e) {}
-    haptic(14);
+    global.YQ.haptic(14);
   }
 
   /* Node link-up: the exact instant the next roadmap node lights up.
@@ -640,55 +620,10 @@
       pluck(2349.318, t + 0.075, 0.16, 0.022, 'bell', 0.22);    // glass overtone
       noiseHit(t, 0.014, 0.02, 3600, 1.8);                      // tactile pop
     } catch (e) {}
-    haptic(12);
+    global.YQ.haptic(12);
   }
 
   /* ------------------------------------------------------------------ */
-  /* injected stylesheet                                                */
-  /* ------------------------------------------------------------------ */
-
-  var CSS =
-    '.yq-confetti-layer{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;z-index:9999;overflow:hidden;pointer-events:none;contain:strict}' +
-    '.yq-confetti-bit{display:block;position:absolute;top:0;left:0;border-radius:0;background:#D4E100;opacity:0;transform:translate3d(var(--x,0px),var(--y,0px),0);animation:yqConfettiFly var(--dur,1200ms) cubic-bezier(.18,.7,.32,1) var(--delay,0ms) forwards;will-change:transform,opacity;backface-visibility:hidden;pointer-events:none}' +
-    '.yq-shape-bar{border-radius:0}' +
-    '.yq-shape-square{border-radius:0}' +
-    '.yq-shape-strip{border-radius:0}' +
-    '@keyframes yqConfettiFly{0%{opacity:0;transform:translate3d(var(--x,0px),var(--y,0px),0) rotate(0deg) scale(.55)}6%{opacity:1;transform:translate3d(var(--x,0px),var(--y,0px),0) rotate(calc(var(--rmid,0deg) * .18)) scale(1)}34%{opacity:1;transform:translate3d(var(--mx,0px),var(--my,0px),0) rotate(var(--rmid,0deg)) scale(1)}72%{opacity:.96;transform:translate3d(calc(var(--mx,0px) + var(--sway,0px)),calc(var(--my,0px) + (var(--dy,80vh) * .45)),0) rotate(calc(var(--rot,180deg) * .8)) scale(.96)}92%{opacity:.7}100%{opacity:0;transform:translate3d(var(--dx,0px),var(--dy,80vh),0) rotate(var(--rot,180deg)) scale(.9)}}' +
-    '@keyframes yqConfettiFade{0%{opacity:0}20%{opacity:1}70%{opacity:1}100%{opacity:0}}' +
-    '.yq-bit-still{animation-name:yqConfettiFade}' +
-    '.yq-combo-badge{position:fixed;top:58px;top:calc(58px + env(safe-area-inset-top,0px));right:10px;z-index:121;display:flex;align-items:stretch;background:#D4E100;color:#141416;border:1px solid #141416;border-radius:0;box-shadow:0 10px 24px rgba(20,20,24,.22);opacity:0;pointer-events:none;transform:translate3d(12px,-4px,0);transition:opacity .22s ease,transform .22s ease;font-family:var(--font-display,"Bahnschrift","DIN Alternate","Roboto Condensed","Arial Narrow",sans-serif);line-height:1;text-align:left;letter-spacing:0}' +
-    '.yq-combo-badge.show{opacity:1;transform:translate3d(0,0,0);animation:yqComboPop .3s cubic-bezier(.2,.9,.25,1)}' +
-    '.yq-combo-badge.out{opacity:0;transform:translate3d(9px,-3px,0)}' +
-    '.yq-cb-bar{flex:0 0 4px;width:4px;background:#141416}' +
-    '.yq-cb-body{display:block;padding:5px 9px 6px 8px;min-width:0}' +
-    '.yq-cb-l1{display:block;font-size:13px;font-weight:800;letter-spacing:.09em;white-space:nowrap;color:#141416}' +
-    '.yq-cb-x{font-size:14px;font-weight:800;letter-spacing:0}' +
-    '.yq-cb-emoji{position:relative;top:-1px;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;font-size:11px;font-weight:400;letter-spacing:0;-webkit-font-smoothing:auto}' +
-    '.yq-cb-l2{display:block;margin-top:3px;font-size:9px;font-weight:700;letter-spacing:.14em;opacity:.62;white-space:nowrap;color:#141416}' +
-    '@keyframes yqComboPop{0%{opacity:0;transform:translate3d(14px,-4px,0) scale(.9)}60%{opacity:1;transform:translate3d(0,0,0) scale(1.035)}100%{opacity:1;transform:translate3d(0,0,0) scale(1)}}' +
-    '@media (prefers-reduced-motion:reduce){.yq-combo-badge.show{animation:none}.yq-confetti-bit{animation-name:yqConfettiFade;transform:translate3d(var(--x,0px),var(--y,0px),0)}}';
-
-  function injectStyle() {
-    if (styleInjected) return;
-    try {
-      var doc = global.document;
-      if (!doc) return;
-      if (doc.getElementById('yq-sfx-style')) { styleInjected = true; return; }
-      var head = doc.head || doc.documentElement;
-      if (!head) return;
-      var st = doc.createElement('style');
-      st.id = 'yq-sfx-style';
-      try { st.type = 'text/css'; } catch (e) {}
-      if (st.styleSheet) {
-        st.styleSheet.cssText = CSS;
-      } else {
-        st.appendChild(doc.createTextNode(CSS));
-      }
-      head.appendChild(st);
-      styleInjected = true;
-    } catch (e) {}
-  }
-
   /* ------------------------------------------------------------------ */
   /* combo badge                                                        */
   /* ------------------------------------------------------------------ */
@@ -698,19 +633,17 @@
     if (!isFinite(n) || n < 1) n = 1;
     if (n > 99) n = 99;
 
-    try {
-      var doc = global.document;
-      if (!doc || !doc.createElement) return;
-      var host = doc.body || doc.documentElement;
-      if (!host) return;
-      injectStyle();
+    var doc = global.document;
+    if (!doc || !doc.createElement) return;
+    var host = doc.body || doc.documentElement;
+    if (!host) return;
 
-      if (!badgeEl) {
-        badgeEl = doc.createElement('div');
-        badgeEl.className = 'yq-combo-badge';
-        badgeEl.setAttribute('role', 'status');
-        badgeEl.setAttribute('aria-live', 'polite');
-      }
+    if (!badgeEl) {
+      badgeEl = doc.createElement('div');
+      badgeEl.className = 'yq-combo-badge';
+      badgeEl.setAttribute('role', 'status');
+      badgeEl.setAttribute('aria-live', 'polite');
+    }
 
       var emoji = n >= 5 ? '⚡' : '🔥';
       badgeEl.innerHTML =
@@ -741,7 +674,6 @@
           if (badgeEl && badgeEl.parentNode) badgeEl.parentNode.removeChild(badgeEl);
         }, 240);
       }, 1100);
-    } catch (e) {}
   }
 
   /* ------------------------------------------------------------------ */
@@ -754,18 +686,16 @@
      layout work), pointer-events:none layer at z-index 9999, and the layer is
      removed after CONFETTI_LIFETIME so nothing leaks in the DOM. */
   function burstConfetti(opts) {
-    try {
-      var doc = global.document;
-      if (!doc || !doc.createElement) return null;
-      var host = doc.body || doc.documentElement;
-      if (!host) return null;
-      injectStyle();
+    var doc = global.document;
+    if (!doc || !doc.createElement) return null;
+    var host = doc.body || doc.documentElement;
+    if (!host) return null;
 
-      opts = opts || {};
-      var reduced = reducedMotion();
-      var count = opts.count ? clamp(Math.round(opts.count), 4, 96) : 44;
-      var colors = (Array.isArray(opts.colors) && opts.colors.length) ? opts.colors : CONFETTI_COLORS;
-      var origin = opts.x != null ? clamp(opts.x, 10, 90) : 50;
+    opts = opts || {};
+    var reduced = reducedMotion();
+    var count = opts.count ? global.YQ.clamp(Math.round(opts.count), 4, 96) : 44;
+    var colors = (Array.isArray(opts.colors) && opts.colors.length) ? opts.colors : CONFETTI_COLORS;
+    var origin = opts.x != null ? global.YQ.clamp(opts.x, 10, 90) : 50;
 
       // Keep at most three live layers so rapid clears cannot pile up.
       var live = doc.getElementsByClassName('yq-confetti-layer');
@@ -830,15 +760,10 @@
       host.appendChild(layer);
 
       setTimeout(function () {
-        safe(function () {
-          if (layer.parentNode) layer.parentNode.removeChild(layer);
-        });
+        if (layer.parentNode) layer.parentNode.removeChild(layer);
       }, CONFETTI_LIFETIME);
 
       return layer;
-    } catch (e) {
-      return null;
-    }
   }
 
   /* ------------------------------------------------------------------ */

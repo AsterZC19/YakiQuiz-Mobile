@@ -69,22 +69,6 @@
 
   function now() { return Date.now(); }
 
-  function clamp(n, low, high) {
-    n = num(n, low);
-    if (n < low) return low;
-    if (n > high) return high;
-    return n;
-  }
-
-  function esc(value) {
-    if (YQ && typeof YQ.esc === 'function') {
-      try { return YQ.esc(value); } catch (e) { /* fall through */ }
-    }
-    return str(value)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  }
-
   function shortText(value, max) {
     var s = str(value);
     max = max || 18;
@@ -107,44 +91,13 @@
 
   function go(path) {
     if (!path) return false;
-    if (YQ && typeof YQ.go === 'function') {
-      try { YQ.go(path); return true; } catch (e) { /* fall through */ }
-    }
-    try {
-      global.location.hash = '#' + (path.charAt(0) === '/' ? path : '/' + path);
-      return true;
-    } catch (e2) {
-      return false;
-    }
-  }
-
-  function toast(message) {
-    if (YQ && typeof YQ.toast === 'function') {
-      try { YQ.toast(message); } catch (e) { /* ignore */ }
-    }
+    YQ.go(path);
+    return true;
   }
 
   function rerender() {
-    if (YQ && typeof YQ.render === 'function') {
-      try { YQ.render(); } catch (e) { /* ignore */ }
-    }
-    try {
-      if (global.dispatchEvent && typeof global.CustomEvent === 'function') {
-        global.dispatchEvent(new global.CustomEvent('yq:progress-changed'));
-      }
-    } catch (e2) { /* ignore */ }
-  }
-
-  function shuffled(items) {
-    var a = list(items).slice();
-    if (YQ && typeof YQ.shuffle === 'function') {
-      try { return YQ.shuffle(a); } catch (e) { /* fall through */ }
-    }
-    for (var i = a.length - 1; i > 0; i--) {
-      var j = Math.floor(Math.random() * (i + 1));
-      var t = a[i]; a[i] = a[j]; a[j] = t;
-    }
-    return a;
+    YQ.render();
+    global.dispatchEvent(new global.CustomEvent('yq:progress-changed'));
   }
 
   function closest(node, selector) {
@@ -161,9 +114,6 @@
 
   function appState() {
     var state = YQ && YQ.state;
-    if (typeof state === 'function') {
-      try { state = state(); } catch (e) { state = null; }
-    }
     return state && typeof state === 'object' ? state : {};
   }
 
@@ -457,27 +407,7 @@
   }
 
   function toLearnedSet(map) {
-    if (typeof Set === 'function') {
-      var set = new Set();
-      Object.keys(map).forEach(function (ch) { set.add(ch); });
-      return set;
-    }
-    var obj = {};
-    Object.keys(map).forEach(function (ch) { obj[ch] = true; });
-    try {
-      Object.defineProperty(obj, 'has', {
-        value: function (ch) { return !!map[str(ch)]; },
-        enumerable: false
-      });
-      Object.defineProperty(obj, 'size', {
-        get: function () { return Object.keys(map).length; },
-        enumerable: false
-      });
-    } catch (e) {
-      obj.has = function (ch) { return !!map[str(ch)]; };
-      obj.size = Object.keys(map).length;
-    }
-    return obj;
+    return new Set(Object.keys(map));
   }
 
   function getLearnedKanaSet() {
@@ -1061,7 +991,7 @@
   }
 
   function stageGrammarQuestions(stage, count) {
-    return shuffled(stageGrammarPool(stage)).slice(0, count || 8);
+    return YQ.shuffle(stageGrammarPool(stage)).slice(0, count || 8);
   }
 
   function getLessonGrammarQuestions(lesson) {
@@ -1388,7 +1318,7 @@
       kind: kind,
       action: kind,
       title: str(title),
-      mins: clamp(Math.round(num(mins, 3)), 2, 6),
+      mins: YQ.clamp(Math.round(num(mins, 3)), 2, 6),
       reason: str(reason),
       stage: ctx ? ctx.stage : profile.startStage
     };
@@ -1532,7 +1462,7 @@
 
     switch (step.kind) {
       case 'review':
-        if (!go('/review')) toast('复习入口暂不可用');
+        if (!go('/review')) YQ.toast('复习入口暂不可用');
         break;
       case 'weakKana':
         if (!callFn(global.YQ.KanaDrills, 'openWeakDrill')) {
@@ -1675,13 +1605,7 @@
   // S0 sentence check-ins (persisted per day, 3 short sentences)
   // -------------------------------------------------------------------------
   function todayKeySafe() {
-    if (YQ && typeof YQ.todayKey === 'function') {
-      try { return str(YQ.todayKey()); } catch (e) { /* fall through */ }
-    }
-    var d = new Date();
-    var mm = d.getMonth() + 1;
-    var dd = d.getDate();
-    return d.getFullYear() + '-' + (mm < 10 ? '0' + mm : mm) + '-' + (dd < 10 ? '0' + dd : dd);
+    return str(YQ.todayKey());
   }
 
   function s0SentencesDoneToday() {
@@ -1893,10 +1817,7 @@
     if (stage === 'N4') wordStep.payload.kanji = inherited.slice(0, 12);
     if (wordsDone) wordStep.status = 'done';
 
-    var grammarToday = 0;
-    if (YQ && typeof YQ.todayCount === 'function') {
-      try { grammarToday = Math.max(0, Math.min(grammarCount, num(YQ.todayCount(), 0))); } catch (e) { grammarToday = 0; }
-    }
+    var grammarToday = YQ.clamp(num(YQ.todayCount(), 0), 0, grammarCount);
     var grammarStep = planStep(stem + '-grammar', 3,
       stage + (stage === 'N5' ? ' 入门语法 ' : ' JLPT 语法 ') + grammarCount + ' 题',
       stage === 'N5' ? '从 N5 基础句型里抽 5 题，先建立语法手感'
@@ -2000,7 +1921,7 @@
         break;
       case 'grammar':
         var level = normalizeStage(payload.level) || getCurrentStage().stage;
-        var count = clamp(num(payload.count, 5), 1, 20);
+        var count = YQ.clamp(num(payload.count, 5), 1, 20);
         var questions = stageGrammarQuestions(level, count);
         if (!startGrammarDrill(target.title, stageLabel(level) + ' · ' + count + ' 题',
             questions, level, 'plan')) {
@@ -2190,8 +2111,8 @@
   }
 
   function refreshGainCounters() {
-    try { lastUnlockedCount = getUnlockedWords(120).length; } catch (e) { /* ignore */ }
-    try { lastKanjiCount = getInheritedKanji().list.length; } catch (e2) { /* ignore */ }
+    lastUnlockedCount = getUnlockedWords(120).length;
+    lastKanjiCount = getInheritedKanji().list.length;
   }
 
   function ensureGainHost() {
@@ -2252,64 +2173,59 @@
   }
 
   function pulseGain(kind, info) {
-    try {
-      kind = str(kind || 'gain');
-      info = info && typeof info === 'object' ? info : {};
+    kind = str(kind || 'gain');
+    info = info && typeof info === 'object' ? info : {};
 
-      var message = gainMessage(kind, info);
-      refreshGainCounters();
-      bumpAccum(kind);
+    var message = gainMessage(kind, info);
+    refreshGainCounters();
+    bumpAccum(kind);
 
-      ensureStyles();
-      var host = ensureGainHost();
-      if (!host || !global.document) return false;
+    var host = ensureGainHost();
+    if (!host || !global.document) return false;
 
-      var at = now();
-      var throttled = !!(gainPillEl && gainPillEl.parentNode === host &&
-        (at - gainLastAt) < GAIN_THROTTLE_MS);
-      gainLastAt = at;
+    var at = now();
+    var throttled = !!(gainPillEl && gainPillEl.parentNode === host &&
+      (at - gainLastAt) < GAIN_THROTTLE_MS);
+    gainLastAt = at;
 
-      var pill = gainPillEl && gainPillEl.parentNode === host ? gainPillEl : null;
-      if (!pill) {
-        pill = global.document.createElement('div');
-        pill.className = 'gain-pill';
-        pill.setAttribute('role', 'status');
-        host.appendChild(pill);
-      }
-      gainPillEl = pill;
-      pill.textContent = message;
-
-      if (gainHideTimer) {
-        try { global.clearTimeout(gainHideTimer); } catch (e) { /* ignore */ }
-        gainHideTimer = null;
-      }
-      if (gainRemoveTimer) {
-        try { global.clearTimeout(gainRemoveTimer); } catch (e2) { /* ignore */ }
-        gainRemoveTimer = null;
-      }
-
-      if (!throttled) {
-        pill.classList.remove('show');
-        // Reading offsetWidth restarts the enter transition when a pill is replaced.
-        if (pill.offsetWidth) { /* force reflow */ }
-      }
-      pill.classList.add('show');
-
-      gainHideTimer = global.setTimeout(function () {
-        if (!gainPillEl) return;
-        gainPillEl.classList.remove('show');
-        gainRemoveTimer = global.setTimeout(function () {
-          if (gainPillEl && gainPillEl.parentNode) {
-            gainPillEl.parentNode.removeChild(gainPillEl);
-          }
-          gainPillEl = null;
-          gainRemoveTimer = null;
-        }, 220);
-      }, GAIN_VISIBLE_MS);
-      return true;
-    } catch (e) {
-      return false;
+    var pill = gainPillEl && gainPillEl.parentNode === host ? gainPillEl : null;
+    if (!pill) {
+      pill = global.document.createElement('div');
+      pill.className = 'gain-pill';
+      pill.setAttribute('role', 'status');
+      host.appendChild(pill);
     }
+    gainPillEl = pill;
+    pill.textContent = message;
+
+    if (gainHideTimer) {
+      global.clearTimeout(gainHideTimer);
+      gainHideTimer = null;
+    }
+    if (gainRemoveTimer) {
+      global.clearTimeout(gainRemoveTimer);
+      gainRemoveTimer = null;
+    }
+
+    if (!throttled) {
+      pill.classList.remove('show');
+      // Reading offsetWidth restarts the enter transition when a pill is replaced.
+      if (pill.offsetWidth) { /* force reflow */ }
+    }
+    pill.classList.add('show');
+
+    gainHideTimer = global.setTimeout(function () {
+      if (!gainPillEl) return;
+      gainPillEl.classList.remove('show');
+      gainRemoveTimer = global.setTimeout(function () {
+        if (gainPillEl && gainPillEl.parentNode) {
+          gainPillEl.parentNode.removeChild(gainPillEl);
+        }
+        gainPillEl = null;
+        gainRemoveTimer = null;
+      }, 220);
+    }, GAIN_VISIBLE_MS);
+    return true;
   }
 
   // Seed the cross-module baselines once all data modules have loaded.
@@ -2370,9 +2286,7 @@
   }
 
   function renderAccumulationDashboard() {
-    ensureStyles();
-    var ctx;
-    try { ctx = buildContext(); } catch (e) { return ''; }
+    var ctx = buildContext();
 
     var funnel = collectFunnel(ctx.learned, ctx.stats, ctx.state, ctx.cards).totals;
     var funnelTotal = 0;
@@ -2385,7 +2299,7 @@
 
     var legend = funnel.map(function (count, i) {
       return '<span class="spine-leg"><i class="dot d' + i + '"></i>' +
-        esc(FUNNEL_LABELS[i]) + '<b>' + count + '</b></span>';
+        YQ.esc(FUNNEL_LABELS[i]) + '<b>' + count + '</b></span>';
     }).join('');
 
     var accum = readAccum();
@@ -2434,13 +2348,13 @@
     var grid = pillars.map(function (pillar, i) {
       return '<button type="button" class="accum-pillar' +
           (i === pillars.length - 1 ? ' wide' : '') + '" data-act="goto" data-to="' +
-          esc(pillar.to) + '">' +
+          YQ.esc(pillar.to) + '">' +
         '<span class="accum-pillar-top">' +
-          '<span class="accum-pillar-name">' + esc(pillar.name) + '</span>' +
-          '<span class="accum-pillar-val">' + esc(pillar.value) + '</span>' +
+          '<span class="accum-pillar-name">' + YQ.esc(pillar.name) + '</span>' +
+          '<span class="accum-pillar-val">' + YQ.esc(pillar.value) + '</span>' +
         '</span>' +
         '<span class="accum-bar" aria-hidden="true"><i style="width:' + pillar.pct + '%"></i></span>' +
-        '<span class="accum-pillar-sub">' + esc(pillar.sub) + '</span>' +
+        '<span class="accum-pillar-sub">' + YQ.esc(pillar.sub) + '</span>' +
       '</button>';
     }).join('');
 
@@ -2451,7 +2365,7 @@
           '<p class="accum-sub">词、字、语法与课程互相喂养，每次练习都在加厚底子</p>' +
         '</div>' +
         '<div class="accum-badges">' +
-          '<span class="accum-stage">' + esc(ctx.stage) + '</span>' +
+          '<span class="accum-stage">' + YQ.esc(ctx.stage) + '</span>' +
           '<span class="accum-today">今日积累 +' + num(accum.todayGains, 0) + ' 次</span>' +
         '</div>' +
       '</header>' +
@@ -2464,135 +2378,10 @@
   }
 
   // -------------------------------------------------------------------------
-  // styles (self-contained; no external CSS edits required)
-  // -------------------------------------------------------------------------
-  function ensureStyles() {
-    if (!global.document || typeof global.document.createElement !== 'function') return;
-    if (global.document.getElementById('yq-progress-styles')) return;
-    var css = [
-      '.spine-card{position:relative;display:flex;flex-direction:column;gap:13px;padding:16px;margin:0 0 14px;border:1px solid var(--line);background:var(--card);overflow:hidden;}',
-      '.spine-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--ink);}',
-      '.spine-head{display:flex;align-items:center;justify-content:space-between;gap:10px;}',
-      '.spine-stage{display:flex;align-items:center;gap:10px;min-width:0;}',
-      '.spine-badge{display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:34px;padding:0 8px;background:var(--ink);color:var(--card);font-family:var(--font-display);font-weight:700;font-size:15px;letter-spacing:.02em;flex:none;}',
-      '.spine-stage b{display:block;font-size:14px;color:var(--ink);line-height:1.25;}',
-      '.spine-stage em{display:block;font-style:normal;font-size:12.5px;color:var(--ink3);margin-top:3px;line-height:1.45;}',
-      '.spine-change{border:1px solid var(--line-strong);background:var(--card);color:var(--ink2);font-size:12.5px;padding:7px 10px;white-space:nowrap;cursor:pointer;flex:none;}',
-      '.qsb-main{flex:1 1 auto;min-width:0;}',
-      '.quest-stage-bar .spine-badge{height:30px;min-width:40px;font-size:14px;}',
-      '.spine-ladder{display:flex;align-items:stretch;gap:3px;}',
-      '.spine-node{flex:1 1 0;min-width:0;padding:7px 2px 6px;border:1px solid var(--line);background:var(--surface-soft);text-align:center;}',
-      '.spine-node b{display:block;font-family:var(--font-display);font-size:13px;letter-spacing:.03em;color:var(--ink3);}',
-      '.spine-node em{display:block;font-style:normal;font-size:12.5px;margin-top:2px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
-      '.spine-node.done{border-color:var(--line-strong);background:var(--surface-muted);}',
-      '.spine-node.done b{color:var(--ink2);}',
-      '.spine-node.cur{border-color:var(--ink);background:var(--ink);}',
-      '.spine-node.cur b,.spine-node.cur em{color:var(--card);}',
-      '.spine-node.locked{opacity:.55;background:transparent;}',
-      '.spine-arrow{flex:none;font-size:12px;color:var(--ink3);line-height:1;align-self:center;}',
-      '.spine-funnel{display:flex;flex-direction:column;gap:7px;}',
-      '.spine-fbar{display:flex;height:12px;border:1px solid var(--line);background:var(--surface-soft);overflow:hidden;}',
-      '.fn-seg{height:100%;min-width:0;transition:width .25s ease;}',
-      '.fn-s0{background:var(--line);}',
-      '.fn-s1{background:var(--line-strong);}',
-      '.fn-s2{background:var(--ink3);}',
-      '.fn-s3{background:var(--signal);}',
-      '.fn-s4{background:var(--ink2);}',
-      '.fn-s5{background:var(--ink);}',
-      '.spine-legend{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;}',
-      '.spine-leg{display:flex;align-items:center;gap:3px;min-width:0;font-size:12px;color:var(--ink3);white-space:nowrap;}',
-      '.spine-leg b{font-family:var(--font-mono);font-size:12px;color:var(--ink2);font-weight:700;margin-left:auto;}',
-      '.spine-leg .dot{width:6px;height:6px;flex:none;background:var(--line-strong);}',
-      '.spine-leg .d0{background:var(--line);}',
-      '.spine-leg .d1{background:var(--line-strong);}',
-      '.spine-leg .d2{background:var(--ink3);}',
-      '.spine-leg .d3{background:var(--signal);}',
-      '.spine-leg .d4{background:var(--ink2);}',
-      '.spine-leg .d5{background:var(--ink);}',
-      '.spine-chain{display:flex;flex-wrap:wrap;align-items:center;gap:4px;}',
-      '.chain-pill{border:1px solid var(--line);background:var(--surface-soft);color:var(--ink2);font-size:12.5px;padding:5px 8px;cursor:pointer;line-height:1.3;}',
-      '.chain-pill b{color:var(--ink);font-family:var(--font-mono);font-size:12.5px;}',
-      '.chain-pill:active{background:var(--ink);color:var(--card);}',
-      '.chain-pill:active b{color:var(--card);}',
-      '.chain-arrow{color:var(--ink3);font-size:12.5px;}',
-      '.gain-toast-host{position:fixed;left:50%;bottom:calc(78px + env(safe-area-inset-bottom,0px));z-index:1400;display:flex;flex-direction:column;align-items:center;gap:6px;width:max-content;max-width:calc(100vw - 28px);transform:translateX(-50%);pointer-events:none!important;}',
-      '.gain-pill{pointer-events:none!important;max-width:100%;padding:9px 14px;border:1px solid var(--ink);border-radius:999px;background:var(--ink);color:var(--card);font-size:12.5px;font-weight:600;line-height:1.4;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.18);opacity:0;transform:translateY(10px) scale(.97);transition:opacity .18s ease,transform .18s ease;}',
-      '.gain-pill.show{opacity:1;transform:translateY(0) scale(1);}',
-      '.link-banner{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 0;padding:9px 11px;border:1px solid var(--line);border-left:3px solid var(--signal);background:var(--surface-soft);}',
-      '.link-tag{flex:none;padding:3px 7px;border:1px solid var(--line);background:var(--card);color:var(--ink3);font-family:var(--font-display);font-size:12px;letter-spacing:.08em;white-space:nowrap;}',
-      '.link-text{flex:1 1 200px;min-width:0;font-size:13px;line-height:1.55;color:var(--ink2);}',
-      '.link-cta{flex:none;border:1px solid var(--line-strong);background:var(--card);color:var(--ink);font-size:13px;font-weight:600;padding:7px 10px;white-space:nowrap;cursor:pointer;}',
-      '.link-cta:active{background:var(--ink);color:var(--card);}',
-      '.accum-dash{display:flex;flex-direction:column;gap:13px;padding:16px;margin:0 0 14px;}',
-      '.accum-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;}',
-      '.accum-title{margin:0;font-size:15px;line-height:1.35;color:var(--ink);letter-spacing:.01em;}',
-      '.accum-sub{margin:4px 0 0;font-size:12.5px;line-height:1.5;color:var(--ink3);}',
-      '.accum-badges{display:flex;flex:none;flex-direction:column;align-items:flex-end;gap:5px;}',
-      '.accum-stage{display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:30px;padding:0 8px;background:var(--ink);color:var(--card);font-family:var(--font-display);font-weight:700;font-size:13px;}',
-      '.accum-today{padding:3px 6px;border:1px solid var(--line);background:var(--surface-soft);color:var(--ink2);font-family:var(--font-mono);font-size:12px;white-space:nowrap;}',
-      '.accum-funnel{display:flex;flex-direction:column;gap:7px;}',
-      '.accum-pillar-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;}',
-      '.accum-pillar{display:flex;flex-direction:column;gap:6px;min-width:0;padding:9px 10px;border:1px solid var(--line);background:var(--surface-soft);color:var(--ink);text-align:left;cursor:pointer;}',
-      '.accum-pillar:active{background:var(--surface-muted);}',
-      '.accum-pillar.wide{grid-column:1 / -1;}',
-      '.accum-pillar-top{display:flex;align-items:baseline;justify-content:space-between;gap:6px;}',
-      '.accum-pillar-name{font-size:13.5px;font-weight:700;color:var(--ink);white-space:nowrap;}',
-      '.accum-pillar-val{font-family:var(--font-mono);font-size:12px;line-height:1.4;color:var(--ink2);text-align:right;}',
-      '.accum-bar{display:block;height:5px;border:1px solid var(--line);background:var(--card);overflow:hidden;}',
-      '.accum-bar i{display:block;height:100%;background:var(--ink);transition:width .25s ease;}',
-      '.accum-pillar-sub{font-size:12px;line-height:1.45;color:var(--ink3);}',
-      '@media(min-width:640px){.gain-toast-host{bottom:24px;}}',
-      '.stage-onboard{display:flex;flex-direction:column;gap:9px;padding:14px;margin:0 0 12px;border:1px solid var(--line-strong);border-left:3px solid var(--signal);background:var(--card);}',
-      '.stage-onboard h3{margin:0;font-size:15px;line-height:1.45;color:var(--ink);}',
-      '.stage-onboard p{margin:0;font-size:12.5px;line-height:1.55;color:var(--ink3);}',
-      '.stage-onboard-btns{display:flex;flex-direction:column;gap:8px;margin-top:3px;}',
-      '.stage-onboard-btn{min-height:48px;border:1px solid var(--line);background:var(--surface-soft);color:var(--ink2);font-size:14px;font-weight:600;padding:11px 13px;text-align:left;cursor:pointer;}',
-      '.stage-onboard-btn.primary{border-color:var(--signal)!important;background:var(--signal)!important;color:var(--signal-ink)!important;font-weight:700;}',
-      '.stage-onboard-btn:active{background:var(--surface-muted);}',
-      '.stage-onboard-btn.primary:active{background:var(--ink2);}',
-      '.spine-cta{display:flex;flex-direction:column;gap:2px;width:100%;border:1px solid var(--ink);background:var(--ink);color:var(--card);padding:11px 13px;text-align:left;cursor:pointer;}',
-      '.spine-cta:disabled{opacity:.55;cursor:default;}',
-      '.spine-cta .cta-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;}',
-      '.spine-cta .cta-title{font-size:15px;font-weight:700;line-height:1.35;}',
-      '.spine-cta .cta-mins{font-family:var(--font-mono);font-size:12px;opacity:.75;white-space:nowrap;}',
-      '.spine-cta .cta-reason{font-size:12.5px;line-height:1.5;opacity:.85;}',
-      '.handoff-card{margin:12px 0 0;padding:11px 12px;border:1px solid var(--line-strong);border-left:3px solid var(--ink);background:var(--surface-soft);}',
-      '.handoff-kicker{font-family:var(--font-display);font-size:12px;letter-spacing:.12em;color:var(--ink3);text-transform:uppercase;}',
-      '.handoff-sub{font-size:12.5px;color:var(--ink3);margin-top:3px;line-height:1.5;}',
-      '.handoff-btns{display:flex;flex-direction:column;gap:6px;margin-top:8px;}',
-      '.handoff-btn{display:block;width:100%;min-height:44px;border:1px solid var(--ink);background:var(--card);color:var(--ink);padding:10px 11px;text-align:left;font-size:13.5px;font-weight:600;cursor:pointer;}',
-      '.handoff-btn:active{background:var(--ink);color:var(--card);}',
-      '.yq-progress-modal{position:fixed;top:0;right:0;bottom:0;left:0;z-index:1200;display:flex;align-items:flex-end;justify-content:center;}',
-      '.yq-progress-mask{position:absolute;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.44);}',
-      '.yq-progress-dialog{position:relative;width:100%;max-width:520px;max-height:82vh;overflow:auto;background:var(--card);border-top:1px solid var(--ink);padding:16px 15px 18px;box-sizing:border-box;}',
-      '.yq-progress-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;}',
-      '.yq-progress-head h3{margin:0;font-size:16px;color:var(--ink);letter-spacing:.02em;}',
-      '.yq-progress-head p{margin:5px 0 0;font-size:13px;line-height:1.6;color:var(--ink3);}',
-      '.yq-progress-close{flex:none;border:1px solid var(--line);background:var(--surface-soft);color:var(--ink2);width:28px;height:28px;line-height:1;font-size:13px;cursor:pointer;}',
-      '.yq-stage-list{display:flex;flex-direction:column;gap:6px;margin-top:13px;}',
-      '.yq-stage-opt{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--line);background:var(--surface-soft);padding:11px 12px;cursor:pointer;text-align:left;}',
-      '.yq-stage-opt.cur{border-color:var(--ink);box-shadow:inset 3px 0 0 var(--ink);}',
-      '.yq-stage-name{font-size:14.5px;font-weight:700;color:var(--ink);}',
-      '.yq-stage-name span{font-size:12px;font-weight:400;color:var(--ink3);margin-left:6px;}',
-      '.yq-stage-desc{display:block;font-size:12.5px;color:var(--ink3);margin-top:3px;line-height:1.5;}',
-      '.yq-stage-go{font-family:var(--font-mono);font-size:12px;color:var(--ink2);white-space:nowrap;}',
-      '.yq-progress-note{margin:12px 0 0;font-size:12.5px;line-height:1.55;color:var(--ink3);}',
-      '@media(min-width:640px){.yq-progress-modal{align-items:center;}.yq-progress-dialog{border:1px solid var(--line-strong);}}'
-    ].join('\n');
-
-    var style = global.document.createElement('style');
-    style.id = 'yq-progress-styles';
-    style.type = 'text/css';
-    style.appendChild(global.document.createTextNode(css));
-    var head = global.document.head || global.document.documentElement;
-    if (head) head.appendChild(style);
-  }
-
   // -------------------------------------------------------------------------
   // home spine renderer
   // -------------------------------------------------------------------------
   function renderHomeSpine() {
-    ensureStyles();
     var snap = getSnapshot();
 
     // First run only: one calm, thumb-friendly starting-point choice.
@@ -2612,9 +2401,9 @@
     // /home stays ultra-clean: just the stage + inheritance strip.
     // The 6-tier funnel and 5-pillar analytics live on /me only.
     return onboard + '<section class="quest-stage-bar" data-guide="home-spine">' +
-      '<span class="spine-badge">' + esc(snap.activeStage) + '</span>' +
+      '<span class="spine-badge">' + YQ.esc(snap.activeStage) + '</span>' +
       '<div class="qsb-main">' +
-        '<b>' + esc(snap.stageLabel) + '</b>' +
+        '<b>' + YQ.esc(snap.stageLabel) + '</b>' +
         '<span>已掌握 ' + snap.chain.kana + ' 假名 · 解锁 ' + snap.chain.words + ' 词' +
           (snap.activeStage !== 'S0' ? ' · 汉字 ' + snap.chain.kanji : '') + '</span>' +
       '</div>' +
@@ -2626,7 +2415,6 @@
   // handoff card renderer
   // -------------------------------------------------------------------------
   function renderHandoffCard(from, ctx) {
-    ensureStyles();
     from = str(from || 'kana').toLowerCase();
     if (typeof ctx === 'string') ctx = { lessonId: ctx };
     ctx = ctx || {};
@@ -2683,14 +2471,14 @@
         : '把这一轮的战果接到下一环。');
 
     var html = buttons.map(function (button) {
-      return '<button type="button" class="handoff-btn" data-prog-handoff="' + esc(button.act) + '"' +
-        (button.lessonId ? ' data-lesson="' + esc(button.lessonId) + '"' : '') + '>' +
-        esc(button.label) + '</button>';
+      return '<button type="button" class="handoff-btn" data-prog-handoff="' + YQ.esc(button.act) + '"' +
+        (button.lessonId ? ' data-lesson="' + YQ.esc(button.lessonId) + '"' : '') + '>' +
+        YQ.esc(button.label) + '</button>';
     }).join('');
 
-    return '<div class="handoff-card" data-handoff-from="' + esc(from) + '">' +
+    return '<div class="handoff-card" data-handoff-from="' + YQ.esc(from) + '">' +
       '<div class="handoff-kicker">下一步 · 把成果接上</div>' +
-      '<div class="handoff-sub">' + esc(subtitle) + '</div>' +
+      '<div class="handoff-sub">' + YQ.esc(subtitle) + '</div>' +
       '<div class="handoff-btns">' + html + '</div>' +
     '</div>';
   }
@@ -2703,10 +2491,10 @@
     var rows = STAGES.map(function (stage) {
       var on = stage === current;
       return '<button type="button" class="yq-stage-opt' + (on ? ' cur' : '') + '" ' +
-        'data-prog-stage="' + esc(stage) + '"' + (on ? ' aria-current="true"' : '') + '>' +
-        '<span><span class="yq-stage-name">' + (stage === 'S0' ? 'S0 零基础' : esc(stage)) +
-          '<span>' + esc(STAGE_NAMES[stage] || '') + '</span></span>' +
-          '<span class="yq-stage-desc">' + esc(STAGE_DESCS[stage] || '') + '</span></span>' +
+        'data-prog-stage="' + YQ.esc(stage) + '"' + (on ? ' aria-current="true"' : '') + '>' +
+        '<span><span class="yq-stage-name">' + (stage === 'S0' ? 'S0 零基础' : YQ.esc(stage)) +
+          '<span>' + YQ.esc(STAGE_NAMES[stage] || '') + '</span></span>' +
+          '<span class="yq-stage-desc">' + YQ.esc(STAGE_DESCS[stage] || '') + '</span></span>' +
         '<span class="yq-stage-go">' + (on ? '当前起点' : '选这个 →') + '</span>' +
       '</button>';
     }).join('');
@@ -2739,13 +2527,12 @@
     if (!stage) return;
     setStartStage(stage);
     closeProgressModal();
-    toast('起点已切换为 ' + (stage === 'S0' ? 'S0 零基础' : stage) + '，继承内容立即生效');
+    YQ.toast('起点已切换为 ' + (stage === 'S0' ? 'S0 零基础' : stage) + '，继承内容立即生效');
     rerender();
   }
 
   function openStageModal() {
     if (!global.document || !global.document.body) return;
-    ensureStyles();
     closeProgressModal();
     var html = stageModalHtml();
 
@@ -2769,9 +2556,7 @@
     global.document.body.appendChild(wrap);
 
     var first = wrap.querySelector('[data-prog-stage]');
-    if (first && first.focus) {
-      try { first.focus(); } catch (e2) { /* ignore */ }
-    }
+    if (first && first.focus) first.focus();
   }
 
   // -------------------------------------------------------------------------
@@ -2844,7 +2629,7 @@
       var lv = confirmBtn.getAttribute('data-prog-confirm');
       if (confirmStage(lv)) {
         closeProgressModal();
-        toast(lv === 'S0' ? '已按零基础从五十音循序排课' : '已按 ' + lv + ' 起步排课');
+        YQ.toast(lv === 'S0' ? '已按零基础从五十音循序排课' : '已按 ' + lv + ' 起步排课');
       }
       return;
     }
@@ -2888,7 +2673,7 @@
     }
   }
 
-  if (global.document && typeof global.document.addEventListener === 'function') {
+  if (global.document) {
     global.document.addEventListener('click', onDocumentClick, false);
     global.document.addEventListener('keydown', onDocumentKeydown, false);
   }

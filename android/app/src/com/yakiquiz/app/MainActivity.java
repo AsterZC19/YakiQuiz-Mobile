@@ -32,6 +32,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -350,9 +351,7 @@ public class MainActivity extends Activity {
             respHeaders.put("Cache-Control", "no-cache");
             WebResourceResponse res = new WebResourceResponse(mime, encoding, in);
             res.setResponseHeaders(respHeaders);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                res.setStatusCodeAndReasonPhrase(200, "OK");
-            }
+            res.setStatusCodeAndReasonPhrase(200, "OK");
             return res;
         } catch (IOException e) {
             Log.w(TAG, "asset missing: " + path);
@@ -361,12 +360,8 @@ public class MainActivity extends Activity {
     }
 
     private WebResourceResponse notFound() {
-        try {
-            return new WebResourceResponse("text/plain", "utf-8",
-                    new ByteArrayInputStream("not found".getBytes("UTF-8")));
-        } catch (Exception e) {
-            return null;
-        }
+        return new WebResourceResponse("text/plain", "utf-8",
+                new ByteArrayInputStream("not found".getBytes(StandardCharsets.UTF_8)));
     }
 
     private static String mimeOf(String path) {
