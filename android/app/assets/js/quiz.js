@@ -15,12 +15,12 @@
       style.id = 'yq-quiz-thumb-style';
       style.type = 'text/css';
       style.textContent = [
-        '.quiz-guide{border:1px solid var(--line);background:var(--card);color:var(--ink2);font-size:12.5px;font-weight:700;flex:none;padding:7px 10px;min-height:34px;}',
+        '.quiz-guide{border:1px solid var(--line);background:var(--card);color:var(--ink2);font-size:calc(12.5px * var(--fz, 1));font-weight:700;flex:none;padding:7px 10px;min-height:34px;}',
         '.quiz-guide:active{border-color:var(--pink);color:var(--pink-d);}',
-        '.quiz-exit{font-size:13px;font-weight:700;min-height:34px;padding:7px 10px;}',
-        '.quiz-title{font-size:13.5px;}',
+        '.quiz-exit{font-size:calc(13px * var(--fz, 1));font-weight:700;min-height:34px;padding:7px 10px;}',
+        '.quiz-title{font-size:calc(13.5px * var(--fz, 1));}',
         '.quiz-foot.hg-quiz-foot{padding:14px 15px 20px !important;padding-bottom:calc(20px + env(safe-area-inset-bottom)) !important;gap:12px;}',
-        '.quiz-foot.hg-quiz-foot .btn{flex:1;min-height:52px;font-size:16px;font-weight:800;letter-spacing:.02em;}',
+        '.quiz-foot.hg-quiz-foot .btn{flex:1;min-height:52px;font-size:calc(16px * var(--fz, 1));font-weight:800;letter-spacing:.02em;}',
         '.quiz-foot.hg-quiz-foot .btn.primary.is-ready{background:var(--hg-volt)!important;color:#141416!important;border-color:rgba(0,0,0,0.16)!important;box-shadow:none;transition:background .18s ease,color .18s ease,border-color .18s ease;}',
         '@media (prefers-reduced-motion:reduce){.q-deep-chev{transition:none;}}',
         '.q-segbar{display:flex;align-items:stretch;gap:3px;height:7px;margin-top:10px;}',
@@ -31,51 +31,73 @@
         '.q-seg.is-retry{background:var(--signal-tint,#F4F6DC);border:1px dashed var(--gold,#8A7600);}',
         '.q-seg.is-retry.is-ok{background:var(--ok,var(--green));border-color:var(--gold,#8A7600);}',
         '.q-seg.is-retry.is-bad{background:var(--bad,var(--red));border-color:var(--gold,#8A7600);}',
-        '.q-seg.is-cur{background:var(--hg-volt);border:1px solid var(--ink);box-shadow:0 0 0 2px var(--hg-volt-bg, rgba(91,140,90,0.16));}',
+        '.q-seg.is-cur{background:var(--hg-volt);border:1px solid var(--ink);box-shadow:0 0 0 2px var(--hg-volt-bg, rgba(212, 225, 0, 0.16));}',
         '.q-seg.is-cur.is-ok{background:var(--ok,var(--green));}',
         '.q-seg.is-cur.is-bad{background:var(--bad,var(--red));}',
         '.q-seg.is-cur.is-retry{border-style:solid;}',
-        '.q-requeue-badge{flex:none;padding:2px 6px;border:1px dashed var(--gold,#8A7600);background:var(--signal-tint,#F4F6DC);color:var(--gold,#8A7600);font-family:var(--font-display);font-size:10px;font-weight:800;letter-spacing:.08em;line-height:1.5;}',
+        '.q-requeue-badge{flex:none;padding:2px 6px;border:1px dashed var(--gold,#8A7600);background:var(--signal-tint,#F4F6DC);color:var(--gold,#8A7600);font-family:var(--font-display);font-size:calc(10px * var(--fz, 1));font-weight:800;letter-spacing:.08em;line-height:1.5;}',
         '.opt.is-correct{border-color:var(--green-border);background:var(--green-bg);box-shadow:inset 3px 0 0 0 var(--ok,var(--green));}',
         '.opt.is-correct .opt-text{color:var(--green);font-weight:700;}',
         '.opt.is-correct .opt-mark{background:var(--ok,var(--green));border-color:var(--ok,var(--green));color:var(--card);}',
         '.opt.is-wrong{border-color:var(--red-border);background:var(--red-bg);box-shadow:inset 3px 0 0 0 var(--bad,var(--red));}',
         '.opt.is-wrong .opt-text{color:var(--red);font-weight:700;}',
         '.opt.is-wrong .opt-mark{background:var(--bad,var(--red));border-color:var(--bad,var(--red));color:var(--card);}',
-        '.q-micro-fb{margin-top:12px;border:1px solid var(--line);background:var(--surface-2);padding:14px 16px;box-shadow:none;}',
+        /* One-screen grammar micro-session (390x844 audit): sticky top bar,
+           stem card flexes so the 4 options land in the thumb arc above the
+           fixed .hg-quiz-foot, and the feedback block stays compact so
+           下一题 → is always one thumb-reach away. */
+        '.quiz-top{position:sticky;top:0;z-index:30;}',
+        '.quiz-body{display:flex;flex-direction:column;min-height:calc(100vh - 158px);min-height:calc(100dvh - 158px);padding-top:10px;padding-bottom:calc(104px + env(safe-area-inset-bottom));}',
+        '.quiz-body .qcard{display:flex;flex-direction:column;flex:1 1 auto;padding:14px;}',
+        '.quiz-body .qmeta{margin-bottom:10px;}',
+        '.quiz-body .stem{line-height:1.75;}',
+        '.quiz-body .options{margin-top:auto;padding-top:14px;}',
+        '.quiz-body .order-pool{margin-top:auto;padding-top:14px;}',
+        '.quiz-body .q-speak-row{flex:none;margin-top:8px;}',
+        '.q-micro-fb{margin-top:10px;border:1px solid var(--line);background:var(--surface-2);padding:10px 12px;box-shadow:none;}',
         '.q-micro-fb.ok{border-color:rgba(46, 125, 91, 0.28);border-left:3px solid var(--ok,var(--green));background:rgba(46, 125, 91, 0.08);}',
         '.q-micro-fb.bad{border-color:rgba(198, 70, 70, 0.28);border-left:3px solid var(--bad,var(--red));background:rgba(198, 70, 70, 0.08);}',
         '.q-micro-head{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap;}',
-        '.q-micro-status{flex:1 1 150px;min-width:0;font-size:13px;font-weight:800;line-height:1.55;letter-spacing:.02em;}',
+        '.q-micro-status{flex:1 1 150px;min-width:0;font-size:calc(13px * var(--fz, 1));font-weight:800;line-height:1.55;letter-spacing:.02em;}',
         '.q-micro-status.ok{color:var(--ok,var(--green));}',
         '.q-micro-status.bad{color:var(--bad,var(--red));}',
-        '.q-micro-listen{flex:none;min-height:32px;padding:7px 9px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink);font-size:11.5px;font-weight:700;letter-spacing:.02em;}',
+        '.q-micro-listen{flex:none;display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:7px 9px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink);font-size:calc(11.5px * var(--fz, 1));font-weight:700;letter-spacing:.02em;}',
         '.q-micro-listen:active{background:var(--hg-volt);border-color:#141416;color:#141416;}',
-        '.q-micro-one{margin-top:8px;padding:7px 9px;border-left:2px solid var(--hg-volt);background:var(--card);color:var(--ink2);font-size:12.5px;line-height:1.65;}',
-        '.q-micro-one b{margin-right:6px;color:var(--ink);font-family:var(--font-display);font-size:10.5px;letter-spacing:.1em;}',
+        '.q-micro-one{margin-top:6px;padding:6px 8px;border-left:2px solid var(--hg-volt);background:var(--card);color:var(--ink2);font-size:calc(12px * var(--fz, 1));line-height:1.6;}',
+        '.q-micro-one b{margin-right:6px;color:var(--ink);font-family:var(--font-display);font-size:calc(10.5px * var(--fz, 1));letter-spacing:.1em;}',
+        '.q-audio-pills{display:inline-flex;align-items:center;gap:5px;flex:none;}',
+        '.qmeta .q-audio-pills{margin-left:auto;}',
+        '.drill-head .q-audio-pills{margin-left:6px;vertical-align:middle;}',
+        '.q-audio-pill{flex:none;display:inline-flex;align-items:center;justify-content:center;min-height:30px;padding:5px 8px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink2);font-family:var(--font-mono,monospace);font-size:calc(10.5px * var(--fz, 1));font-weight:700;line-height:1;letter-spacing:.02em;white-space:nowrap;}',
+        '.q-audio-pill:active{background:var(--hg-volt);border-color:#141416;color:#141416;}',
+        '.q-audio-pill.on{border-color:var(--hg-volt);background:var(--hg-volt-bg, rgba(212, 225, 0, 0.16));color:var(--ink);}',
+        '.q-micro-audio{display:flex;justify-content:flex-end;margin-top:6px;}',
+        '.q-speak-row{display:flex;align-items:stretch;gap:6px;margin-top:10px;flex-wrap:wrap;}',
+        '.q-speak-row .speak-line{flex:1;min-width:0;margin-top:0;}',
+        '.q-speak-row .q-audio-pills{align-self:center;}',
         '.q-deep-exp{margin-top:9px;border-top:1px solid var(--line);}',
-        '.q-deep-exp>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 2px 3px;cursor:pointer;font-size:12px;font-weight:700;color:var(--ink2);}',
+        '.q-deep-exp>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 2px 2px;cursor:pointer;font-size:calc(12px * var(--fz, 1));font-weight:700;color:var(--ink2);}',
         '.q-deep-exp>summary::-webkit-details-marker{display:none;}',
         '.q-deep-chev{display:inline-block;color:var(--ink3);transition:transform .18s ease;}',
         '.q-deep-exp[open] .q-deep-chev{transform:rotate(180deg);}',
-        '.q-deep-body{padding:8px 2px 2px;color:var(--ink-explain,var(--ink2));font-size:12.5px;line-height:1.75;white-space:pre-wrap;}',
-        '.q-grammar-btn{display:block;width:100%;margin-top:9px;padding:10px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink);font-size:12px;font-weight:700;letter-spacing:.03em;text-align:center;}',
+        '.q-deep-body{padding:8px 2px 2px;color:var(--ink-explain,var(--ink2));font-size:calc(12.5px * var(--fz, 1));line-height:1.75;white-space:pre-wrap;}',
+        '.q-grammar-btn{display:block;width:100%;margin-top:9px;padding:10px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink);font-size:calc(12px * var(--fz, 1));font-weight:700;letter-spacing:.03em;text-align:center;}',
         '.q-grammar-btn:active{border-color:var(--hg-volt);background:var(--signal-tint,#F4F6DC);}',
-        '.q-requeue-cleared{margin-top:10px;padding:10px 12px;border:1px solid var(--green-border);border-left:3px solid var(--ok,var(--green));background:var(--green-bg);color:var(--green);font-size:12.5px;font-weight:800;letter-spacing:.02em;}',
-        '.q-requeue-cleared span{display:block;margin-top:3px;color:var(--ink2);font-size:11px;font-weight:600;letter-spacing:0;}',
-        '.q-requeue-note{margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-left:3px solid var(--gold,#8A7600);background:var(--surface-2);color:var(--ink2);font-size:12px;line-height:1.6;}',
-        '.result-again5{width:100%;min-height:52px;margin-bottom:8px;background:var(--hg-volt);border:1px solid #141416;color:#141416;font-size:14.5px;font-weight:800;letter-spacing:.03em;box-shadow:none;}',
+        '.q-requeue-cleared{margin-top:10px;padding:10px 12px;border:1px solid var(--green-border);border-left:3px solid var(--ok,var(--green));background:var(--green-bg);color:var(--green);font-size:calc(12.5px * var(--fz, 1));font-weight:800;letter-spacing:.02em;}',
+        '.q-requeue-cleared span{display:block;margin-top:3px;color:var(--ink2);font-size:calc(11px * var(--fz, 1));font-weight:600;letter-spacing:0;}',
+        '.q-requeue-note{margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-left:3px solid var(--gold,#8A7600);background:var(--surface-2);color:var(--ink2);font-size:calc(12px * var(--fz, 1));line-height:1.6;}',
+        '.result-again5{width:100%;min-height:52px;margin-bottom:8px;background:var(--hg-volt);border:1px solid #141416;color:#141416;font-size:calc(14.5px * var(--fz, 1));font-weight:800;letter-spacing:.03em;box-shadow:none;}',
         '.result-again5:active{background:#141416;border-color:#141416;color:var(--hg-volt);}',
         '.result-again-space{height:72px;}',
         '.result-foot.with-again5{padding-top:9px;}',
         '.q-gs{padding:2px 0 8px;}',
-        '.q-gs-kicker{font-family:var(--font-display);font-size:10px;letter-spacing:.14em;color:var(--ink3);}',
-        '.q-gs-pattern{margin-top:5px;padding-left:9px;border-left:3px solid var(--hg-volt);font-family:var(--font-jp);font-size:22px;font-weight:700;line-height:1.5;}',
-        '.q-gs-reading{margin-top:2px;padding-left:12px;color:var(--ink3);font-size:11.5px;}',
-        '.q-gs-meaning{margin-top:9px;color:var(--ink);font-size:14px;font-weight:700;line-height:1.6;}',
-        '.q-gs-label{margin:12px 0 4px;color:var(--ink3);font-family:var(--font-display);font-size:10px;letter-spacing:.12em;}',
-        '.q-gs-text{color:var(--ink2);font-size:12.5px;line-height:1.75;white-space:pre-wrap;}',
-        '.q-gs-ex{display:flex;align-items:flex-start;gap:8px;margin-top:10px;padding:9px;border:1px solid var(--line);background:var(--surface-2);font-family:var(--font-jp);font-size:14px;line-height:1.7;}',
+        '.q-gs-kicker{font-family:var(--font-display);font-size:calc(10px * var(--fz, 1));letter-spacing:.14em;color:var(--ink3);}',
+        '.q-gs-pattern{margin-top:5px;padding-left:9px;border-left:3px solid var(--hg-volt);font-family:var(--font-jp);font-size:calc(22px * var(--fz, 1));font-weight:700;line-height:1.5;}',
+        '.q-gs-reading{margin-top:2px;padding-left:12px;color:var(--ink3);font-size:calc(11.5px * var(--fz, 1));}',
+        '.q-gs-meaning{margin-top:9px;color:var(--ink);font-size:calc(14px * var(--fz, 1));font-weight:700;line-height:1.6;}',
+        '.q-gs-label{margin:12px 0 4px;color:var(--ink3);font-family:var(--font-display);font-size:calc(10px * var(--fz, 1));letter-spacing:.12em;}',
+        '.q-gs-text{color:var(--ink2);font-size:calc(12.5px * var(--fz, 1));line-height:1.75;white-space:pre-wrap;}',
+        '.q-gs-ex{display:flex;align-items:flex-start;gap:8px;margin-top:10px;padding:9px;border:1px solid var(--line);background:var(--surface-2);font-family:var(--font-jp);font-size:calc(14px * var(--fz, 1));line-height:1.7;}',
         '.q-gs-ex>span:first-child{flex:1;}',
         '.q-gs-close{width:100%;margin-top:12px;}'
       ].join('\n');
@@ -93,6 +115,7 @@
       return false;
     }
     var questions = spec.questions.slice();
+    var originUnitId = spec.unitId || (spec.originSpec && spec.originSpec.unitId) || '';
     session = {
       id: nowId(),
       kind: 'grammar',
@@ -107,6 +130,7 @@
       requeueCount: 0,
       startedAt: Date.now(),
       mode: spec.mode || 'micro',
+      combo: 0,
       originSpec: null,
       result: null
     };
@@ -114,7 +138,8 @@
       level: session.level,
       title: session.title,
       subtitle: session.subtitle,
-      mode: session.mode
+      mode: session.mode,
+      unitId: originUnitId
     };
     YQ.go('/quiz', !!spec.replace);
     return true;
@@ -141,6 +166,7 @@
       requeueCount: 0,
       startedAt: Date.now(),
       mode: spec.mode || 'drill',
+      combo: 0,
       originSpec: null,
       result: null
     };
@@ -335,7 +361,8 @@
       isKana: q.isKana, reading: q.reading, isJa: !!q.speak, mixed: !q.speak
     });
     return '<div class="drill-head' + (q.small || review ? ' small' : '') + '">' +
-      (q.speak ? YQ.esc(q.head) : YQ.formatInlineQuotes(q.head)) + ((q.head !== '🎧' || review) ? audio : '') + '</div>';
+      (q.speak ? YQ.esc(q.head) : YQ.formatInlineQuotes(q.head)) + ((q.head !== '🎧' || review) ? audio : '') +
+      (review ? '' : audioPillsHtml()) + '</div>';
   }
 
   function completedSentence(q) {
@@ -387,6 +414,20 @@
       (q.chineseOptions ? '' : YQ.speechButton('opt-speak', '朗读选项', text, { isJa: !q.drill, isKana: q.isKana })) + '</div>';
   }
 
+  // Compact inline speed / phrase-chunk pills. The shared runtime owns the
+  // data-act handlers, so these stay in sync wherever they are painted.
+  function audioPillsHtml() {
+    var rate = (YQ && typeof YQ.rateLabel === 'function') ? YQ.rateLabel() : '1.0×';
+    var chunkOn = !!(YQ && typeof YQ.isChunkSpeak === 'function' && YQ.isChunkSpeak());
+    return '<span class="q-audio-pills">' +
+      '<button type="button" class="q-audio-pill" data-act="cycleRate" aria-label="切换朗读速度，当前 ' +
+        YQ.esc(rate) + '">' + YQ.esc(rate) + '</button>' +
+      '<button type="button" class="q-audio-pill' + (chunkOn ? ' on' : '') +
+        '" data-act="toggleChunkSpeak" aria-pressed="' + (chunkOn ? 'true' : 'false') +
+        '" aria-label="切换断句朗读，当前' + (chunkOn ? '开' : '关') + '">断句·' + (chunkOn ? '开' : '关') + '</button>' +
+      '</span>';
+  }
+
   function microFeedbackHtml(q, ans) {
     if (!session || session.mode === 'exam' || !isCurrentLocked()) return '';
     if (ans === null || ans === undefined) return '';
@@ -399,7 +440,7 @@
     var listen = '';
     if (fullSentence && YQ.canSpeak && YQ.canSpeak(fullSentence, { isJa: true })) {
       listen = '<button type="button" class="q-micro-listen" data-act="microSpeak" data-text="' +
-        YQ.esc(fullSentence) + '">🔊 再听整句</button>';
+        YQ.esc(fullSentence) + '">' + YQ.speakerIcon() + ' 再听整句</button>';
     }
     var status = ok
       ? '<b class="q-micro-status ok">✓ 回答正确</b>'
@@ -415,6 +456,7 @@
     }
     return '<div class="q-micro-fb ' + (ok ? 'ok' : 'bad') + '">' +
       '<div class="q-micro-head">' + status + listen + '</div>' +
+      '<div class="q-micro-audio">' + audioPillsHtml() + '</div>' +
       (oneLine ? '<div class="q-micro-one"><b>核心</b>' + YQ.esc(oneLine) + '</div>' : '') +
       deepHtml +
       '</div>';
@@ -561,7 +603,7 @@
       '</div>' +
       '<div class="quiz-body" id="quiz-body">' +
         questionHtml(q, ans, session.index, total) +
-        (!q.drill ? YQ.speechButton('speak-line', '朗读完整题干', q.s, { isJa: true, showLabel: true }) : '') +
+        (!q.drill ? '<div class="q-speak-row">' + YQ.speechButton('speak-line', '朗读完整题干', q.s, { isJa: true, showLabel: true }) + audioPillsHtml() + '</div>' : '') +
       '</div>' +
       '<div class="quiz-foot hg-quiz-foot">' + footButtonsHtml(q, ans) + '</div>';
 
@@ -708,7 +750,19 @@
     if (!q || ans === null || ans === undefined || session.locked[index]) return false;
     if (q.t === 'order' && (!Array.isArray(ans) || ans.length !== q.o.length)) return false;
     session.locked[index] = true;
-    if (!isCorrect(q, ans)) requeueWrong(q, index);
+    var ok = isCorrect(q, ans);
+    if (ok) {
+      session.combo = (session.combo || 0) + 1;
+      if (global.YQ_SFX && global.YQ_SFX.correct) {
+        try { global.YQ_SFX.correct(session.combo); } catch (e) { /* audio never blocks */ }
+      }
+    } else {
+      session.combo = 0;
+      if (global.YQ_SFX && global.YQ_SFX.wrong) {
+        try { global.YQ_SFX.wrong(); } catch (e) { /* audio never blocks */ }
+      }
+      requeueWrong(q, index);
+    }
     YQ.haptic(12);
     repaint();
     speakCurrentSentence();
@@ -831,6 +885,13 @@
   YQ.action('quizExit', function () {
     YQ.confirm('退出练习？', '本次作答不会记录。', '退出').then(function (ok) {
       if (!ok) return;
+      var completed = !!(session && session._cpCompleted);
+      if (YQ && typeof YQ.stopSpeak === 'function') {
+        try { YQ.stopSpeak(); } catch (e) { /* ignore */ }
+      }
+      if (!completed && global.YQ && typeof global.YQ.cancelCampaignNode === 'function') {
+        try { global.YQ.cancelCampaignNode(); } catch (e2) { /* ignore */ }
+      }
       session = null;
       YQ.back('/home');
     });
@@ -933,6 +994,13 @@
       details: details
     };
 
+    if (!session._cpCompleted) {
+      session._cpCompleted = true;
+      if (global.YQ && typeof global.YQ.completeCampaignNode === 'function') {
+        global.YQ.completeCampaignNode('quiz');
+      }
+    }
+
     if (session.kind === 'grammar') {
       var entry = {
         id: session.id,
@@ -954,6 +1022,13 @@
     YQ.save(true);
     if (global.YQ && global.YQ.Progress && global.YQ.Progress.pulseGain) {
       global.YQ.Progress.pulseGain('grammar', { correct: correct, total: total, cleared: clearedCount });
+    }
+    var originUnitId = session.originSpec && session.originSpec.unitId;
+    if (originUnitId) {
+      try { global.localStorage.setItem('yq_unit_quiz_' + session.originSpec.unitId, '1'); } catch (e) { /* storage may be full */ }
+    }
+    if (global.YQ_SFX && global.YQ_SFX.victory) {
+      try { global.YQ_SFX.victory(); } catch (e2) { /* audio never blocks */ }
     }
     resultFilter = 'all';
     YQ.go('/result', true);
@@ -1224,8 +1299,11 @@
   });
 
   YQ.action('resultHome', function () {
+    if (YQ && typeof YQ.stopSpeak === 'function') {
+      try { YQ.stopSpeak(); } catch (e) { /* ignore */ }
+    }
     session = null;
-    YQ.back('/home');
+    YQ.go('/home', true);
   });
 
   YQ.action('microGrammar', function (el) {

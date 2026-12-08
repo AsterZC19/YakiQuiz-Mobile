@@ -24,6 +24,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
@@ -108,11 +109,13 @@ public final class JaTtsEngine {
     private static final int OUTPUT_SAMPLE_RATE = 24000;
     private static final int CACHE_LIMIT = 64;
     /**
-     * Persistent WAV + timings cache; survives process restarts. Bumped to v3 with the
-     * amp wake-up lead-in and the single-mora consonant tuning: v2 clips are the old
-     * renders whose き lost its /k/ to the speaker amp, so they must never be replayed.
+     * Persistent WAV + timings cache; survives process restarts. Bumped to v4 with the
+     * long-vowel (長音) fix: v3 clips stretched every consecutive vowel pair, so せい was
+     * rendered as two choppy beats "se - i" instead of a smooth long ē (and おう as
+     * "o - u"). Those cached WAVs must never be replayed; v4 regenerates them with the
+     * natural long-vowel flow.
      */
-    private static final String DISK_CACHE_DIR = "tts_wav_cache_v3";
+    private static final String DISK_CACHE_DIR = "tts_wav_cache_v4";
     private static final long DISK_CACHE_MAX_BYTES = 24L * 1024L * 1024L;
     private static final int DISK_EVICT_EVERY_WRITES = 20;
     private static final int DISK_WAV_MAX_BYTES = 8 * 1024 * 1024;
@@ -526,6 +529,10 @@ public final class JaTtsEngine {
             // v3 added the amp wake-up lead-in and the isolated-kana onset stretch, so every
             // v2 clip was rendered without them: replaying one would bring the clipped き back.
             deleteLegacy(new File(cacheRoot, "tts_wav_cache_v2"), "pre-wake-lead WAV cache");
+            // v4 stopped splitting Japanese long vowels (せい → "se - i", おう → "o - u"),
+            // so every v3 clip of がくせい / ありがとう carries the choppy hiatus stretch
+            // and must be regenerated instead of replayed.
+            deleteLegacy(new File(cacheRoot, "tts_wav_cache_v3"), "choppy long-vowel WAV cache");
         }
     }
 
@@ -925,6 +932,13 @@ public final class JaTtsEngine {
      * keeps them two separate sounds, and for very short words a wider pitch step plus a
      * slightly slower reading makes the accent kernel audible instead of flat.
      *
+     * <p>Japanese long vowels (長音) are the deliberate exception: same-vowel pairs
+     * (aa/ii/uu/ee/oo), {@code e+i} (せい in がくせい / せんせい / きれい) and {@code o+u}
+     * (おう in ありがとう / おはよう / がっこう) are single smooth long vowels, so
+     * {@link #isTrueVowelHiatus(String, String)} excludes them from both the two-beat
+     * stretch and the short-word vowel floor. Stretching them split がくせい into a
+     * choppy "se - i" instead of a natural gaku-sē.
+     *
      * <p>Only the query is changed; {@link #extractTimingsJson(AudioQuery)} runs on the
      * tuned values, so the karaoke timeline still matches the rendered audio.
      *
@@ -965,16 +979,28 @@ public final class JaTtsEngine {
                 Mora curr = moras.get(i);
                 if (curr == null || !isPureVowel(curr.vowel)) continue;
 
+                // A bare vowel right after another mora is either a genuine hiatus
+                // (あお, あう, あい, いえ) or the second half of a Japanese long vowel
+                // (長音: aa/ii/uu/ee/oo, e+i as in せい, o+u as in おう). Only a true
+                // hiatus gets the two-beat stretch; a long vowel must stay one smooth
+                // sound, so がくせい flows as gaku-sē, never as choppy "se - i".
+                boolean secondOfLongVowel = false;
                 if (i > 0 && (curr.consonant == null || curr.consonant.isEmpty())) {
-                    // Bare vowel right after another mora: never let it glide into the
-                    // previous vowel. Both sides get a full beat.
                     Mora prev = moras.get(i - 1);
                     if (prev != null) {
-                        prev.vowelLength = Math.max(prev.vowelLength, HIATUS_PREV_VOWEL_SECONDS);
-                        curr.vowelLength = Math.max(curr.vowelLength, HIATUS_CURR_VOWEL_SECONDS);
+                        if (isTrueVowelHiatus(prev.vowel, curr.vowel)) {
+                            // Never let the two distinct vowels glide into each other:
+                            // both sides get a full beat.
+                            prev.vowelLength = Math.max(prev.vowelLength, HIATUS_PREV_VOWEL_SECONDS);
+                            curr.vowelLength = Math.max(curr.vowelLength, HIATUS_CURR_VOWEL_SECONDS);
+                        } else if (isPureVowel(prev.vowel)) {
+                            secondOfLongVowel = true;
+                        }
                     }
                 }
-                if (totalMoras <= SHORT_WORD_MORAS) {
+                // The general short-word floor must not inflate the second mora of a
+                // long vowel either, or せい / おう would regain a fake second beat.
+                if (totalMoras <= SHORT_WORD_MORAS && !secondOfLongVowel) {
                     curr.vowelLength = Math.max(curr.vowelLength, SHORT_WORD_VOWEL_SECONDS);
                 }
             }
@@ -1075,6 +1101,37 @@ public final class JaTtsEngine {
     private static boolean isPureVowel(String vowel) {
         return "a".equals(vowel) || "i".equals(vowel) || "u".equals(vowel)
                 || "e".equals(vowel) || "o".equals(vowel);
+    }
+
+    /**
+     * True only for a genuine vowel hiatus (連母音): two adjacent morae whose vowels are
+     * distinct sounds that must stay separate beats, as in あお (a+o), あう (a+u),
+     * あい (a+i), いえ (i+e), いう (i+u), うえ (u+e) and おい (o+i).
+     *
+     * <p>Japanese long vowels (長音) are NOT hiatuses and must never be split into two
+     * choppy beats:
+     * <ul>
+     *   <li>same-vowel pairs: aa (おかあさん), ii (いいえ), uu (くうき), ee (おねえさん),
+     *       oo (おおきい) — one smooth long vowel;</li>
+     *   <li>{@code e+i}: せい in がくせい / せんせい / きれい / えいが is pronounced as a
+     *       smooth long ē, never "se - i";</li>
+     *   <li>{@code o+u}: おう in ありがとう / おはよう / がっこう / きょう is a smooth
+     *       long ō, never "o - u".</li>
+     * </ul>
+     *
+     * <p>Both inputs are normalized to lower case ({@link Locale#ROOT}); anything that is
+     * not one of the five voiced vowels (ん {@code "N"}, っ {@code "cl"}, devoiced
+     * {@code "I"}/{@code "U"}) disqualifies the pair.
+     */
+    private static boolean isTrueVowelHiatus(String prevVowel, String currVowel) {
+        if (prevVowel == null || currVowel == null) return false;
+        String p = prevVowel.toLowerCase(Locale.ROOT);
+        String c = currVowel.toLowerCase(Locale.ROOT);
+        if (!isPureVowel(p) || !isPureVowel(c)) return false;
+        if (p.equals(c)) return false;                    // aa / ii / uu / ee / oo
+        if (p.equals("e") && c.equals("i")) return false; // せい → smooth long ē
+        if (p.equals("o") && c.equals("u")) return false; // おう → smooth long ō
+        return true;
     }
 
     private static double saneSeconds(double value) {

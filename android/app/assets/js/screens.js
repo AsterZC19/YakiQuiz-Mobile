@@ -21,6 +21,15 @@
 
   function esc(s) { return YQ.esc(s); }
 
+  // Monochrome slow-playback icon: prefer the shared runtime helper when it
+  // exists, otherwise fall back to a crisp inline clock SVG (currentColor).
+  function slowIconHtml() {
+    if (global.YQ && typeof global.YQ.slowIcon === 'function') {
+      try { return global.YQ.slowIcon(); } catch (e) { /* fall through */ }
+    }
+    return '<svg class="ico-slow" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+  }
+
   var STAGES = [
     { id: 'S0', label: 'S0 零基础' },
     { id: 'N5', label: 'N5 入门' },
@@ -95,6 +104,20 @@
   var practiceMicroLevel = '';
   var lessonMicro = { id: null, index: 0, answers: {}, view: 'micro', deck: null, guideTried: false };
   var s0Drill = { index: 0, done: false, timer: null };
+  var lessonAid = 'kana';
+  var lookupTab = 'kana';
+  var lookupKanjiLevel = 'ALL';
+  var lookupKanjiQuery = '';
+  var lookupKanjiShown = 120;
+  // Campaign node lifecycle — two strictly separate states:
+  //   campaignActiveCtx    = a node the user merely ENTERED (in progress).
+  //                          Backing out NEVER auto-clears it.
+  //   campaignCompletedKey = set ONLY by YQ.completeCampaignNode() upon a
+  //                          GENUINE completion; consumed once by /home to
+  //                          play the Stage Clear celebration.
+  var campaignActiveCtx = null;      // { key: 'yq_unit_kana_a', kind: 'kana' }
+  var campaignCompletedKey = null;
+  var campaignStagePick = '';
 
   var MICRO_CSS = [
     '.hg-micro-hero,.hg-hero-drill{position:relative;margin:0 0 14px;padding:20px 18px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-left:3px solid var(--hg-volt-d, #9EA800);box-shadow:0 2px 10px rgba(0,0,0,0.03);}',
@@ -109,7 +132,7 @@
     '.btn.hg-micro-cta{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;padding:0 12px;border:1px solid rgba(0,0,0,0.12);background:var(--hg-volt);color:#141416;font-size:15.5px;font-weight:700;line-height:1.25;letter-spacing:.01em;white-space:nowrap;box-shadow:none;}',
     '.btn.hg-micro-cta:active{background:var(--hg-volt);border-color:rgba(0,0,0,0.22);color:#141416;opacity:.88;}',
     '.hg-micro-meta{position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:8px;margin-top:9px;font-family:var(--font-mono);font-size:9.5px;letter-spacing:.04em;color:var(--ink3);}',
-    '.hg-micro-meta span::before{content:"// ";color:var(--ink3);}',
+    '.hg-micro-meta span{color:var(--ink3);}',
     '.hg-drill-progress{font-family:var(--font-mono);font-size:10px;letter-spacing:.04em;color:var(--ink3);}',
     '.hg-drill-next{position:relative;z-index:1;margin:0 0 12px;padding:8px 10px;border:1px solid var(--line);background:var(--bg, #F5F6F3);font-size:11.5px;line-height:1.5;color:var(--ink);}',
     '.hg-drill-next b{color:var(--ink);font-family:var(--font-jp);font-size:13px;font-weight:700;}',
@@ -161,39 +184,43 @@
     '.ls-segbar i.done{background:var(--ink2);}',
     '.ls-segbar i.on{background:var(--hg-volt);}',
     '.ls-progress-meta{display:flex;justify-content:space-between;gap:10px;margin-top:5px;font-family:var(--font-mono);font-size:10px;color:var(--ink3);letter-spacing:.03em;}',
-    '.pad.lesson-micro{padding-top:0;padding-bottom:calc(104px + env(safe-area-inset-bottom));}',
-    '.lesson-micro .ls-topbar{padding-top:calc(10px + env(safe-area-inset-top));}',
-    '.lesson-micro-card{display:flex;flex-direction:column;min-height:330px;padding:16px 15px;margin:0 0 12px;background:var(--card);border:1px solid var(--line);border-top:3px solid var(--hg-volt);box-shadow:var(--shadow);}',
+    /* One-screen micro lesson: the pad fills the viewport and the card flexes
+       into the space above the fixed .ls-footer, so the audio bar always lands
+       in the thumb zone without scrolling (390x844 audit). */
+    '.pad.lesson-micro{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;padding-top:0;padding-bottom:calc(104px + env(safe-area-inset-bottom));}',
+    '.lesson-micro .ls-topbar{flex:none;padding-top:calc(10px + env(safe-area-inset-top));}',
+    '.lesson-micro .ls-progress{flex:none;}',
+    '.lesson-micro-card{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;padding:16px 15px;margin:0 0 12px;background:var(--card);border:1px solid var(--line);border-top:3px solid var(--hg-volt);box-shadow:var(--shadow);}',
     '.lmc-kicker{display:block;font-family:var(--font-display);font-size:10px;font-weight:700;letter-spacing:.18em;color:var(--ink3);}',
-    '.lmc-title{margin:6px 0;font-size:22px;line-height:1.35;font-weight:800;letter-spacing:.01em;color:var(--ink);}',
-    '.lmc-sub{margin:0 0 10px;font-size:13px;line-height:1.65;color:var(--ink2);}',
-    '.lmc-pills{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 10px;}',
+    '.lmc-title{margin:4px 0;font-size:22px;line-height:1.35;font-weight:800;letter-spacing:.01em;color:var(--ink);}',
+    '.lmc-sub{margin:0 0 8px;font-size:13px;line-height:1.6;color:var(--ink2);}',
+    '.lmc-pills{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 8px;}',
     '.lmc-pills span{padding:2px 7px;border:1px solid var(--line);background:var(--surface-soft);font-family:var(--font-mono);font-size:9.5px;color:var(--ink3);}',
-    '.lmc-goal{padding:10px 11px;margin:2px 0 10px;background:var(--signal-tint);border-left:3px solid var(--hg-volt);}',
+    '.lmc-goal{padding:9px 11px;margin:10px 0;background:var(--signal-tint);border-left:3px solid var(--hg-volt);}',
     '.lmc-goal b{display:block;font-size:10.5px;letter-spacing:.08em;color:var(--ink3);}',
-    '.lmc-goal span{display:block;margin-top:3px;font-size:13px;line-height:1.6;color:var(--ink);}',
-    '.lmc-body{margin:0 0 10px;font-size:14px;line-height:1.75;color:var(--ink-body);}',
-    '.lmc-ex{padding:11px 12px;margin:8px 0 10px;background:var(--surface-soft);border:1px solid var(--line);border-left:3px solid var(--ink);}',
+    '.lmc-goal span{display:block;margin-top:3px;font-size:13px;line-height:1.5;color:var(--ink);}',
+    '.lmc-body{margin:0 0 10px;font-size:14px;line-height:1.7;color:var(--ink-body);}',
+    '.lmc-ex{padding:10px 12px;margin:10px 0;background:var(--surface-soft);border:1px solid var(--line);border-left:3px solid var(--ink);}',
     '.lmc-ex-label{margin-bottom:4px;font-family:var(--font-display);font-size:9.5px;font-weight:700;letter-spacing:.12em;color:var(--ink3);}',
-    '.lmc-jp{font-family:var(--font-jp);font-size:18px;line-height:1.8;color:var(--ink);word-break:break-word;}',
+    '.lmc-jp{font-family:var(--font-jp);font-size:18px;line-height:1.6;color:var(--ink);word-break:break-word;}',
     '.lmc-rd{margin-top:2px;font-family:var(--font-jp);font-size:11.5px;line-height:1.5;color:var(--ink3);}',
     '.lmc-cn{margin-top:3px;font-size:12.5px;line-height:1.55;color:var(--ink2);}',
-    '.lmc-speak,.lesson-micro-card .lmc-speak{width:100%;min-height:42px;margin-top:auto;background:var(--bg, #F5F6F3);color:var(--ink);border:1px solid var(--line);font-size:13.5px;font-weight:600;box-shadow:none;}',
+    '.lmc-speak,.lesson-micro-card .lmc-speak{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:42px;margin-top:auto;background:var(--bg, #F5F6F3);color:var(--ink);border:1px solid var(--line);font-size:13.5px;font-weight:600;box-shadow:none;}',
     '.lmc-speak:active,.lesson-micro-card .lmc-speak:active{background:var(--surface-soft);color:var(--ink);border-color:var(--line-strong);}',
     '.lmc-actions{display:flex;flex-direction:column;gap:8px;margin-top:12px;}',
     '.lmc-actions .btn{width:100%;min-height:48px;}',
-    '.lmc-words{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 2px;}',
+    '.lmc-words{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 2px;}',
     '.lmc-word{padding:4px 8px;border:1px solid var(--line);background:var(--card);font-size:11.5px;color:var(--ink2);}',
     '.lmc-word em{font-style:normal;margin-left:3px;font-size:10px;color:var(--ink3);}',
     '.lmc-hint{margin-top:8px;font-family:var(--font-mono);font-size:9.5px;line-height:1.5;color:var(--ink3);}',
-    '.ls-check{padding:10px 0 0;margin:0 0 12px;border-top:1px dashed var(--line);}',
+    '.ls-check{padding:8px 0 0;margin:0 0 10px;border-top:1px dashed var(--line);}',
     '.ls-check:first-of-type{padding-top:0;border-top:0;}',
     '.ls-check-head{display:flex;align-items:flex-start;gap:7px;margin-bottom:7px;}',
     '.ls-check-no{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;background:var(--ink);color:var(--card);font-family:var(--font-display);font-size:11px;font-weight:700;}',
     '.ls-check-head b{font-size:14px;line-height:1.55;font-weight:700;color:var(--ink);}',
     '.ls-listen{align-self:flex-start;margin:0 0 8px;padding:5px 9px;border:1px solid var(--line);background:var(--surface-soft);font-size:11.5px;font-weight:700;color:var(--ink2);}',
     '.ls-opt-list{display:grid;grid-template-columns:1fr;gap:6px;}',
-    '.ls-opt{display:flex;align-items:flex-start;gap:8px;width:100%;padding:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:13px;line-height:1.5;text-align:left;}',
+    '.ls-opt{display:flex;align-items:flex-start;gap:8px;width:100%;padding:9px 10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:13px;line-height:1.5;text-align:left;}',
     '.ls-opt .ls-opt-mark{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border:1px solid var(--line-strong);font-family:var(--font-display);font-size:10px;font-weight:700;color:var(--ink3);}',
     '.ls-opt.ok{border-color:var(--ok);background:var(--green-bg);color:var(--green);}',
     '.ls-opt.ok .ls-opt-mark{border-color:var(--ok);background:var(--ok);color:#fff;}',
@@ -311,9 +338,12 @@
     '.s0d-card .s0d-kara.kara-box{width:100%;margin:20px 0 10px;padding:0;border:0;background:transparent;color:var(--ink);font-family:var(--font-jp);font-size:clamp(30px, 9vw, 46px);font-weight:600;line-height:1.55;letter-spacing:.05em;text-align:center;}',
     '.s0d-card .s0d-kara .mo{display:inline-block;padding:0 1px;}',
     '.s0d-reading{margin:0 0 6px;font-family:var(--font-jp);font-size:calc(12px * var(--fz));line-height:1.5;letter-spacing:.04em;color:var(--ink3);}',
-    '.s0d-zh{margin:8px 0 24px;font-size:calc(14px * var(--fz));line-height:1.65;color:var(--ink2);}',
+    '.s0d-zh{margin:8px 0 18px;font-size:calc(14px * var(--fz));line-height:1.65;color:var(--ink2);}',
     '.s0d-audio{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;max-width:360px;}',
-    '.s0d-audio .btn{width:100%;min-height:48px;font-size:calc(13px * var(--fz));}',
+    '.s0d-audio .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:48px;font-size:calc(13px * var(--fz));}',
+    /* Audio dock lives in the bottom CTA zone: 标准音 / 0.72× 慢速 / 下一句 all
+       sit in the one-handed thumb arc on a 390x844 screen, zero scroll. */
+    '.s0d-cta-zone .s0d-audio{max-width:none;margin:0 0 10px;}',
     '.s0d-cta-zone{flex:0 0 auto;width:100%;max-width:420px;margin:0 auto;}',
     '.btn.s0d-next{width:100%;min-height:56px;border:1px solid var(--hg-volt);background:var(--hg-volt);color:#141416;font-size:calc(16px * var(--fz));font-weight:800;line-height:1.2;letter-spacing:.03em;}',
     '.btn.s0d-next:active{background:var(--hg-volt);border-color:var(--hg-volt);color:#141416;opacity:.88;}',
@@ -332,13 +362,213 @@
     '@media(prefers-reduced-motion:reduce){.hm-path-node.current{animation:none;box-shadow:0 0 0 4px var(--hg-volt-bg, rgba(212, 225, 0, 0.14));}}'
   ].join('');
 
+  // =====================================================================
+  // YakiQuiz 4.0 — vertical campaign map / unified lookup / lesson aid
+  // =====================================================================
+  var YQ40_CSS = [
+    '/* /home vertical campaign map */',
+    '.cp-home{padding-top:12px;}',
+    '.cp-header{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--bg);padding:10px 0;margin:0 0 12px;border-bottom:1px solid var(--line);}',
+    '.cp-stage-pill{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 10px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink);font-size:12px;font-weight:800;letter-spacing:.02em;white-space:nowrap;}',
+    '.cp-stage-pill:active{border-color:var(--hg-volt);}',
+    '.cp-stage-code{font-family:var(--font-display);letter-spacing:.08em;}',
+    '.cp-stage-name{color:var(--ink2);font-weight:700;}',
+    '.cp-caret{color:var(--ink3);font-size:10px;}',
+    '.cp-head-actions{display:flex;align-items:center;gap:5px;min-width:0;}',
+    '.cp-chip{display:inline-flex;align-items:center;gap:4px;min-height:36px;padding:0 9px;border:1px solid var(--line);background:var(--card);color:var(--ink2);font-family:var(--font-mono);font-size:10.5px;font-weight:700;letter-spacing:0;white-space:nowrap;}',
+    '.cp-chip:active{border-color:var(--hg-volt);color:var(--ink);}',
+    '.cp-chip b{font-family:var(--font-sans);font-size:12px;color:var(--ink);}',
+    '.cp-map{display:flex;flex-direction:column;gap:14px;}',
+    '.cp-unit{border:1px solid var(--line);background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,0.03);}',
+    '.cp-unit.is-current{border-color:var(--signal-border);box-shadow:0 0 0 1px var(--signal-border);}',
+    '.cp-unit-head{display:flex;align-items:center;gap:8px;padding:10px 11px;border-bottom:1px solid var(--line);background:var(--surface-soft);}',
+    '.cp-unit-code{flex:none;font-family:var(--font-display);font-size:9.5px;font-weight:800;letter-spacing:.12em;color:var(--gold);white-space:nowrap;}',
+    '.cp-unit-title{flex:1 1 auto;min-width:0;font-size:13px;font-weight:800;line-height:1.4;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+    '.cp-unit-count{flex:none;font-family:var(--font-mono);font-size:9.5px;font-weight:700;color:var(--ink3);white-space:nowrap;}',
+    '.cp-unit-count.done{color:var(--green);}',
+    '.cp-unit-body{position:relative;padding:12px 11px 12px 53px;}',
+    '.cp-unit-body::before{content:"";position:absolute;left:72px;top:22px;bottom:22px;width:2px;background:var(--line-strong);}',
+    '.cp-node-row{position:relative;display:flex;align-items:center;gap:7px;margin:0 0 8px;}',
+    '.cp-node-row:last-child{margin-bottom:0;}',
+    '.cp-node-row.z2{transform:translateX(24px);width:calc(100% - 24px);}',
+    '.cp-node-btn{display:flex;align-items:center;gap:9px;flex:1 1 auto;min-width:0;min-height:56px;padding:7px 9px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-align:left;}',
+    '.cp-node-emblem{display:inline-flex;align-items:center;justify-content:center;flex:none;width:38px;height:38px;border:1px solid var(--line-strong);background:var(--surface-soft);color:var(--ink3);font-family:var(--font-display);font-size:12px;font-weight:800;line-height:1;}',
+    '.cp-node-text{flex:1 1 auto;min-width:0;}',
+    '.cp-node-text b{display:block;font-size:13px;font-weight:800;line-height:1.35;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+    '.cp-node-text em{display:block;margin-top:2px;font-style:normal;font-family:var(--font-mono);font-size:9.5px;line-height:1.35;letter-spacing:.02em;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+    '.cp-node-row.done .cp-node-btn{border-color:var(--green-border);background:var(--green-bg);}',
+    '.cp-node-row.done .cp-node-emblem{border-color:var(--green);background:var(--green);color:#FFFFFF;}',
+    ':root[data-theme="dark"] .cp-node-row.done .cp-node-emblem{color:#101012;}',
+    '.cp-node-row.active .cp-node-btn{border:2px solid var(--hg-volt);background:var(--card);box-shadow:0 0 0 3px var(--hg-volt-bg, rgba(212,225,0,.14));}',
+    '.cp-node-row.active .cp-node-emblem{border-color:var(--hg-volt);background:var(--hg-volt);color:#141416;animation:cpNodePulse 2.4s ease-in-out infinite;}',
+    '.cp-node-row.todo .cp-node-btn{border-style:dashed;background:transparent;opacity:.86;}',
+    '.cp-start{flex:none;min-height:44px;padding:0 9px;border:1px solid rgba(0,0,0,0.12);background:var(--hg-volt);color:#141416;font-size:11.5px;font-weight:800;letter-spacing:.02em;box-shadow:0 3px 0 #9EA800;white-space:nowrap;}',
+    '.cp-start:active{transform:translateY(2px);box-shadow:0 1px 0 #9EA800;}',
+    '@keyframes cpNodePulse{0%,100%{box-shadow:0 0 0 3px var(--hg-volt-bg, rgba(212,225,0,.14));}50%{box-shadow:0 0 0 7px var(--hg-volt-bg, rgba(212,225,0,.14));}}',
+    '.cp-shortcuts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:18px 0 4px;}',
+    '.cp-shortcut{min-height:40px;padding:0 8px;border:1px solid var(--line);background:transparent;color:var(--ink2);font-size:11.5px;font-weight:700;letter-spacing:.01em;white-space:nowrap;}',
+    '.cp-shortcut:active{border-color:var(--hg-volt);color:var(--ink);}',
+    '@media(max-width:360px){.cp-chip{font-size:9.5px;padding:0 7px;}.cp-node-text b{font-size:12px;}.cp-start{font-size:10.5px;padding:0 7px;}.cp-shortcut{font-size:10.5px;}}',
+    '@media(prefers-reduced-motion:reduce){.cp-node-row.active .cp-node-emblem{animation:none;}}',
+    '/* /lookup unified reference hub */',
+    '.lookup-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 0 10px;}',
+    '.lookup-head h1{margin:0;font-size:19px;font-weight:800;letter-spacing:.01em;color:var(--ink);}',
+    '.lookup-head span{font-family:var(--font-mono);font-size:10px;color:var(--ink3);}',
+    '.lookup-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:0 0 12px;padding:3px;border:1px solid var(--line);background:var(--bg2,#ECEEE9);}',
+    '.lookup-seg button{min-height:42px;padding:0 4px;border:1px solid transparent;background:transparent;color:var(--ink2);font-size:12px;font-weight:700;letter-spacing:.01em;}',
+    '.lookup-seg button.on{background:var(--card);color:var(--ink);font-weight:800;border-color:var(--line);box-shadow:0 1px 3px rgba(0,0,0,0.05);}',
+    '.lookup-panel{border:1px solid var(--line);background:var(--card);padding:10px;}',
+    '.lookup-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:0 0 8px;}',
+    '.lookup-toolbar .chip,.lookup-toolbar .tab-chip{min-height:28px;}',
+    '.lookup-search{width:100%;margin:0 0 8px;}',
+    '.lookup-count{margin:0 0 8px;font-family:var(--font-mono);font-size:9.5px;letter-spacing:.02em;color:var(--ink3);}',
+    '.lookup-group{margin:0 0 12px;}',
+    '.lookup-group-hd{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 0 5px;padding:0 1px;font-size:10.5px;font-weight:800;color:var(--ink2);}',
+    '.lookup-group-hd span{font-family:var(--font-mono);font-size:9px;font-weight:600;color:var(--ink3);}',
+    '.lookup-kana-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;}',
+    '.lookup-kana-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:54px;padding:4px 2px;border:1px solid var(--line);background:var(--card);color:var(--ink);}',
+    '.lookup-kana-cell:active{border-color:var(--hg-volt);background:var(--signal-tint);}',
+    '.lookup-kana-cell .k{font-family:var(--font-jp);font-size:21px;font-weight:700;line-height:1.1;}',
+    '.lookup-kana-cell .kata{font-family:var(--font-jp);font-size:14px;line-height:1.2;color:var(--ink2);}',
+    '.lookup-kana-cell .r{font-family:var(--font-mono);font-size:8.5px;line-height:1.3;color:var(--ink3);letter-spacing:0;}',
+    '.lookup-kana-empty{min-height:54px;border:1px dashed var(--line);background:transparent;}',
+    '.lookup-kanji-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:4px;}',
+    '.lookup-kanji{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:78px;padding:5px 3px;border:1px solid var(--line);background:var(--card);color:var(--ink);}',
+    '.lookup-kanji:active{border-color:var(--hg-volt);background:var(--signal-tint);}',
+    '.lookup-kanji b{font-family:var(--font-jp);font-size:28px;line-height:1.05;font-weight:700;}',
+    '.lookup-kanji span{display:block;margin-top:3px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:8.5px;line-height:1.3;color:var(--ink3);}',
+    '.lookup-kanji em{display:block;font-style:normal;font-family:var(--font-mono);font-size:8px;line-height:1.3;color:var(--ink3);}',
+    '.lookup-more{width:100%;margin-top:8px;}',
+    '/* lesson formula + script aid */',
+    '.lmc-formula{position:relative;margin:10px 0;padding:8px 11px 8px 13px;border:1px solid var(--line);border-left:3px solid var(--hg-volt);background:var(--surface-soft);}',
+    '.lmc-formula span{display:block;font-family:var(--font-display);font-size:9.5px;font-weight:800;letter-spacing:.12em;color:var(--ink3);}',
+    '.lmc-formula b{display:block;margin-top:3px;font-family:var(--font-jp);font-size:17px;line-height:1.5;font-weight:800;color:var(--ink);word-break:break-word;}',
+    /* Monochrome slow-playback clock icon (inline SVG fallback for YQ.slowIcon). */
+    '.ico-slow{display:inline-block;width:15px;height:15px;vertical-align:-0.22em;flex:none;color:inherit;pointer-events:none;}',
+    '.lmc-romaji{margin-top:2px;font-family:var(--font-mono);font-size:10.5px;line-height:1.5;letter-spacing:.02em;color:var(--ink3);}',
+    '.lmc-audio{margin-top:auto;}',
+    '.ls-top-actions{display:flex;flex:none;align-items:center;gap:5px;}',
+    '.ls-aid-btn{min-height:38px;padding:0 8px;font-size:10.5px;font-weight:800;white-space:nowrap;}',
+    '/* settings visual controls */',
+    '.fz-visual-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:8px;}',
+    '.fz-visual-seg .seg-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:58px;padding:5px 3px;font-size:16px;font-weight:800;line-height:1.2;}',
+    '.fz-visual-seg .seg-btn small{font-size:9px;font-weight:600;color:var(--ink3);letter-spacing:.02em;}',
+    '.fz-visual-seg .seg-btn.on small{color:var(--ink2);}',
+    /* Crystal-clear A- / A / A+ stack: oversized glyph on top, plain label below. */
+    '.fz-visual-seg .fz-vbtn b{font-family:var(--font-display);font-size:17px;font-weight:800;line-height:1.1;letter-spacing:0;}',
+    '.fz-visual-seg .fz-vbtn span{display:block;font-size:9.5px;font-weight:600;color:var(--ink3);letter-spacing:.02em;}',
+    '.fz-visual-seg .fz-vbtn.on{background:var(--hg-volt);border-color:var(--hg-volt);color:#141416;}',
+    '.fz-visual-seg .fz-vbtn.on b,.fz-visual-seg .fz-vbtn.on span{color:#141416;}',
+    '.set-rate-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:6px;}',
+    '.set-rate-btn{min-height:38px;padding:0 3px;border:1px solid var(--line);background:var(--card);color:var(--ink2);font-family:var(--font-mono);font-size:11px;font-weight:700;}',
+    '.set-rate-btn.on{background:var(--hg-volt);border-color:var(--hg-volt);color:#141416;font-weight:800;}',
+    '.set-state{display:inline-flex;align-items:center;gap:4px;font-family:var(--font-mono);font-size:10.5px;font-weight:700;color:var(--ink3);}',
+    '.set-state.on{color:var(--green);}'
+  ].join('');
+
+  // =====================================================================
+  // Zen one-screen /home + /roadmap + Stage Clear celebration styles.
+  // Every new font-size obeys calc(Npx * var(--fz, 1)) so A- / A / A+
+  // scaling stays clean on all three surfaces. 0px radius everywhere.
+  // =====================================================================
+  var ZEN_CSS = [
+    '/* /home — zen one-screen start (zero scroll at 390x844 and 360x780) */',
+    /* Trim the shared 78px bottom reserve to the real 68px thumb-nav height
+       on /home only; the selector out-specifics app.css's :not() rule. */
+    'body[data-route="/home"]:not(.immersive):not(.writing) #view{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px));}',
+    '.cp-zen{display:flex;flex-direction:column;justify-content:space-between;gap:12px;height:calc(100vh - 56px - 68px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));height:calc(100dvh - 56px - 68px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));min-height:0;padding:10px 18px 4px;overflow:hidden;}',
+    '.cp-zen-status{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px;}',
+    '.cp-zen-status-left{display:flex;align-items:center;gap:8px;min-width:0;}',
+    '.cp-zen-stage{display:inline-flex;align-items:center;gap:5px;flex:none;min-height:30px;padding:0 9px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink);font-size:calc(11.5px * var(--fz,1));font-weight:700;white-space:nowrap;}',
+    '.cp-zen-stage b{font-family:var(--font-display);letter-spacing:.08em;}',
+    '.cp-zen-stage span{color:var(--ink2);}',
+    '.cp-zen-caret{font-style:normal;color:var(--ink3);font-size:calc(9px * var(--fz,1));}',
+    '.cp-zen-count{flex:none;font-family:var(--font-mono);font-size:calc(10.5px * var(--fz,1));color:var(--ink3);white-space:nowrap;}',
+    '.cp-zen-today{flex:none;display:inline-flex;align-items:center;min-height:30px;padding:0 10px;border:1px solid var(--line);background:var(--card);color:var(--ink2);font-family:var(--font-mono);font-size:calc(10.5px * var(--fz,1));font-weight:700;white-space:nowrap;}',
+    '.cp-zen-today:active,.cp-zen-stage:active{border-color:var(--hg-volt);color:var(--ink);}',
+    '.cp-zen-focus{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;min-height:0;}',
+    '.cp-zen-card{width:100%;max-width:420px;margin:0 auto;padding:22px 18px 20px;border:1px solid var(--line);border-top:3px solid var(--hg-volt);background:var(--card);box-shadow:0 2px 10px rgba(0,0,0,0.03);text-align:center;}',
+    '.cp-zen-kicker{display:block;font-family:var(--font-display);font-size:calc(11px * var(--fz,1));font-weight:700;line-height:1.5;letter-spacing:.06em;color:var(--ink3);}',
+    '.cp-zen-title{margin:8px 0 6px;font-size:calc(24px * var(--fz,1));font-weight:800;line-height:1.3;color:var(--ink);overflow-wrap:anywhere;}',
+    '.cp-zen-sub{margin:0;font-size:calc(13px * var(--fz,1));line-height:1.6;color:var(--ink2);}',
+    '.cp-zen-rail{display:flex;align-items:flex-start;justify-content:center;margin:20px auto 0;max-width:340px;}',
+    '.cp-zen-step{flex:0 0 84px;display:flex;flex-direction:column;align-items:center;gap:7px;min-width:0;}',
+    '.cp-zen-node{display:inline-flex;align-items:center;justify-content:center;flex:none;width:38px;height:38px;padding:0;border:1px solid var(--line-strong);background:var(--bg2,#ECEEE9);color:var(--ink3);font-family:var(--font-display);font-size:calc(12px * var(--fz,1));font-weight:800;line-height:1;}',
+    '.cp-zen-node:active{transform:translateY(1px);}',
+    '.cp-zen-node.done{border-color:#10B981;background:#10B981;color:#FFFFFF;}',
+    '.cp-zen-node.current{border-color:var(--hg-volt);background:var(--hg-volt);color:#141416;box-shadow:0 0 0 3px var(--hg-volt-bg,rgba(212,225,0,.14));}',
+    '.cp-zen-stepname{display:block;max-width:100%;font-size:calc(10px * var(--fz,1));font-weight:600;line-height:1.3;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+    '.cp-zen-step.done .cp-zen-stepname{color:#10B981;}',
+    '.cp-zen-step.current .cp-zen-stepname{color:var(--ink);font-weight:700;}',
+    '.cp-zen-line{flex:1 1 auto;min-width:12px;height:2px;margin-top:18px;background:var(--line);}',
+    '.cp-zen-line.done{background:#10B981;}',
+    '.cp-zen-actions{flex:0 0 auto;display:flex;flex-direction:column;gap:10px;width:100%;max-width:420px;margin:0 auto;}',
+    '.cp-zen-cta{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:58px;padding:0 16px;border:1px solid rgba(0,0,0,0.12);background:var(--hg-volt);color:#141416;font-size:calc(17px * var(--fz,1));font-weight:800;line-height:1.2;letter-spacing:.02em;box-shadow:0 3px 0 #8F9A00;}',
+    '.cp-zen-cta:active{transform:translateY(2px);box-shadow:0 1px 0 #8F9A00;}',
+    '.cp-zen-roadmap{display:flex;align-items:center;gap:8px;width:100%;min-height:46px;padding:0 14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:calc(13.5px * var(--fz,1));font-weight:700;text-align:left;}',
+    '.cp-zen-roadmap:active{border-color:var(--hg-volt);}',
+    '.cp-zen-rm-count{margin-left:auto;flex:none;font-family:var(--font-mono);font-size:calc(11px * var(--fz,1));font-weight:600;color:var(--ink3);white-space:nowrap;}',
+    '@media(max-width:360px){.cp-zen{padding-left:15px;padding-right:15px;}.cp-zen-step{flex-basis:76px;}.cp-zen-card{padding:18px 14px 16px;}.cp-zen-count{font-size:calc(9.5px * var(--fz,1));}}',
+    '@media(max-height:700px){.cp-zen-card{padding:16px 16px 14px;}.cp-zen-rail{margin-top:14px;}.cp-zen-title{margin:6px 0 4px;}}',
+    '/* /roadmap — full vertical campaign map with sticky back bar */',
+    '.cp-rm-top{position:sticky;top:calc(50px + env(safe-area-inset-top,0px));z-index:22;display:flex;align-items:center;gap:10px;margin:-16px -18px 12px;padding:9px 18px;background:var(--bg);border-bottom:1px solid var(--line);}',
+    '.cp-rm-back{flex:none;display:inline-flex;align-items:center;min-height:34px;padding:0 10px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink2);font-size:calc(12px * var(--fz,1));font-weight:700;white-space:nowrap;}',
+    '.cp-rm-back:active{border-color:var(--hg-volt);color:var(--ink);}',
+    '.cp-rm-title{flex:none;font-size:calc(14px * var(--fz,1));font-weight:800;color:var(--ink);white-space:nowrap;}',
+    '.cp-rm-count{flex:1 1 auto;min-width:0;text-align:right;font-family:var(--font-mono);font-size:calc(10px * var(--fz,1));color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+    '.cp-roadmap .cp-header{position:static;}',
+    '/* Stage Clear & node link-up celebration overlay */',
+    '#cp-clear-overlay{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;z-index:950;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(17,17,19,0.45);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);}',
+    '.cp-cl-card{position:relative;width:100%;max-width:360px;padding:22px 18px 18px;border:1px solid var(--line);border-top:3px solid var(--hg-volt);background:var(--card);box-shadow:0 14px 44px rgba(0,0,0,0.22);animation:cpClCardIn .3s cubic-bezier(.22,1,.36,1);}',
+    '.cp-cl-x{position:absolute;top:8px;right:8px;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;border:1px solid transparent;background:transparent;color:var(--ink3);font-size:calc(13px * var(--fz,1));line-height:1;}',
+    '.cp-cl-x:active{border-color:var(--line);color:var(--ink);}',
+    '.cp-cl-kicker{display:block;font-family:var(--font-display);font-size:calc(10.5px * var(--fz,1));font-weight:800;letter-spacing:.14em;color:var(--ink3);}',
+    '.cp-cl-title{margin:8px 0 12px;font-size:calc(20px * var(--fz,1));font-weight:800;line-height:1.35;color:var(--ink);}',
+    '.cp-cl-reward{display:flex;align-items:center;gap:10px;margin:0 0 18px;}',
+    '.cp-cl-xp{display:inline-flex;align-items:center;flex:none;padding:4px 10px;border:1px solid rgba(0,0,0,0.12);background:var(--hg-volt);color:#141416;font-family:var(--font-display);font-size:calc(13px * var(--fz,1));font-weight:800;letter-spacing:.04em;animation:cpClXpPop .5s cubic-bezier(.34,1.56,.64,1) .15s backwards;}',
+    '.cp-cl-progress{font-family:var(--font-mono);font-size:calc(11px * var(--fz,1));color:var(--ink2);}',
+    '.cp-cl-path{display:flex;align-items:flex-start;margin:0 0 6px;}',
+    '.cp-cl-step{flex:0 0 86px;display:flex;flex-direction:column;align-items:center;gap:7px;min-width:0;}',
+    '.cp-cl-node{display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;border:1px solid var(--line-strong);background:var(--bg2,#ECEEE9);color:var(--ink3);font-family:var(--font-display);font-size:calc(14px * var(--fz,1));font-weight:800;line-height:1;}',
+    '.cp-cl-node.is-done{border-color:#10B981;background:#10B981;color:#FFFFFF;}',
+    '.cp-cl-node.is-current{border-color:var(--hg-volt);background:var(--hg-volt);color:#141416;}',
+    '.cp-cl-node.is-locked{opacity:.66;}',
+    '.cp-cl-node.is-cleared{border-color:#10B981;background:#10B981;color:#FFFFFF;animation:cpClPop .45s cubic-bezier(.34,1.56,.64,1);box-shadow:0 0 0 4px rgba(16,185,129,0.18),0 0 16px rgba(16,185,129,0.4);}',
+    '.cp-cl-node.is-unlocked{border-color:var(--hg-volt);background:var(--hg-volt);color:#141416;opacity:1;animation:cpClPop .45s cubic-bezier(.34,1.56,.64,1),cpClHalo 1.8s ease-in-out .45s infinite;}',
+    '.cp-cl-name{display:block;max-width:100%;font-size:calc(10px * var(--fz,1));font-weight:600;line-height:1.3;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+    '.cp-cl-line{flex:1 1 auto;min-width:10px;height:2px;margin-top:21px;background:var(--line);overflow:hidden;}',
+    '.cp-cl-fill{display:block;width:0;height:100%;background:#10B981;transition:width 520ms cubic-bezier(.22,1,.36,1);}',
+    '.cp-cl-line.is-done .cp-cl-fill{width:100%;}',
+    '.cp-cl-line.is-linking .cp-cl-fill{width:100%;background:linear-gradient(90deg,#10B981,var(--hg-volt));box-shadow:0 0 8px var(--hg-volt-bg,rgba(212,225,0,.14));}',
+    '.cp-cl-nextunit{display:flex;flex-direction:column;gap:3px;margin:12px 0 0;padding:9px 12px;border:1px solid var(--line);border-left:3px solid var(--line-strong);background:var(--surface-soft);opacity:.55;transition:opacity .3s ease,border-color .3s ease;}',
+    '.cp-cl-nextunit.is-unlocked{opacity:1;border-left-color:var(--hg-volt);animation:cpClPop .45s cubic-bezier(.34,1.56,.64,1);}',
+    '.cp-cl-nu-kicker{font-family:var(--font-display);font-size:calc(9.5px * var(--fz,1));font-weight:700;letter-spacing:.1em;color:var(--ink3);}',
+    '.cp-cl-nextunit b{font-size:calc(12.5px * var(--fz,1));font-weight:700;line-height:1.4;color:var(--ink);}',
+    '.cp-cl-actions{margin-top:18px;}',
+    '.cp-cl-cta{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:54px;padding:0 14px;border:1px solid rgba(0,0,0,0.12);background:var(--hg-volt);color:#141416;font-size:calc(15px * var(--fz,1));font-weight:800;line-height:1.25;box-shadow:0 3px 0 #8F9A00;}',
+    '.cp-cl-cta:active{transform:translateY(2px);box-shadow:0 1px 0 #8F9A00;}',
+    '.cp-cl-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;}',
+    '.cp-cl-sub{display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 8px;border:1px solid var(--line);background:var(--card);color:var(--ink2);font-size:calc(12.5px * var(--fz,1));font-weight:700;}',
+    '.cp-cl-sub:active{border-color:var(--hg-volt);color:var(--ink);}',
+    '@keyframes cpClCardIn{from{opacity:0;transform:translateY(14px) scale(.97);}to{opacity:1;transform:none;}}',
+    '@keyframes cpClPop{0%{transform:scale(1);}45%{transform:scale(1.22);}100%{transform:scale(1);}}',
+    '@keyframes cpClXpPop{0%{opacity:0;transform:scale(.6);}60%{opacity:1;transform:scale(1.12);}100%{transform:scale(1);}}',
+    '@keyframes cpClHalo{0%,100%{box-shadow:0 0 0 3px var(--hg-volt-bg,rgba(212,225,0,.14));}50%{box-shadow:0 0 0 9px var(--hg-volt-bg,rgba(212,225,0,.14));}}',
+    '@media(prefers-reduced-motion:reduce){.cp-cl-card,.cp-cl-xp,.cp-cl-node.is-cleared,.cp-cl-node.is-unlocked,.cp-cl-nextunit.is-unlocked{animation:none;}.cp-cl-fill{transition:none;}}',
+    '/* settings — live font-size preview */',
+    '.fz-live-preview{margin-top:10px;padding:10px 12px;border:1px dashed var(--line-strong);background:var(--surface-soft);}',
+    '.fz-live-kicker{display:block;font-family:var(--font-display);font-size:calc(9.5px * var(--fz,1));font-weight:700;letter-spacing:.12em;color:var(--ink3);}',
+    '.fz-live-ja{margin:6px 0 2px;font-family:var(--font-jp);font-size:calc(15px * var(--fz,1));line-height:1.6;color:var(--ink);}',
+    '.fz-live-zh{margin:0;font-size:calc(15px * var(--fz,1));line-height:1.6;color:var(--ink2);}'
+  ].join('');
+
   function ensureScreensMicroStyles() {
     if (!global.document || !global.document.head) return;
     if (global.document.getElementById('yq-screens-micro-style')) return;
     var style = global.document.createElement('style');
     style.id = 'yq-screens-micro-style';
     style.type = 'text/css';
-    style.appendChild(global.document.createTextNode(MICRO_CSS + '\n' + HOME_FOCUS_CSS));
+    style.appendChild(global.document.createTextNode(MICRO_CSS + '\n' + HOME_FOCUS_CSS + '\n' + YQ40_CSS + '\n' + ZEN_CSS));
     global.document.head.appendChild(style);
   }
 
@@ -741,11 +971,12 @@
     '.qc-sent-zh{font-size:calc(13px * var(--fz));color:var(--ink3);}',
     '.qc-sent .kara-box{margin:0;padding:8px 9px;font-size:calc(18px * var(--fz));line-height:1.8;}',
     '.qc-sent-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:7px;}',
-    '.qc-sent-actions .btn{flex:1 1 auto;min-height:40px;white-space:nowrap;}',
+    '.qc-sent-actions .btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:1 1 auto;min-height:40px;white-space:nowrap;}',
     '.qc-act-btn{width:100%;}',
     '.qc-sent-check{font-weight:700;}',
     '.qc-sent-check.on{background:var(--green-bg)!important;border-color:var(--green-border)!important;color:var(--green)!important;}',
     '.qc-word-speak{font-size:12px!important;opacity:.7;}',
+    '.qc-word-speak .px-spk{width:14px;height:12px;vertical-align:-0.15em;}',
     '.fz-seg{margin-top:8px;}',
     '@media(max-width:360px){.stage-step{grid-template-columns:22px minmax(0,1fr);padding:9px 8px;}.stage-plan-meta{display:none;}.qc-top{flex-direction:column;}.qc-stamp{align-self:flex-start;}}'
   ].join('');
@@ -1272,12 +1503,12 @@
     }).join('');
     YQ.openSheet(
       '<div class="hm-sheet">' +
-        '<div class="hm-sheet-kicker">DAILY GOAL // 每日目标</div>' +
+        '<div class="hm-sheet-kicker">每日目标</div>' +
         '<div class="hm-sheet-title">今天学多久？</div>' +
         '<p class="hm-sheet-sub">轻一点也没关系，连续 ' + displayStreak() + ' 天更重要。</p>' +
         '<div class="hm-goal-options">' + options + '</div>' +
         '<div class="hm-freeze-row' + (protectedNow ? ' on' : '') + '">' +
-          '<b>🛡️ 断签保护已开启</b>' +
+          '<b><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.2em"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z"/></svg> 断签保护已开启</b>' +
           '<span>' + goalSheetNote(freeze, protectedNow) + '</span>' +
         '</div>' +
         '<button type="button" class="btn ghost wide hm-sheet-close" data-act="closeSheet">收起</button>' +
@@ -1314,7 +1545,7 @@
     }).join('');
     YQ.openSheet(
       '<div class="hm-sheet">' +
-        '<div class="hm-sheet-kicker">TODAY // 今日进度</div>' +
+        '<div class="hm-sheet-kicker">今日进度</div>' +
         '<div class="hm-sheet-title">' + (total > 0 ? (done + ' / ' + total + ' 步完成') : '今天没有待办') + '</div>' +
         '<p class="hm-sheet-sub">' + esc(stage.code + ' · ' + stage.name) + ' · ' +
           (total > 0 && done >= total ? '今天已经通关。' : '一次只做下一步，不用一次看完。') + '</p>' +
@@ -1336,7 +1567,7 @@
     if (!step || !step.done) return;
     YQ.openSheet(
       '<div class="hm-sheet">' +
-        '<div class="hm-sheet-kicker">STEP ' + esc(homeStepNo(step, index)) + ' // 已完成</div>' +
+        '<div class="hm-sheet-kicker">第 ' + esc(homeStepNo(step, index)) + ' 步 · 已完成</div>' +
         '<div class="hm-sheet-title">' + esc(homeStepTitle(step, plan)) + '</div>' +
         '<p class="hm-sheet-sub">' + esc(homeStepSubtitle(step, plan)) + '</p>' +
         '<div class="hm-sheet-steps"><div class="hm-sheet-step done">' +
@@ -1431,7 +1662,7 @@
       return {
         immersive: true,
         html: '<div class="s0d-screen"><div class="s0d-card">' +
-          '<span class="s0d-kicker">SENTENCES // 跟读</span>' +
+          '<span class="s0d-kicker">跟读</span>' +
           '<h1 class="hm-focus-title">短句还在准备</h1>' +
           '<p class="s0d-zh">先回首页继续今天的其他任务。</p>' +
           '<button type="button" class="btn s0d-next" data-act="s0DrillExit">回到首页 →</button>' +
@@ -1444,7 +1675,7 @@
         immersive: true,
         html: '<div class="s0d-screen s0d-complete">' +
           '<div class="s0d-complete-inner">' +
-            '<span class="s0d-kicker">SESSION CLEAR // 跟读通关</span>' +
+            '<span class="s0d-kicker">跟读通关</span>' +
             '<span class="s0d-complete-mark" aria-hidden="true">✓</span>' +
             '<h1>3 句已收下</h1>' +
             '<p>今天的开口任务完成，回首页继续保持节奏。</p>' +
@@ -1474,7 +1705,7 @@
       html: '<div class="s0d-screen">' +
         '<header class="s0d-top">' +
           '<button type="button" class="s0d-exit" data-act="s0DrillExit" aria-label="退出跟读">✕</button>' +
-          '<span class="s0d-top-label">S0 // 开口跟读</span>' +
+          '<span class="s0d-top-label">S0 · 开口跟读</span>' +
           '<span class="s0d-count">' + (index + 1) + ' / ' + total + '</span>' +
         '</header>' +
         '<div class="s0d-progress">' +
@@ -1485,18 +1716,18 @@
             stepEstMinutes({ id: 's0-sentences', kind: 'sentences' }) + ' 分钟</span></div>' +
         '</div>' +
         '<section class="s0d-card" aria-label="跟读句子">' +
-          '<span class="s0d-kicker">SENTENCE ' + homeStepNo({ no: '' }, index) + '</span>' +
+          '<span class="s0d-kicker">第 ' + homeStepNo({ no: '' }, index) + ' 句</span>' +
           '<div class="s0d-kara kara-box" id="s0d-kara" data-kara="1" lang="ja">' + karaokeHtmlFor(ja) + '</div>' +
           (reading && reading !== ja ? '<div class="s0d-reading">' + esc(reading) + '</div>' : '') +
           (zh ? '<p class="s0d-zh">' + esc(zh) + '</p>' : '<p class="s0d-zh">先听一遍，再开口跟读。</p>') +
-          '<div class="s0d-audio">' +
-            '<button type="button" class="btn ghost" data-act="s0Speak" data-rate="0.92" data-ja="1" data-text="' +
-              esc(ja) + '" data-reading="' + esc(reading) + '">🔊 标准音</button>' +
-            '<button type="button" class="btn ghost" data-act="s0Speak" data-rate="0.72" data-ja="1" data-text="' +
-              esc(ja) + '" data-reading="' + esc(reading) + '">🐢 0.72× 慢速</button>' +
-          '</div>' +
         '</section>' +
         '<div class="s0d-cta-zone">' +
+          '<div class="s0d-audio">' +
+            '<button type="button" class="btn ghost" data-act="s0Speak" data-rate="0.92" data-ja="1" data-text="' +
+              esc(ja) + '" data-reading="' + esc(reading) + '">' + YQ.speakerIcon() + ' 标准音</button>' +
+            '<button type="button" class="btn ghost" data-act="s0Speak" data-rate="0.72" data-ja="1" data-text="' +
+              esc(ja) + '" data-reading="' + esc(reading) + '">' + slowIconHtml() + ' 0.72× 慢速</button>' +
+          '</div>' +
           '<button type="button" class="btn s0d-next" data-act="s0DrillNext">' +
             (last ? '跟读完成，收下今天 ✓' : '跟读完成，下一句 →') +
           '</button>' +
@@ -1512,7 +1743,7 @@
     if (!w) return '';
     return '<button type="button" class="dh-word stage-word-chip" data-act="speak" data-ja="1" data-text="' +
       esc(w) + '" data-reading="' + esc(r) + '"><b>' + esc(w) + '</b><span>' + esc(r) +
-      '</span><span class="qc-word-speak" aria-hidden="true">🔊</span></button>';
+      '</span><span class="qc-word-speak" aria-hidden="true">' + YQ.speakerIcon() + '</span></button>';
   }
 
   function wordChips(words) {
@@ -1544,9 +1775,9 @@
         '<div class="kara-box" data-kara="1" lang="ja">' + karaokeHtmlFor(ja) + '</div>' +
         '<div class="qc-sent-actions">' +
           '<button type="button" class="btn ghost sm qc-sent-speak" data-act="s0Speak" data-rate="0.92" data-ja="1" data-text="' +
-            esc(ja) + '" data-reading="' + esc(reading) + '">🔊 标准音</button>' +
+            esc(ja) + '" data-reading="' + esc(reading) + '">' + YQ.speakerIcon() + ' 标准音</button>' +
           '<button type="button" class="btn ghost sm qc-sent-slow" data-act="s0Speak" data-rate="0.72" data-ja="1" data-text="' +
-            esc(ja) + '" data-reading="' + esc(reading) + '">🐢 0.72× 慢速</button>' +
+            esc(ja) + '" data-reading="' + esc(reading) + '">' + slowIconHtml() + ' 0.72× 慢速</button>' +
           '<button type="button" class="btn ' + (isDone ? 'ghost on' : 'primary') +
             ' sm qc-sent-check" data-act="s0SentCheck" data-idx="' + i + '" aria-pressed="' +
             (isDone ? 'true' : 'false') + '">' + (isDone ? '✓ 已跟读' : '打卡跟读') + '</button>' +
@@ -1634,7 +1865,7 @@
     }
     return '<section class="card stage-plan-card" data-guide="daily-plan">' +
       '<header class="stage-plan-head">' +
-        '<div><span class="stage-plan-kicker">DAILY QUESTS</span><h2>今日学习任务</h2></div>' +
+        '<div><span class="stage-plan-kicker">今日任务</span><h2>今日学习任务</h2></div>' +
         (meta ? '<span class="stage-plan-meta">' + esc(meta) + '</span>' : '') +
       '</header>' +
       dailyGoalStrip(plan) +
@@ -1649,20 +1880,921 @@
   }
 
   // =====================================================================
-  // 今日首页：一屏零滚动的空间焦点（状态行 → 路径 → 唯一焦点 → 唯一主键）
+  // /home — 4.0 vertical tactical campaign map (S0 → N1)
   // =====================================================================
+  var CP_STAGE_LABELS = {
+    S0: '零基础',
+    N5: '初级标准',
+    N4: '进阶标准',
+    N3: '中级',
+    N2: '高阶',
+    N1: '冲刺'
+  };
+
+  var S0_CAMPAIGN = [
+    { id: 's0-01', title: 'あ行（元音与9键十字法则）', hira: 'あいうえお', flick: 'a', group: 'seion', kind: 'base' },
+    { id: 's0-02', title: 'か行（清音与左/上/右/下滑）', hira: 'かきくけこ', flick: 'ka', group: 'seion', kind: 'base' },
+    { id: 's0-03', title: 'さ・た行（し/ち/つ特殊音）', hira: 'さしすせそたちつてと', flick: 'sa', group: 'seion', kind: 'base' },
+    { id: 's0-04', title: 'な・は行', hira: 'なにぬねのはひふへほ', flick: 'na', group: 'seion', kind: 'base' },
+    { id: 's0-05', title: 'ま・や行', hira: 'まみむめもやゆよ', flick: 'ma', group: 'seion', kind: 'base' },
+    { id: 's0-06', title: 'ら・わ・ん行', hira: 'らりるれろわをん', flick: 'ra', group: 'seion', kind: 'base' },
+    { id: 's0-07', title: '浊音・半浊音与「゛゜」键', hira: 'がぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ', flick: 'dakuon', group: 'dakuon', kind: 'dakuon' },
+    { id: 's0-08', title: '拗音・促音与「小字」键', hira: 'ゃゅょっ', flick: 'yoon', group: 'yoon', kind: 'yoon' }
+  ];
+
+  function currentCampaignStage() {
+    var info = activeStageInfo();
+    if (/^(S0|N[1-5])$/.test(campaignStagePick)) {
+      var snap = info && info.snap;
+      if (!snap || !snap.startStage || snap.startStage === campaignStagePick) return campaignStagePick;
+      campaignStagePick = '';
+    }
+    var stage = info && info.stage ? String(info.stage) : 'S0';
+    return /^(S0|N[1-5])$/.test(stage) ? stage : 'S0';
+  }
+
+  function cpReadFlag(key) {
+    try { return localStorage.getItem(key) === '1'; } catch (e) { return false; }
+  }
+  function cpWriteFlag(key) {
+    if (!key) return;
+    try { localStorage.setItem(key, '1'); } catch (e) { /* storage full */ }
+  }
+  function cpMark(key, kind) {
+    campaignActiveCtx = key ? { key: key, kind: kind || '' } : null;
+    campaignCompletedKey = null;
+  }
+
+  // Official completion API. Drill modules call this ONLY when the learner
+  // genuinely finishes the node. `kindOrKey` may be the exact flag key or a
+  // node kind ('kana' / 'flick' / 'words' / 's0words' / 'quiz' / 'lesson');
+  // 'words' and 's0words' are treated as the same family. A replay of an
+  // already-cleared node writes the flag again but queues NO celebration, so
+  // the Stage Clear modal + SFX can never spam on repeated clears.
+  YQ.completeCampaignNode = function (kindOrKey) {
+    if (!campaignActiveCtx || !campaignActiveCtx.key) return false;
+    var req = String(kindOrKey || '');
+    if (req) {
+      var matchKey = (req === campaignActiveCtx.key);
+      var matchKind = (req === campaignActiveCtx.kind) ||
+        ((req === 'words' || req === 's0words') && (campaignActiveCtx.kind === 'words' || campaignActiveCtx.kind === 's0words'));
+      if (!matchKey && !matchKind) return false;
+    }
+    var key = campaignActiveCtx.key;
+    var alreadyDone = campaignNodeDone(key);
+    cpWriteFlag(key);
+    campaignActiveCtx = null;
+    // Only queue the celebration modal for a first-time clear.
+    campaignCompletedKey = alreadyDone ? null : key;
+    return true;
+  };
+
+  // Abort an in-progress node cleanly (no flag write, no celebration).
+  YQ.cancelCampaignNode = function () {
+    campaignActiveCtx = null;
+    campaignCompletedKey = null;
+  };
+
+  function cpPad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  function s0UnitWords(unit) {
+    var pool = [];
+    var poolSeen = {};
+    function push(v) {
+      if (!v || !v.w) return;
+      var key = v.w + '|' + (v.r || '');
+      if (poolSeen[key]) return;
+      poolSeen[key] = 1;
+      pool.push(v);
+    }
+    if (YQ.Progress && typeof YQ.Progress.getUnlockedWords === 'function') {
+      try {
+        var unlocked = YQ.Progress.getUnlockedWords(240) || [];
+        for (var u = 0; u < unlocked.length; u++) push(unlocked[u]);
+      } catch (e0) { /* fall back to the level pool */ }
+    }
+    var fallback = D.vocabOfLevel('N5');
+    if (!fallback.length) fallback = D.vocabOfLevel('ALL');
+    for (var f = 0; f < fallback.length; f++) push(fallback[f]);
+    var allowed = {};
+    var hira = String(unit && unit.hira || '');
+    for (var i = 0; i < hira.length; i++) allowed[hira.charAt(i)] = 1;
+    var kind = unit && unit.kind;
+    var out = [], seen = {};
+    function add(v) {
+      if (!v || !v.w) return;
+      var key = v.w + '|' + (v.r || '');
+      if (seen[key]) return;
+      seen[key] = 1;
+      out.push(v);
+    }
+    function matches(v) {
+      var reading = toHiraganaStr((v && (v.r || v.w)) || '');
+      if (!reading) return false;
+      if (kind === 'dakuon') return /[がぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ]/.test(reading);
+      if (kind === 'yoon') return /[ゃゅょ]/.test(reading);
+      for (var c = 0; c < reading.length; c++) if (allowed[reading.charAt(c)]) return true;
+      return false;
+    }
+    for (var p = 0; p < pool.length && out.length < 8; p++) {
+      if (matches(pool[p])) add(pool[p]);
+    }
+    if (out.length < 5) {
+      for (var q = 0; q < pool.length && out.length < 5; q++) add(pool[q]);
+    }
+    return out.slice(0, 8);
+  }
+
+  function campaignNodeDone(key) { return cpReadFlag(key); }
+
+  function lessonCampaignWords(l) {
+    return lessonWordList(l).slice(0, 8);
+  }
+
+  function buildCampaignUnits(stage) {
+    stage = String(stage || '');
+    var units = [];
+    if (stage === 'S0') {
+      for (var i = 0; i < S0_CAMPAIGN.length; i++) {
+        var src = S0_CAMPAIGN[i];
+        var words = s0UnitWords(src);
+        units.push({
+          id: src.id,
+          stage: 'S0',
+          title: src.title,
+          unitCode: '',
+          hira: src.hira,
+          flick: src.flick,
+          group: src.group,
+          kind: src.kind,
+          words: words,
+          nodes: [
+            { no: 1, title: '认音与描红', kind: 'kana', meta: '平片 ' + src.hira.length + ' 音 · 描红', done: campaignNodeDone('yq_unit_kana_' + src.id) },
+            { no: 2, title: '9键滑行输入', kind: 'flick', meta: '9 键 · 十字滑行', done: campaignNodeDone('yq_unit_flick_' + src.id) },
+            { no: 3, title: '拼写本行真词', kind: 's0words', meta: words.length + ' 词 · 拼打', done: campaignNodeDone('yq_unit_words_' + src.id) }
+          ]
+        });
+      }
+      return units;
+    }
+
+    var lessons = global.YQ_LESSONS || [];
+    var filtered = [];
+    for (var li = 0; li < lessons.length; li++) {
+      if (lessons[li] && String(lessons[li].lv) === stage) filtered.push(lessons[li]);
+    }
+    for (var j = 0; j < filtered.length; j++) {
+      var l = filtered[j];
+      var lw = lessonCampaignWords(l);
+      units.push({
+        id: l.i,
+        stage: stage,
+        title: l.t || ('第 ' + (j + 1) + ' 课'),
+        unitCode: l.unitCode ? String(l.unitCode) : (stage + '-' + cpPad2(j + 1)),
+        lesson: l,
+        words: lw,
+        nodes: [
+          { no: 1, title: '语法与例句', kind: 'lesson', meta: (l.formula ? '公式 + 例句' : '微卡片') + ' · 3 分钟', done: !!state.lessons[l.i] || campaignNodeDone('yq_unit_lesson_' + l.i) },
+          { no: 2, title: '本课生词拼打', kind: 'words', meta: lw.length + ' 词 · 拼打', done: campaignNodeDone('yq_unit_words_' + l.i) },
+          { no: 3, title: '句型实战微刷', kind: 'quiz', meta: '5 题 · 本课语法', done: campaignNodeDone('yq_unit_quiz_' + l.i) }
+        ]
+      });
+    }
+    return units;
+  }
+
+  function cpNodeEmblem(node, active) {
+    if (node.done) return '✓';
+    if (active) return '★';
+    return cpPad2(node.no);
+  }
+
+  function cpNodeHtml(unit, node, active) {
+    var cls = node.done ? 'done' : (active ? 'active' : 'todo');
+    var z = node.no === 2 ? ' z2' : '';
+    var kind = node.kind;
+    var lessonId = unit.lesson ? unit.lesson.i : '';
+    var common = ' data-act="cpNode" data-kind="' + esc(kind) + '" data-unit="' + esc(unit.id) +
+      '" data-lesson="' + esc(lessonId) + '" data-node="' + node.no + '"';
+    var button = '<button type="button" class="cp-node-btn" ' + common + '>' +
+      '<span class="cp-node-emblem">' + cpNodeEmblem(node, active) + '</span>' +
+      '<span class="cp-node-text"><b>' + esc(node.title) + '</b><em>' + esc(node.meta || '') + '</em></span>' +
+      '</button>';
+    var start = active
+      ? '<button type="button" class="cp-start" ' + common + '>▶ 开始</button>'
+      : '';
+    return '<div class="cp-node-row ' + cls + z + '">' + button + start + '</div>';
+  }
+
+  // Index (0-based) of the first unit that still has an unfinished node, or -1
+  // when every unit is cleared. Shared by the map renderer and home()'s scroll
+  // helper so the highlighted unit and the scroll target can never disagree.
+  function campaignActiveUnitIndex(units) {
+    if (!units || !units.length) return -1;
+    for (var u = 0; u < units.length; u++) {
+      for (var n = 0; n < units[u].nodes.length; n++) {
+        if (!units[u].nodes[n].done) return u;
+      }
+    }
+    return -1;
+  }
+
+  function campaignMapHtml(units) {
+    var activeUnitIndex = campaignActiveUnitIndex(units);
+    var activeUnitId = activeUnitIndex >= 0 ? units[activeUnitIndex].id : null;
+    var activeNodeNo = 0;
+    if (activeUnitIndex >= 0) {
+      var activeNodes = units[activeUnitIndex].nodes;
+      for (var an = 0; an < activeNodes.length; an++) {
+        if (!activeNodes[an].done) {
+          activeNodeNo = activeNodes[an].no;
+          break;
+        }
+      }
+    }
+    var html = '';
+    for (var i = 0; i < units.length; i++) {
+      var unit = units[i];
+      var doneCount = 0;
+      for (var d = 0; d < unit.nodes.length; d++) if (unit.nodes[d].done) doneCount++;
+      var isCurrent = activeUnitId === unit.id;
+      var countText = doneCount >= unit.nodes.length ? '✓ 已通关' : (doneCount + '/' + unit.nodes.length);
+      var nodes = '';
+      for (var k = 0; k < unit.nodes.length; k++) {
+        nodes += cpNodeHtml(unit, unit.nodes[k], isCurrent && unit.nodes[k].no === activeNodeNo);
+      }
+      html += '<section class="cp-unit' + (isCurrent ? ' is-current' : '') + '" data-cp-unit="' + esc(unit.id) + '">' +
+        '<header class="cp-unit-head">' +
+          '<span class="cp-unit-code">UNIT ' + cpPad2(i + 1) + '</span>' +
+          '<b class="cp-unit-title">' + (unit.unitCode ? esc(unit.unitCode) + ' · ' : '') + esc(unit.title) + '</b>' +
+          '<span class="cp-unit-count' + (doneCount >= unit.nodes.length ? ' done' : '') + '">' + countText + '</span>' +
+        '</header>' +
+        '<div class="cp-unit-body">' + nodes + '</div>' +
+      '</section>';
+    }
+    return html || empty('这个阶段还没有闯关单元', '可以先切换其他阶段，或去自由练习。');
+  }
+
+  // Crisp inline monochrome icons (currentColor) — no raw cartoon emojis in
+  // any campaign UI surface.
+  function cpIconPlay(size) {
+    var s = size || 16;
+    return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="currentColor" aria-hidden="true" style="flex:none"><path d="M8 5v14l11-7z"/></svg>';
+  }
+
+  function cpIconMap(size) {
+    var s = size || 16;
+    return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14"/><path d="M15 6v14"/></svg>';
+  }
+
+  function cpIconFlame() {
+    return '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 3s5 4 5 9a5 5 0 0 1-10 0c0-2 1-3.5 2-5 .5 1.5 1.5 2 1.5 2S11 6 12 3z"/></svg>';
+  }
+
+  function cpIconKeyboard() {
+    return '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><rect x="2" y="6" width="20" height="12"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>';
+  }
+
+  function campaignHeaderHtml(stage) {
+    var label = CP_STAGE_LABELS[stage] || stage;
+    var streak = displayStreak();
+    return '<header class="cp-header">' +
+      '<button type="button" class="cp-stage-pill" data-act="openStagePicker" aria-label="切换学习阶段">' +
+        '<span class="cp-stage-code">' + esc(stage) + '</span>' +
+        '<span class="cp-stage-name">' + esc(label) + '</span>' +
+        '<span class="cp-caret" aria-hidden="true">▾</span>' +
+      '</button>' +
+      '<div class="cp-head-actions">' +
+        '<button type="button" class="cp-chip" data-act="openGoalSheet" aria-label="每日目标与连续天数">' +
+          cpIconFlame() + '<b>' + streak + '</b><span>天</span>' +
+        '</button>' +
+        '<button type="button" class="cp-chip" data-act="goto" data-to="/flick-drill">' + cpIconKeyboard() + '9键训练</button>' +
+      '</div>' +
+    '</header>';
+  }
+
+  // Only auto-scroll once the learner is past Unit 01. On Unit 01 the page
+  // stays at the very top so the sticky `.cp-header` and the first unit render
+  // together; scrolling here used to push the header off-screen on /home.
+  function campaignScrollToActive(activeUnitIndex) {
+    if (!(activeUnitIndex > 0)) return;
+    if (!global.document || !global.document.querySelector) return;
+    var run = function () {
+      var active = global.document.querySelector('.cp-unit.is-current');
+      if (!active) return;
+      var doc = global.document;
+      var offset = global.pageYOffset || (doc.documentElement && doc.documentElement.scrollTop) || 0;
+      var top = active.getBoundingClientRect().top + offset - 58;
+      if (top > 0 && typeof global.scrollTo === 'function') global.scrollTo(0, top);
+    };
+    if (typeof global.setTimeout === 'function') global.setTimeout(run, 30);
+    else run();
+  }
+
+  function startCampaignKana(unit) {
+    if (!unit) return;
+    cpMark('yq_unit_kana_' + unit.id, 'kana');
+    try {
+      localStorage.setItem('yq_kana_lesson', unit.id);
+      localStorage.setItem('yq_kana_group', unit.group || 'seion');
+    } catch (e) { /* storage full */ }
+    var kd = global.YQ && global.YQ.KanaDrills;
+    if (kd && typeof kd.openSyncDrill === 'function') {
+      try {
+        kd.openSyncDrill({ chars: unit.hira || '', group: unit.group || 'seion', title: unit.title || '' });
+        return;
+      } catch (e2) { /* fall through */ }
+    }
+    YQ.go('/kana-drill?mode=sync');
+  }
+
+  // Map every S0 campaign flick key to a lesson id that flick.js actually
+  // knows (LESSON_ALIASES: a / ka / sata / dakuon / petal / words). Rows that
+  // flick.js teaches inside the mixed 'sata' drill (sa/ta/na/ha/ma/ya/ra/wa)
+  // and the small-kana 'yoon' unit (covered by the dakuon drill) are aliased
+  // here so a campaign launch can NEVER resolve to null and bounce to /home.
+  var CP_FLICK_LESSON_MAP = {
+    'a': 'a', 'ka': 'ka',
+    'sa': 'sata', 'ta': 'sata', 'na': 'sata', 'ha': 'sata',
+    'ma': 'sata', 'ya': 'sata', 'ra': 'sata', 'wa': 'sata',
+    'sata': 'sata', 'seion': 'sata', 'clear': 'sata',
+    'dakuon': 'dakuon', 'dakuten': 'dakuon', 'daku': 'dakuon', 'voiced': 'dakuon',
+    'yoon': 'dakuon', 'small': 'dakuon',
+    'petal': 'petal', 'blind': 'petal',
+    'words': 'words', 'word': 'words', 'real': 'words',
+    's0-01': 'a', 's0-02': 'ka', 's0-03': 'sata', 's0-04': 'sata',
+    's0-05': 'sata', 's0-06': 'sata', 's0-07': 'dakuon', 's0-08': 'dakuon'
+  };
+
+  function cpFlickLessonKey(unit) {
+    var raw = String((unit && (unit.flick || unit.id)) || '').toLowerCase();
+    if (CP_FLICK_LESSON_MAP[raw]) return CP_FLICK_LESSON_MAP[raw];
+    var id = String((unit && unit.id) || '').toLowerCase();
+    if (CP_FLICK_LESSON_MAP[id]) return CP_FLICK_LESSON_MAP[id];
+    // Unknown key: fall back to the first lesson rather than a dead route.
+    return 'a';
+  }
+
+  function startCampaignFlick(unit) {
+    if (!unit) return;
+    cpMark('yq_unit_flick_' + unit.id, 'flick');
+    var key = cpFlickLessonKey(unit);
+    try { localStorage.setItem('yq_flick_lesson', key); } catch (e) { /* storage full */ }
+    var flick = global.YQ_FLICK;
+    if (flick && typeof flick.startLesson === 'function') {
+      try { if (flick.startLesson(key)) return; } catch (e2) { /* fall through */ }
+    }
+    if (flick && typeof flick.openAcademy === 'function') {
+      try { if (flick.openAcademy(key)) return; } catch (e3) { /* fall through */ }
+    }
+    // Last resort: deep-link a VALID lesson id. flick.js normalizes the
+    // ?lesson= query before routing, so this lands on the drill, never /home.
+    YQ.go('/flick-drill?lesson=' + encodeURIComponent(key));
+  }
+
+  function startCampaignWordsQuiz(words, title, level) {
+    if (!global.YQ_QUIZ || typeof global.YQ_QUIZ.startDrill !== 'function') return false;
+    var pool = D.vocabOfLevel(level === 'S0' ? 'N5' : (level || 'N5'));
+    var picks = (words || []).filter(function (v) { return v && v.w && v.m; }).slice(0, 5);
+    if (!picks.length) return false;
+    var questions = picks.map(function (v) {
+      var others = YQ.sample(pool.filter(function (x) { return x.m !== v.m; }), 3);
+      var options = YQ.shuffle([v.m].concat(others.map(function (o) { return o.m; })));
+      return {
+        drill: true,
+        head: v.w,
+        hint: (v.r || '') + ' · 选择正确的中文意思',
+        options: options.map(function (m) { return String(m).split('；')[0]; }),
+        answer: options.indexOf(v.m),
+        explain: v.w + '（' + (v.r || '') + '）：' + v.m,
+        speak: v.w,
+        reading: v.r || '',
+        autoSpeak: true,
+        chineseOptions: true
+      };
+    });
+    return !!global.YQ_QUIZ.startDrill({
+      title: title || '本课生词拼打',
+      subtitle: (level || 'N5') + ' · ' + questions.length + ' 词',
+      questions: questions,
+      level: level || 'N5',
+      mode: 'micro'
+    });
+  }
+
+  function startCampaignWordDrill(unit) {
+    if (!unit) return;
+    cpMark('yq_unit_words_' + unit.id, 's0words');
+    var words = unit.words && unit.words.length ? unit.words : s0UnitWords(unit);
+    var wd = global.YQ && global.YQ.WordDrills;
+    if (wd && typeof wd.openTiles === 'function' && words.length) {
+      try {
+        wd.openTiles({ level: unit.stage === 'S0' ? 'N5' : (unit.stage || 'N5'), words: words, title: unit.title || '' });
+        return;
+      } catch (e) { /* fall through */ }
+    }
+    if (startCampaignWordsQuiz(words, unit.title, 'N5')) return;
+    YQ.go('/word-drill?mode=tiles&level=' + encodeURIComponent(unit.stage === 'S0' ? 'N5' : (unit.stage || 'N5')));
+  }
+
+  function startLessonWordsNode(unit) {
+    if (!unit || !unit.lesson) return;
+    cpMark('yq_unit_words_' + unit.lesson.i, 'words');
+    var words = lessonCampaignWords(unit.lesson);
+    var wd = global.YQ && global.YQ.WordDrills;
+    if (wd && typeof wd.openTiles === 'function' && words.length) {
+      try {
+        wd.openTiles({ level: unit.lesson.lv || 'N5', words: words, title: unit.lesson.t || '' });
+        return;
+      } catch (e) { /* fall through */ }
+    }
+    if (startCampaignWordsQuiz(words, (unit.lesson.t || '') + ' · 生词拼打', unit.lesson.lv || 'N5')) return;
+    YQ.go('/word-drill?mode=tiles&level=' + encodeURIComponent(unit.lesson.lv || 'N5'));
+  }
+
+  function startLessonQuizNode(unit) {
+    if (!unit || !unit.lesson) return;
+    var l = unit.lesson;
+    cpMark('yq_unit_quiz_' + l.i, 'quiz');
+    var level = /^N[1-5]$/.test(String(l.lv)) ? String(l.lv) : 'N5';
+    var questions = [];
+    if (YQ.Progress && typeof YQ.Progress.getLessonGrammarQuestions === 'function') {
+      try { questions = YQ.Progress.getLessonGrammarQuestions(l) || []; } catch (e) { questions = []; }
+    }
+    if (!questions.length) {
+      var target = l.gSearch || l.tag || level;
+      var grams = [];
+      try { grams = D.searchGrammars(target, level, 8) || []; } catch (e2) { grams = []; }
+      var ids = [];
+      for (var g = 0; g < grams.length; g++) if (grams[g] && grams[g].i != null) ids.push(grams[g].i);
+      if (ids.length) {
+        try { questions = D.buildQuizFromGrammars(ids, 2, 5) || []; } catch (e3) { questions = []; }
+      }
+    }
+    if (questions.length < 5) {
+      questions = questions.concat(microGrammarQuestions(level, 5 - questions.length));
+    }
+    questions = YQ.sample(questions, Math.min(5, questions.length));
+    if (!questions.length || !global.YQ_QUIZ || typeof global.YQ_QUIZ.startGrammar !== 'function') {
+      YQ.toast('这一课的配套题正在准备，先去语法题库看看');
+      YQ.go('/practice');
+      return;
+    }
+    global.YQ_QUIZ.startGrammar({
+      title: (l.t || '本课') + ' · 句型实战',
+      subtitle: level + ' · 5 题 · 约 2 分钟',
+      questions: questions,
+      level: level,
+      mode: 'micro',
+      unitId: l.i
+    });
+  }
+
+  function findCampaignUnit(unitId) {
+    var units = buildCampaignUnits(currentCampaignStage());
+    for (var i = 0; i < units.length; i++) {
+      if (String(units[i].id) === String(unitId)) return units[i];
+    }
+    return null;
+  }
+
+  // =====================================================================
+  // Zen one-screen /home + /roadmap + Stage Clear celebration
+  // =====================================================================
+
+  // Storage key backing a campaign node. Lesson nodes are primarily tracked
+  // through state.lessons, but also mirror a 'yq_unit_lesson_' cp flag so the
+  // Stage Clear celebration (cpFindCleared) can locate a just-finished lesson.
+  function cpNodeKey(unit, node) {
+    if (!unit || !node) return '';
+    if (node.kind === 'lesson') return 'yq_unit_lesson_' + unit.id;
+    if (node.kind === 'kana') return 'yq_unit_kana_' + unit.id;
+    if (node.kind === 'flick') return 'yq_unit_flick_' + unit.id;
+    if (node.kind === 's0words' || node.kind === 'words') return 'yq_unit_words_' + unit.id;
+    if (node.kind === 'quiz') return 'yq_unit_quiz_' + unit.id;
+    return '';
+  }
+
+  function cpStageCounts(units) {
+    var done = 0;
+    var total = 0;
+    for (var u = 0; u < (units || []).length; u++) {
+      var nodes = (units[u] && units[u].nodes) || [];
+      for (var n = 0; n < nodes.length; n++) {
+        total++;
+        if (nodes[n].done) done++;
+      }
+    }
+    return { done: done, total: total };
+  }
+
+  // Locate the unit/node behind a just-cleared flag key plus whatever is
+  // unlocked right after it (next node in the same unit, or the first node
+  // of the next unit when the whole unit is cleared).
+  function cpFindCleared(units, key) {
+    if (!key) return null;
+    for (var u = 0; u < (units || []).length; u++) {
+      var unit = units[u];
+      var nodes = (unit && unit.nodes) || [];
+      for (var n = 0; n < nodes.length; n++) {
+        if (cpNodeKey(unit, nodes[n]) === key) {
+          var nextUnit = null;
+          var nextNode = null;
+          if (n + 1 < nodes.length) {
+            nextNode = nodes[n + 1];
+          } else if (u + 1 < units.length) {
+            nextUnit = units[u + 1];
+            nextNode = (nextUnit.nodes && nextUnit.nodes[0]) || null;
+          }
+          return { unitIdx: u, nodeIdx: n, unit: unit, node: nodes[n], nextUnit: nextUnit, nextNode: nextNode };
+        }
+      }
+    }
+    return null;
+  }
+
+  // Demo key for YQ.testStageClear() / #/home?celebrate=1: the first unfinished
+  // keyed node of the active unit (falls back to the last keyed node overall).
+  function cpDemoClearKey() {
+    var units = buildCampaignUnits(currentCampaignStage());
+    var idx = campaignActiveUnitIndex(units);
+    var u, n, key;
+    if (idx >= 0) {
+      for (n = 0; n < units[idx].nodes.length; n++) {
+        if (!units[idx].nodes[n].done) {
+          key = cpNodeKey(units[idx], units[idx].nodes[n]);
+          if (key) return key;
+        }
+      }
+    }
+    for (u = units.length - 1; u >= 0; u--) {
+      for (n = units[u].nodes.length - 1; n >= 0; n--) {
+        key = cpNodeKey(units[u], units[u].nodes[n]);
+        if (key) return key;
+      }
+    }
+    return '';
+  }
+
+  // Dev/E2E hook: #/home?celebrate=1 replays a stage clear once per visit.
+  var cpCelebrateConsumed = false;
+  function cpCelebrateQuery() {
+    try {
+      var h = String(global.location.hash || '');
+      if (!/[?&]celebrate=1(?:&|$)/.test(h)) { cpCelebrateConsumed = false; return false; }
+      if (cpCelebrateConsumed) return false;
+      cpCelebrateConsumed = true;
+      if (global.history && typeof global.history.replaceState === 'function') {
+        var base = String(global.location.href).split('#')[0];
+        global.history.replaceState(null, '', base + '#/home');
+      }
+      return true;
+    } catch (e) { return false; }
+  }
+
+  // Compact 3-node horizontal mini-rail inside the focal card. Every node is
+  // a real cpNode button, so taps behave exactly like the full roadmap.
+  function cpZenRailHtml(unit, activeNo) {
+    if (!unit || !unit.nodes || !unit.nodes.length) return '';
+    var lessonId = unit.lesson ? unit.lesson.i : '';
+    var html = '';
+    for (var i = 0; i < unit.nodes.length; i++) {
+      var node = unit.nodes[i];
+      var status = node.done ? 'done' : (node.no === activeNo ? 'current' : 'todo');
+      var emblem = node.done ? '✓' : (status === 'current' ? '★' : cpPad2(node.no));
+      if (i > 0) {
+        html += '<span class="cp-zen-line' + (unit.nodes[i - 1].done ? ' done' : '') + '" aria-hidden="true"></span>';
+      }
+      html += '<div class="cp-zen-step ' + status + '">' +
+        '<button type="button" class="cp-zen-node ' + status + '" data-act="cpNode" data-kind="' + esc(node.kind) +
+          '" data-unit="' + esc(unit.id) + '" data-lesson="' + esc(lessonId) + '" data-node="' + node.no +
+          '" aria-label="' + esc(node.title) + '">' + emblem + '</button>' +
+        '<span class="cp-zen-stepname">' + esc(node.title) + '</span>' +
+      '</div>';
+    }
+    return '<div class="cp-zen-rail" aria-label="本单元三步">' + html + '</div>';
+  }
+
   function home() {
     ensureScreensMicroStyles();
-    var plan = stagePlan();
-    return '<div class="pad home hm-home">' +
-      homeStatusBar(plan) +
-      homePathTrack(plan) +
-      homeFocusStage(plan) +
-      '<div class="hm-action-zone">' +
-        homePrimaryAction(plan) +
-        homeProgressLink(plan) +
+    // A campaign node was GENUINELY completed elsewhere (completeCampaignNode
+    // already wrote its flag): consume the queued key once so the after-render
+    // hook can play the Stage Clear celebration.
+    var justClearedKey = null;
+    if (campaignCompletedKey) {
+      justClearedKey = campaignCompletedKey;
+      campaignCompletedKey = null;
+    }
+    // Returning to /home aborts any unfinished in-progress context cleanly.
+    // Merely entering a stage and backing out NEVER auto-completes it.
+    campaignActiveCtx = null;
+    if (!justClearedKey && cpCelebrateQuery()) {
+      justClearedKey = cpDemoClearKey();
+      if (justClearedKey) cpWriteFlag(justClearedKey);
+    }
+    var stage = currentCampaignStage();
+    var units = buildCampaignUnits(stage);
+    var activeUnitIndex = campaignActiveUnitIndex(units);
+    var counts = cpStageCounts(units);
+    var clearInfo = justClearedKey ? cpFindCleared(units, justClearedKey) : null;
+
+    var focusUnit = null;
+    var focusNode = null;
+    var focusUnitIdx = -1;
+    var allClear = false;
+    if (activeUnitIndex >= 0) {
+      focusUnitIdx = activeUnitIndex;
+      focusUnit = units[activeUnitIndex];
+      for (var fn = 0; fn < focusUnit.nodes.length; fn++) {
+        if (!focusUnit.nodes[fn].done) { focusNode = focusUnit.nodes[fn]; break; }
+      }
+    } else if (units.length) {
+      allClear = true;
+      focusUnitIdx = units.length - 1;
+      focusUnit = units[focusUnitIdx];
+      focusNode = focusUnit.nodes[0] || null;
+    }
+
+    var stageName = CP_STAGE_LABELS[stage] || stage;
+    var today = typeof YQ.todayCount === 'function' ? YQ.todayCount() : 0;
+    var todayPill = today > 0 ? ('今日 ' + today + ' 题') : ('连胜 ' + displayStreak() + ' 天');
+
+    var html = '<div class="cp-zen">' +
+      '<header class="cp-zen-status">' +
+        '<div class="cp-zen-status-left">' +
+          '<button type="button" class="cp-zen-stage" data-act="openStagePicker" aria-label="切换学习阶段">' +
+            '<b>' + esc(stage) + '</b><span>' + esc(stageName) + '</span><i class="cp-zen-caret" aria-hidden="true">▾</i>' +
+          '</button>' +
+          '<span class="cp-zen-count">已完成 ' + counts.done + '/' + counts.total + ' 关</span>' +
+        '</div>' +
+        '<button type="button" class="cp-zen-today" data-act="openGoalSheet" aria-label="每日目标与连续天数">' + esc(todayPill) + '</button>' +
+      '</header>';
+
+    if (focusUnit) {
+      var kicker = allClear
+        ? 'ALL CLEAR · ' + esc(stage + ' ' + stageName)
+        : 'UNIT ' + cpPad2(focusUnitIdx + 1) + ' · ' +
+          (focusUnit.unitCode ? esc(focusUnit.unitCode) + ' · ' : '') + esc(focusUnit.title);
+      var title = allClear ? '本阶段全部通关！' : esc(focusNode ? focusNode.title : focusUnit.title);
+      var sub = allClear
+        ? ('共 ' + counts.total + ' 关全部完成 · 换个阶段继续，或自由加练')
+        : esc(focusNode ? (focusNode.meta || '') : '');
+      html += '<section class="cp-zen-focus" data-guide="campaign-map">' +
+        '<div class="cp-zen-card">' +
+          '<span class="cp-zen-kicker">' + kicker + '</span>' +
+          '<h1 class="cp-zen-title">' + title + '</h1>' +
+          '<p class="cp-zen-sub">' + sub + '</p>' +
+          cpZenRailHtml(focusUnit, allClear ? -1 : (focusNode ? focusNode.no : 0)) +
+        '</div>' +
+      '</section>';
+    } else {
+      html += '<section class="cp-zen-focus"><div class="cp-zen-card">' +
+        '<span class="cp-zen-kicker">READY · ' + esc(stage) + '</span>' +
+        '<h1 class="cp-zen-title">这个阶段还没有闯关单元</h1>' +
+        '<p class="cp-zen-sub">先切换学习阶段，或去系统课自由学习。</p>' +
+      '</div></section>';
+    }
+
+    var lessonId = focusUnit && focusUnit.lesson ? focusUnit.lesson.i : '';
+    var cta;
+    if (focusNode && !allClear) {
+      cta = '<button type="button" class="cp-zen-cta" data-act="cpNode" data-kind="' + esc(focusNode.kind) +
+        '" data-unit="' + esc(focusUnit.id) + '" data-lesson="' + esc(lessonId) + '" data-node="' + focusNode.no + '">' +
+        cpIconPlay(17) + (counts.done > 0 ? '继续闯关' : '开始学习') + '</button>';
+    } else if (allClear) {
+      cta = '<button type="button" class="cp-zen-cta" data-act="homeExtraDrill">' + cpIconPlay(17) + '再来一局微刷</button>';
+    } else {
+      cta = '<button type="button" class="cp-zen-cta" data-act="openStagePicker">' + cpIconPlay(17) + '选择学习阶段</button>';
+    }
+    var streakHtml = (global.YQ_STREAK_BADGE && typeof global.YQ_STREAK_BADGE.renderHomeStrip === 'function')
+      ? global.YQ_STREAK_BADGE.renderHomeStrip(displayStreak())
+      : '';
+    html += '<div class="cp-zen-actions">' + streakHtml + cta +
+      '<button type="button" class="cp-zen-roadmap" data-act="goto" data-to="/roadmap">' + cpIconMap(16) +
+        '<span>闯关路线与进度表</span>' +
+        '<span class="cp-zen-rm-count">已通 ' + counts.done + '/' + counts.total + ' 关 →</span>' +
+      '</button>' +
+    '</div></div>';
+
+    return {
+      html: html,
+      after: function () { if (clearInfo) cpShowClearOverlay(clearInfo); }
+    };
+  }
+
+  // Full campaign roadmap (#/roadmap): the complete vertical tactical map
+  // that used to live on /home, with a sticky back bar on top.
+  function renderRoadmap() {
+    ensureScreensMicroStyles();
+    // A genuine completion may queue a key even when the learner lands on
+    // /roadmap instead of /home: persist it cleanly, but never auto-complete
+    // an unfinished node just because the user navigated here.
+    if (campaignCompletedKey) {
+      cpWriteFlag(campaignCompletedKey);
+      campaignCompletedKey = null;
+    }
+    campaignActiveCtx = null;
+    var stage = currentCampaignStage();
+    var units = buildCampaignUnits(stage);
+    var activeUnitIndex = campaignActiveUnitIndex(units);
+    var counts = cpStageCounts(units);
+    var html = '<div class="pad cp-roadmap">' +
+      '<header class="cp-rm-top">' +
+        '<button type="button" class="cp-rm-back" data-act="goto" data-to="/home">← 返回主页</button>' +
+        '<b class="cp-rm-title">闯关路线图</b>' +
+        '<span class="cp-rm-count">' + esc(stage) + ' · 已通 ' + counts.done + '/' + counts.total + ' 关</span>' +
+      '</header>' +
+      campaignHeaderHtml(stage) +
+      '<div class="cp-map" data-guide="campaign-map">' + campaignMapHtml(units) + '</div>' +
+    '</div>';
+    return {
+      html: html,
+      after: function () {
+        campaignScrollToActive(activeUnitIndex);
+        cpRoadmapScrollFix(activeUnitIndex);
+      }
+    };
+  }
+
+  // The shared scroll helper reserves 58px; the roadmap adds a sticky back
+  // bar above the map, so re-seat the active unit below the full stack once
+  // the helper's own 30ms pass has run.
+  function cpRoadmapScrollFix(activeUnitIndex) {
+    if (!(activeUnitIndex > 0)) return;
+    if (!global.document || !global.document.querySelector) return;
+    var run = function () {
+      var doc = global.document;
+      var active = doc.querySelector('.cp-roadmap .cp-unit.is-current');
+      if (!active) return;
+      var sticky = doc.querySelector('.cp-rm-top');
+      var reserve = 58;
+      if (sticky && sticky.getBoundingClientRect) {
+        reserve = Math.ceil(sticky.getBoundingClientRect().height) + 58;
+      }
+      var offset = global.pageYOffset || (doc.documentElement && doc.documentElement.scrollTop) || 0;
+      var top = active.getBoundingClientRect().top + offset - reserve;
+      if (top > 0 && typeof global.scrollTo === 'function') global.scrollTo(0, top);
+    };
+    if (typeof global.setTimeout === 'function') global.setTimeout(run, 90);
+    else run();
+  }
+
+  // Shared node launcher — used by the cpNode action (home mini-rail, focal
+  // CTA, roadmap rows) and by the celebration's "challenge next" button, so
+  // every surface dispatches the exact same startCampaign* action.
+  function cpLaunchNode(kind, unitId, lessonId) {
+    var unit = findCampaignUnit(unitId);
+    if (!unit) { YQ.toast('关卡数据还在准备'); return; }
+    if (YQ.haptic) YQ.haptic(8);
+    if (kind === 'lesson') {
+      cpMark('yq_unit_lesson_' + (lessonId || unitId), 'lesson');
+      YQ.go('/lesson/' + encodeURIComponent(lessonId || unitId));
+      return;
+    }
+    if (kind === 'kana') { startCampaignKana(unit); return; }
+    if (kind === 'flick') { startCampaignFlick(unit); return; }
+    if (kind === 's0words') { startCampaignWordDrill(unit); return; }
+    if (kind === 'words') { startLessonWordsNode(unit); return; }
+    if (kind === 'quiz') { startLessonQuizNode(unit); return; }
+  }
+
+  // ---------- Duolingo-style Stage Clear & node link-up celebration ----------
+  var cpClearTimers = [];
+  var cpClearOverlayEl = null;
+
+  function cpClearSfxStage() {
+    var sfx = global.YQ_SFX;
+    if (!sfx) return;
+    try {
+      if (sfx.stageClear) sfx.stageClear();
+      else if (sfx.fanfare) sfx.fanfare();
+      else if (sfx.victory) sfx.victory();
+      else if (sfx.clear) sfx.clear();
+      if (sfx.confetti) sfx.confetti({ count: 44 });
+      else if (sfx.burstConfetti) sfx.burstConfetti({ count: 44 });
+    } catch (e) { /* audio unavailable */ }
+  }
+
+  function cpClearSfxLink() {
+    var sfx = global.YQ_SFX;
+    if (!sfx) return;
+    try {
+      if (sfx.nodeLink) sfx.nodeLink();
+      else if (sfx.correct) sfx.correct(2);
+      else if (sfx.tap) sfx.tap();
+    } catch (e) { /* audio unavailable */ }
+  }
+
+  function cpDismissClearOverlay() {
+    for (var i = 0; i < cpClearTimers.length; i++) clearTimeout(cpClearTimers[i]);
+    cpClearTimers = [];
+    if (cpClearOverlayEl && cpClearOverlayEl.parentNode) {
+      cpClearOverlayEl.parentNode.removeChild(cpClearOverlayEl);
+    }
+    cpClearOverlayEl = null;
+    var doc = global.document;
+    var live = doc && doc.getElementById ? doc.getElementById('cp-clear-overlay') : null;
+    if (live && live.parentNode) live.parentNode.removeChild(live);
+  }
+
+  function cpShowClearOverlay(info) {
+    var doc = global.document;
+    if (!doc || !doc.body || !info || !info.unit || !info.node) return;
+    cpDismissClearOverlay();
+    var unit = info.unit;
+    var nodes = unit.nodes || [];
+    var unitDone = 0;
+    for (var d = 0; d < nodes.length; d++) if (nodes[d].done) unitDone++;
+    var unitClear = info.nodeIdx >= nodes.length - 1;
+    var nextNode = info.nextNode;
+    var nextUnit = info.nextUnit;
+    var kicker = unitClear ? 'UNIT CLEAR // 单元全通' : 'STAGE CLEAR // 节点通关';
+
+    var path = '';
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      var cls, emblem;
+      if (i < info.nodeIdx) { cls = 'is-done'; emblem = '✓'; }
+      else if (i === info.nodeIdx) { cls = 'is-current'; emblem = '★'; }
+      else { cls = 'is-locked'; emblem = cpPad2(n.no); }
+      if (i > 0) {
+        path += '<div class="cp-cl-line' + (i <= info.nodeIdx ? ' is-done' : '') +
+          '" data-cl-line="' + i + '"><span class="cp-cl-fill"></span></div>';
+      }
+      path += '<div class="cp-cl-step"><span class="cp-cl-node ' + cls + '" data-cl-node="' + i + '">' +
+        emblem + '</span><span class="cp-cl-name">' + esc(n.title) + '</span></div>';
+    }
+
+    var nextUnitHtml = '';
+    if (unitClear && nextUnit) {
+      nextUnitHtml = '<div class="cp-cl-nextunit" data-cl-nextunit>' +
+        '<span class="cp-cl-nu-kicker">下一单元已解锁</span>' +
+        '<b>UNIT ' + cpPad2(info.unitIdx + 2) + ' · ' + esc(nextUnit.title) + '</b>' +
+      '</div>';
+    }
+
+    var primary;
+    if (nextNode && !nextUnit) {
+      var nLesson = unit.lesson ? unit.lesson.i : '';
+      primary = '<button type="button" class="cp-cl-cta" data-act="cpClearNext" data-kind="' + esc(nextNode.kind) +
+        '" data-unit="' + esc(unit.id) + '" data-lesson="' + esc(nLesson) + '" data-node="' + nextNode.no + '">' +
+        cpIconPlay(16) + '挑战下一关：' + esc(nextNode.title) + '</button>';
+    } else if (nextNode && nextUnit) {
+      var nuLesson = nextUnit.lesson ? nextUnit.lesson.i : '';
+      primary = '<button type="button" class="cp-cl-cta" data-act="cpClearNext" data-kind="' + esc(nextNode.kind) +
+        '" data-unit="' + esc(nextUnit.id) + '" data-lesson="' + esc(nuLesson) + '" data-node="' + nextNode.no + '">' +
+        cpIconPlay(16) + '进入下一单元</button>';
+    } else {
+      primary = '<button type="button" class="cp-cl-cta" data-act="cpClearDismiss">' + cpIconPlay(16) + '返回主页</button>';
+    }
+
+    var ov = doc.createElement('div');
+    ov.id = 'cp-clear-overlay';
+    ov.innerHTML = '<div class="cp-cl-card" role="dialog" aria-modal="true" aria-label="节点通关庆祝">' +
+      '<button type="button" class="cp-cl-x" data-act="cpClearDismiss" aria-label="关闭">✕</button>' +
+      '<span class="cp-cl-kicker">' + kicker + '</span>' +
+      '<h2 class="cp-cl-title">' + esc(info.node.title) + ' · 完成！</h2>' +
+      '<div class="cp-cl-reward"><span class="cp-cl-xp">+20 XP</span>' +
+        '<span class="cp-cl-progress">本单元 ' + unitDone + '/' + nodes.length + ' 关</span></div>' +
+      '<div class="cp-cl-path">' + path + '</div>' +
+      nextUnitHtml +
+      '<div class="cp-cl-actions">' + primary +
+        '<div class="cp-cl-row">' +
+          '<button type="button" class="cp-cl-sub" data-act="cpClearRoadmap">查看完整路线</button>' +
+          '<button type="button" class="cp-cl-sub" data-act="cpClearDismiss">返回主页</button>' +
+        '</div>' +
       '</div>' +
     '</div>';
+    ov.addEventListener('click', function (e) {
+      if (e.target === ov) cpDismissClearOverlay();
+    });
+    doc.body.appendChild(ov);
+    cpClearOverlayEl = ov;
+
+    var clearedEl = ov.querySelector('[data-cl-node="' + info.nodeIdx + '"]');
+    var linkEl = ov.querySelector('[data-cl-line="' + (info.nodeIdx + 1) + '"]');
+    var nextEl = ov.querySelector('[data-cl-node="' + (info.nodeIdx + 1) + '"]');
+    var nuEl = ov.querySelector('[data-cl-nextunit]');
+
+    // Stage 1 (180ms): spring-pop the cleared node into emerald + fanfare.
+    cpClearTimers.push(global.setTimeout(function () {
+      if (clearedEl) { clearedEl.className = 'cp-cl-node is-cleared'; clearedEl.textContent = '✓'; }
+      cpClearSfxStage();
+      if (YQ.haptic) YQ.haptic(12);
+      // Keep the confetti layer above the overlay backdrop.
+      var layers = doc.querySelectorAll('.yq-confetti-layer');
+      for (var li = 0; li < layers.length; li++) layers[li].style.zIndex = '960';
+    }, 180));
+    // Stage 2 (580ms): fill the connecting track over 520ms.
+    cpClearTimers.push(global.setTimeout(function () {
+      if (linkEl) linkEl.classList.add('is-linking');
+    }, 580));
+    // Stage 3 (1080ms): spring-pop the freshly unlocked next node.
+    cpClearTimers.push(global.setTimeout(function () {
+      if (nextEl) { nextEl.className = 'cp-cl-node is-unlocked'; nextEl.textContent = '★'; }
+      if (nuEl) nuEl.classList.add('is-unlocked');
+      cpClearSfxLink();
+    }, 1080));
   }
 
   // =====================================================================
@@ -1697,6 +2829,73 @@
       var code = s.charCodeAt(i);
       if (code >= 0x3041 && code <= 0x3096) out += String.fromCharCode(code + 0x60);
       else out += s.charAt(i);
+    }
+    return out;
+  }
+
+  // Pure ES5 Hepburn romaji for the lesson script-aid toggle. Katakana is
+  // folded to hiragana first; yoon, sokuon (っ) and ー are handled inline.
+  var KANA_ROMAJI = {
+    'あ': 'a', 'い': 'i', 'う': 'u', 'え': 'e', 'お': 'o',
+    'か': 'ka', 'き': 'ki', 'く': 'ku', 'け': 'ke', 'こ': 'ko',
+    'さ': 'sa', 'し': 'shi', 'す': 'su', 'せ': 'se', 'そ': 'so',
+    'た': 'ta', 'ち': 'chi', 'つ': 'tsu', 'て': 'te', 'と': 'to',
+    'な': 'na', 'に': 'ni', 'ぬ': 'nu', 'ね': 'ne', 'の': 'no',
+    'は': 'ha', 'ひ': 'hi', 'ふ': 'fu', 'へ': 'he', 'ほ': 'ho',
+    'ま': 'ma', 'み': 'mi', 'む': 'mu', 'め': 'me', 'も': 'mo',
+    'や': 'ya', 'ゆ': 'yu', 'よ': 'yo', 'ら': 'ra', 'り': 'ri',
+    'る': 'ru', 'れ': 're', 'ろ': 'ro', 'わ': 'wa', 'を': 'wo', 'ん': 'n',
+    'が': 'ga', 'ぎ': 'gi', 'ぐ': 'gu', 'げ': 'ge', 'ご': 'go',
+    'ざ': 'za', 'じ': 'ji', 'ず': 'zu', 'ぜ': 'ze', 'ぞ': 'zo',
+    'だ': 'da', 'ぢ': 'ji', 'づ': 'zu', 'で': 'de', 'ど': 'do',
+    'ば': 'ba', 'び': 'bi', 'ぶ': 'bu', 'べ': 'be', 'ぼ': 'bo',
+    'ぱ': 'pa', 'ぴ': 'pi', 'ぷ': 'pu', 'ぺ': 'pe', 'ぽ': 'po',
+    'ぁ': 'a', 'ぃ': 'i', 'ぅ': 'u', 'ぇ': 'e', 'ぉ': 'o',
+    'ゃ': 'ya', 'ゅ': 'yu', 'ょ': 'yo', 'ゎ': 'wa', 'ゔ': 'vu',
+    'ゐ': 'wi', 'ゑ': 'we'
+  };
+  var YOON_ROMAJI = {
+    'きゃ': 'kya', 'きゅ': 'kyu', 'きょ': 'kyo',
+    'しゃ': 'sha', 'しゅ': 'shu', 'しょ': 'sho',
+    'ちゃ': 'cha', 'ちゅ': 'chu', 'ちょ': 'cho',
+    'にゃ': 'nya', 'にゅ': 'nyu', 'にょ': 'nyo',
+    'ひゃ': 'hya', 'ひゅ': 'hyu', 'ひょ': 'hyo',
+    'みゃ': 'mya', 'みゅ': 'myu', 'みょ': 'myo',
+    'りゃ': 'rya', 'りゅ': 'ryu', 'りょ': 'ryo',
+    'ぎゃ': 'gya', 'ぎゅ': 'gyu', 'ぎょ': 'gyo',
+    'じゃ': 'ja', 'じゅ': 'ju', 'じょ': 'jo',
+    'ぢゃ': 'ja', 'ぢゅ': 'ju', 'ぢょ': 'jo',
+    'びゃ': 'bya', 'びゅ': 'byu', 'びょ': 'byo',
+    'ぴゃ': 'pya', 'ぴゅ': 'pyu', 'ぴょ': 'pyo',
+    'ふぁ': 'fa', 'ふぃ': 'fi', 'ふぇ': 'fe', 'ふぉ': 'fo',
+    'てぃ': 'ti', 'でぃ': 'di', 'とぅ': 'tu', 'どぅ': 'du',
+    'うぃ': 'wi', 'うぇ': 'we', 'うぉ': 'wo'
+  };
+  function kanaToRomaji(str) {
+    var s = String(str || '');
+    var out = '';
+    for (var i = 0; i < s.length; i++) {
+      var ch = s.charAt(i);
+      var code = ch.charCodeAt(0);
+      if (code >= 0x30A1 && code <= 0x30F6) ch = String.fromCharCode(code - 0x60);
+      var next = s.charAt(i + 1);
+      var nc = next.charCodeAt(0);
+      if (nc >= 0x30A1 && nc <= 0x30F6) next = String.fromCharCode(nc - 0x60);
+      var pair = ch + next;
+      if (YOON_ROMAJI[pair]) { out += YOON_ROMAJI[pair]; i++; continue; }
+      if (ch === 'っ') {
+        var rest = kanaToRomaji(s.slice(i + 1));
+        var first = rest.charAt(0).toLowerCase();
+        if (first && 'aiueo'.indexOf(first) < 0) out += (first === 'c' ? 't' : first);
+        continue;
+      }
+      if (ch === 'ー') {
+        var prev = out.charAt(out.length - 1).toLowerCase();
+        if (prev && 'aiueo'.indexOf(prev) >= 0) out += prev;
+        continue;
+      }
+      if (KANA_ROMAJI[ch] != null) { out += KANA_ROMAJI[ch]; continue; }
+      out += ch;
     }
     return out;
   }
@@ -1836,9 +3035,8 @@
       var nextLabel = next.map(function (p) { return p.hira + ' / ' + p.kata; }).join(' · ');
       var drillHero = '<section class="hg-hero-drill">' +
         '<div data-guide="kana-hero">' +
-          '<span class="hg-micro-kicker">DRILL FIRST // 先刷后查</span>' +
           '<h2 class="hg-micro-title">继续下一组假名 · 5 字</h2>' +
-          '<p class="hg-micro-sub">每天先刷 5 个假名，再回总表查字源。平假名与片假名分开点亮，自动追平短板。</p>' +
+          '<p class="hg-micro-sub">每天 5 个假名，平片同步点亮。</p>' +
           '<div class="hg-micro-levelrow">' +
             '<span class="hg-lvl-pill">已掌握 ' + stats.done + ' / ' + stats.total + '</span>' +
             '<span class="hg-drill-progress">平 ' + stats.hira + ' · 片 ' + stats.kata + '</span>' +
@@ -1846,7 +3044,6 @@
           '<div class="hg-drill-next">下一组 <b>' + esc(nextLabel || '全部已掌握 · 随机巩固') + '</b></div>' +
         '</div>' +
         '<button type="button" class="btn primary hg-micro-cta" data-act="kanaMicro5">▶ 开始本组假名 · 5 字</button>' +
-        '<div class="hg-micro-meta"><span>5 字一组</span><span>总表随时可查</span></div>' +
       '</section>';
       var drillModes = '<div class="hg-drill-grid" data-guide="kana-modes">' +
         '<button type="button" class="hg-drill-card" data-kana-mode="sync"><em>01</em><b>平片同步练</b><span>12 题 · 自动追平片假名</span></button>' +
@@ -1857,9 +3054,7 @@
         '<span><b>五十音总表 · ' + allKana.length + ' 组平片</b><span>查字源 / 笔顺 / 口诀 →</span></span>' +
         '<span aria-hidden="true">→</span>' +
       '</button>';
-      return '<div class="pad">' + tabs + drillHero + drillModes + tableLink +
-        '<div class="foot-note">先刷后查 · 每天 5 个字，3 分钟就够</div>' +
-        '</div>';
+      return '<div class="pad">' + tabs + drillHero + drillModes + tableLink + '</div>';
     }
 
     var type = currentKanaType();
@@ -1956,7 +3151,6 @@
         '<button class="btn primary" data-act="kanaPractice">假名练习</button>' +
         '<button class="btn ghost" data-act="writePickMode">手写练习</button>' +
       '</div>' +
-      '<div class="foot-note">点击任意假名可以听发音、看字源口诀、练书写</div>' +
       '</div>';
   }
 
@@ -2139,26 +3333,21 @@
           esc(v.w) + '" data-reading="' + esc(v.r || '') + '"><b>' + esc(v.w) + '</b><em>' + esc(v.r || '') + '</em></button>';
       }).join('');
       var microHero = '<section class="hg-hero-drill" data-guide="words-micro-hero">' +
-        '<span class="hg-micro-kicker">WORDS FIRST // 先刷后查</span>' +
         '<h2 class="hg-micro-title">今日微背词 · 5 词</h2>' +
-        '<p class="hg-micro-sub">打开就背，不先面对 ' + fmt(statNum('vocab', 8564)) +
-          ' 词大表。5 个当前级别词 · 约 2 分钟，背完再按需查词。</p>' +
+        '<p class="hg-micro-sub">5 个' + esc(levelText) + '词 · 约 2 分钟。</p>' +
         '<div class="hg-micro-levelrow">' +
           '<span class="hg-lvl-pill">' + esc(levelText) + '</span>' +
           '<span class="hg-drill-progress">已认识 ' + fmt(knownCount) + ' / ' + fmt(microPool.length) + '</span>' +
         '</div>' +
         (previewHtml ? '<div class="hg-words-preview">' + previewHtml + '</div>' : '') +
         '<button type="button" class="btn primary hg-micro-cta" data-act="wordsMicro5">▶ 开始今日微背词 · 5 词</button>' +
-        '<div class="hg-micro-meta"><span>优先未学 · 不足补已学</span><span>点词即读</span></div>' +
       '</section>';
       var microModes = '<div class="hg-drill-grid cols-2" data-guide="word-modes">' +
         '<button type="button" class="hg-drill-card" data-word-mode="tiles"><em>01</em><b>字块拼词</b><span>拆假名拼真词</span></button>' +
         '<button type="button" class="hg-drill-card" data-word-mode="quick"><em>02</em><b>快刷词卡</b><span>三档自评过词</span></button>' +
       '</div>';
       return {
-        html: '<div class="pad">' + tabs + microHero + microModes +
-          '<div class="foot-note">先刷后查 · 5 词约 2 分钟，词库随时可查</div>' +
-          '</div>',
+        html: '<div class="pad">' + tabs + microHero + microModes + '</div>',
         after: afterGuide
       };
     }
@@ -2351,6 +3540,166 @@
       '</div>';
   }
 
+  // ---------- 02 查表：五十音 / 词典 / 汉字 ----------
+  function lookupKanaTab() {
+    var type = currentKanaType();
+    var groups = D.kanaGroups('hira');
+    var total = 0;
+    var body = '';
+    for (var gi = 0; gi < groups.length; gi++) {
+      var group = groups[gi];
+      var rows = group.rows || [];
+      var cells = '';
+      var count = 0;
+      for (var ri = 0; ri < rows.length; ri++) {
+        var rowCells = rows[ri].cells || [];
+        for (var ci = 0; ci < rowCells.length; ci++) {
+          var cell = rowCells[ci];
+          if (!cell) { cells += '<span class="lookup-kana-empty"></span>'; continue; }
+          var pair = KANA_PAIR_BY_HIRA[cell[0]] || kanaPairFor(cell[0], 'hira');
+          var hira = pair.hira || cell[0];
+          var kata = pair.kata || toKatakanaStr(hira);
+          var romaji = cell[1] || pair.romaji || '';
+          count++;
+          total++;
+          var mark = type === 'kata' ? kata : hira;
+          var kind = type === 'kata' ? 'kata' : (type === 'both' ? 'both' : 'hira');
+          cells += '<button type="button" class="lookup-kana-cell" data-act="kanaDetail" data-k="' +
+            esc(type === 'kata' ? kata : hira) + '" data-r="' + esc(romaji) + '" data-type="' + kind + '">' +
+            '<span class="k">' + esc(mark) + '</span>' +
+            (type === 'both' ? '<span class="kata">' + esc(kata) + '</span>' : '') +
+            '<span class="r">' + esc(romaji) + '</span>' +
+          '</button>';
+        }
+      }
+      if (!count) continue;
+      body += '<section class="lookup-group">' +
+        '<div class="lookup-group-hd"><b>' + esc(group.name || '') + '</b><span>' + count + ' 音</span></div>' +
+        '<div class="lookup-kana-grid" style="grid-template-columns:repeat(' +
+          (group.cols && group.cols.length ? group.cols.length : 5) + ',minmax(0,1fr))">' + cells + '</div>' +
+      '</section>';
+    }
+    var toggle = '<div class="seg small lookup-toolbar" role="group" aria-label="假名显示方式">' +
+      '<button type="button" class="seg-btn' + (type === 'both' ? ' on' : '') + '" data-act="setKanaType" data-v="both">平片同显</button>' +
+      '<button type="button" class="seg-btn' + (type === 'hira' ? ' on' : '') + '" data-act="setKanaType" data-v="hira">平假名</button>' +
+      '<button type="button" class="seg-btn' + (type === 'kata' ? ' on' : '') + '" data-act="setKanaType" data-v="kata">片假名</button>' +
+    '</div>';
+    return '<div class="lookup-panel">' + toggle +
+      '<div class="lookup-count">' + total + ' 音 · 点格子听标准发音 / 看笔顺</div>' +
+      body +
+    '</div>';
+  }
+
+  function lookupWordsTab() {
+    var level = state.settings.wordLevel || 'ALL';
+    if (level !== 'ALL' && !/^N[1-5]$/.test(level)) level = 'ALL';
+    var q = (state.settings.wordQuery || '').trim();
+    var qLower = q.toLowerCase();
+    var qHira = toHiraganaStr(qLower);
+    var basePool = D.vocabOfLevel(level);
+    var filtered = basePool.filter(function (v) {
+      if (!qLower) return true;
+      var w = String(v.w || '').toLowerCase();
+      var r = String(v.r || '').toLowerCase();
+      var m = String(v.m || '').toLowerCase();
+      return w.indexOf(qLower) >= 0 || r.indexOf(qLower) >= 0 ||
+        toHiraganaStr(r).indexOf(qHira) >= 0 || m.indexOf(qLower) >= 0;
+    });
+    var sorted = sortDictWords(filtered);
+    var total = sorted.length;
+    var visible = sorted.slice(0, vocabShown);
+    var rows = '';
+    var lastRow = null;
+    var rowCounts = {};
+    for (var i = 0; i < visible.length; i++) rowCounts[kanaRowOfWord(visible[i])] = (rowCounts[kanaRowOfWord(visible[i])] || 0) + 1;
+    for (var vi = 0; vi < visible.length; vi++) {
+      var item = visible[vi];
+      var itemRow = kanaRowOfWord(item);
+      if (itemRow !== lastRow) {
+        var meta = KANA_ROW_MAP[itemRow];
+        rows += '<div class="dict-group-hd"><b>' + esc(meta ? meta.title : '其他 · 符号/外来') +
+          '</b><span>' + fmt(rowCounts[itemRow] || 0) + ' 词</span></div>';
+        lastRow = itemRow;
+      }
+      rows += renderWordItem(item, false);
+    }
+    var levelBar = '<div class="lookup-toolbar" role="group" aria-label="词典级别筛选">' +
+      '<button type="button" class="tab-chip' + (level === 'ALL' ? ' on' : '') + '" data-act="setWordLevel" data-v="ALL">全部</button>' +
+      ['N5', 'N4', 'N3', 'N2', 'N1'].map(function (lv) {
+        return '<button type="button" class="tab-chip' + (level === lv ? ' on' : '') + '" data-act="setWordLevel" data-v="' + lv + '">' + lv + '</button>';
+      }).join('') +
+    '</div>';
+    return '<div class="lookup-panel">' +
+      levelBar +
+      '<input class="input lookup-search" id="vocab-search" type="search" placeholder="查词典：日文 / 假名 / 中文释义" value="' + esc(q) + '">' +
+      '<div class="lookup-count">命中 ' + fmt(total) + ' 词 · ' + esc(level === 'ALL' ? 'N5–N1' : level) + '</div>' +
+      (rows || empty('没有找到匹配单词', '换个关键词或级别试试')) +
+      (visible.length < total ? '<button type="button" class="btn ghost lookup-more" data-act="vocabMore">加载更多（已显 ' + visible.length + ' / ' + fmt(total) + '）</button>' : '') +
+    '</div>';
+  }
+
+  function lookupKanjiList() {
+    var all = (Array.isArray(global.YQ_KANJI) && global.YQ_KANJI.length) ? global.YQ_KANJI : [];
+    var q = String(lookupKanjiQuery || '').trim().toLowerCase();
+    return all.filter(function (k) {
+      if (!k || !k.c) return false;
+      if (lookupKanjiLevel !== 'ALL' && String(k.lv || 'N5') !== lookupKanjiLevel) return false;
+      if (!q) return true;
+      var on = Array.isArray(k.on) ? k.on.join(' ') : '';
+      var kun = Array.isArray(k.kun) ? k.kun.join(' ') : '';
+      return String(k.c).indexOf(q) >= 0 || on.toLowerCase().indexOf(q) >= 0 ||
+        kun.toLowerCase().indexOf(q) >= 0 || String(k.m || '').toLowerCase().indexOf(q) >= 0;
+    });
+  }
+
+  function lookupKanjiTab() {
+    var all = (Array.isArray(global.YQ_KANJI) && global.YQ_KANJI.length) ? global.YQ_KANJI : [];
+    if (!all.length) {
+      return '<div class="lookup-panel">' + empty('汉字词典正在加载', '也可以先进入完整汉字页浏览') +
+        '<button type="button" class="btn ghost wide" data-act="goto" data-to="/kanji">打开汉字总表 →</button></div>';
+    }
+    var list = lookupKanjiList();
+    var total = list.length;
+    var visible = list.slice(0, lookupKanjiShown);
+    var tiles = visible.map(function (k) {
+      var reading = kanjiReading(k);
+      return '<button type="button" class="lookup-kanji" data-act="kjOpen" data-c="' + esc(k.c) + '">' +
+        '<b>' + esc(k.c) + '</b>' +
+        '<em>' + esc(k.lv || 'N5') + (k.s ? ' · ' + k.s + '画' : '') + '</em>' +
+        (reading ? '<span>' + esc(reading) + '</span>' : '') +
+      '</button>';
+    }).join('');
+    var levelBar = '<div class="lookup-toolbar" role="group" aria-label="汉字级别筛选">' +
+      '<button type="button" class="tab-chip' + (lookupKanjiLevel === 'ALL' ? ' on' : '') + '" data-act="lookupKanjiLevel" data-v="ALL">全部</button>' +
+      ['N5', 'N4', 'N3', 'N2', 'N1'].map(function (lv) {
+        return '<button type="button" class="tab-chip' + (lookupKanjiLevel === lv ? ' on' : '') + '" data-act="lookupKanjiLevel" data-v="' + lv + '">' + lv + '</button>';
+      }).join('') +
+    '</div>';
+    return '<div class="lookup-panel">' +
+      levelBar +
+      '<input class="input lookup-search" id="lookup-kanji-search" type="search" placeholder="搜索汉字 / 音读 / 训读" value="' + esc(lookupKanjiQuery) + '">' +
+      '<div class="lookup-count">命中 ' + fmt(total) + ' 字 · 共 ' + fmt(all.length) + ' 个常用汉字</div>' +
+      (tiles ? '<div class="lookup-kanji-grid">' + tiles + '</div>' : empty('没有找到汉字', '换个读音或级别试试')) +
+      (visible.length < total ? '<button type="button" class="btn ghost lookup-more" data-act="lookupKanjiMore">加载更多（已显 ' + visible.length + ' / ' + fmt(total) + '）</button>' : '') +
+      '<button type="button" class="btn ghost wide mt8" data-act="goto" data-to="/kanji">完整汉字页 →</button>' +
+    '</div>';
+  }
+
+  function lookupScreen() {
+    ensureScreensMicroStyles();
+    var tab = lookupTab === 'words' ? 'words' : (lookupTab === 'kanji' ? 'kanji' : 'kana');
+    var body = tab === 'words' ? lookupWordsTab() : (tab === 'kanji' ? lookupKanjiTab() : lookupKanaTab());
+    return '<div class="pad lookup">' +
+      '<div class="lookup-head"><h1>查表</h1><span>五十音 · 词典 · 汉字</span></div>' +
+      '<div class="lookup-seg" role="tablist" aria-label="查表分类">' +
+        '<button type="button" role="tab" aria-selected="' + (tab === 'kana' ? 'true' : 'false') + '" class="' + (tab === 'kana' ? 'on' : '') + '" data-act="lookupTab" data-v="kana">五十音表</button>' +
+        '<button type="button" role="tab" aria-selected="' + (tab === 'words' ? 'true' : 'false') + '" class="' + (tab === 'words' ? 'on' : '') + '" data-act="lookupTab" data-v="words">词典 (8,564)</button>' +
+        '<button type="button" role="tab" aria-selected="' + (tab === 'kanji' ? 'true' : 'false') + '" class="' + (tab === 'kanji' ? 'on' : '') + '" data-act="lookupTab" data-v="kanji">汉字 (2,383)</button>' +
+      '</div>' +
+      body +
+    '</div>';
+  }
+
   // ---------- 入门：课程 ----------
   function learnLessons() {
     var lessons = global.YQ_LESSONS || [];
@@ -2455,6 +3804,54 @@
       if (Array.isArray(raw)) return { w: raw[0] || '', r: raw[1] || '', m: raw[2] || '' };
       return { w: (raw && raw.w) || '', r: (raw && raw.r) || '', m: (raw && raw.m) || '' };
     }).filter(function (v) { return !!v.w; });
+  }
+
+  function lessonAidLabel() {
+    if (lessonAid === 'romaji') return '+罗马音';
+    if (lessonAid === 'raw') return '纯原文';
+    return '假名注音';
+  }
+
+  function lessonRomajiFor(ja, rd) {
+    var source = '';
+    if (rd && /[ぁ-んァ-ヶー]/.test(rd)) source = rd;
+    else if (ja && /[ぁ-んァ-ヶー]/.test(ja)) source = ja;
+    if (!source) return '';
+    return kanaToRomaji(source);
+  }
+
+  function lessonReadingHtml(ja, rd) {
+    if (lessonAid === 'raw') return '';
+    var out = '';
+    if (rd && rd !== ja) out += '<div class="lmc-rd">' + esc(rd) + '</div>';
+    if (lessonAid === 'romaji') {
+      var romaji = lessonRomajiFor(ja, rd);
+      if (romaji) out += '<div class="lmc-romaji">' + esc(romaji) + '</div>';
+    }
+    return out;
+  }
+
+  function lessonFormulaHtml(l) {
+    if (!l) return '';
+    var formula = l.formula;
+    if (Array.isArray(formula)) formula = formula.filter(Boolean).join(' ／ ');
+    formula = String(formula || '').replace(/^\s+|\s+$/g, '');
+    if (!formula) return '';
+    // Data may carry real "\n" escapes or a literal "\\n" pair (older lesson
+    // strings); turn both into real line breaks instead of printing the marker.
+    return '<div class="lmc-formula"><span>句型公式</span><b>' +
+      esc(formula).replace(/\\n|\r?\n/g, '<br>') + '</b></div>';
+  }
+
+  function lessonAudioBar(ja, rd) {
+    if (!ja) return '';
+    if (global.YQ && typeof global.YQ.audioBarHtml === 'function') {
+      try {
+        return '<div class="lmc-audio">' + global.YQ.audioBarHtml(ja, { reading: rd || '', isJa: true, label: '听例句' }) + '</div>';
+      } catch (e) { /* fall through to the calm fallback */ }
+    }
+    return '<button type="button" class="btn lmc-speak" data-act="speak" data-ja="1" data-text="' +
+      esc(ja) + '" data-reading="' + esc(rd || '') + '">' + YQ.speakerIcon() + ' 听例句</button>';
   }
 
   function microClampText(text, max) {
@@ -2568,8 +3965,12 @@
     var backLabel = '← 返回' + (YQ.prevLabel ? YQ.prevLabel('系统课') : '系统课');
     return '<div class="ls-topbar">' +
       '<button type="button" class="back-btn" data-act="lessonBack">' + esc(backLabel) + '</button>' +
-      '<button type="button" class="btn ghost xs ls-mode-btn" data-act="toggleLessonView" data-guide="lesson-mode-toggle">' +
-        (isMicro ? '📖 全文讲义' : '⚡ 微卡片闯关') + '</button>' +
+      '<div class="ls-top-actions">' +
+        '<button type="button" class="btn ghost xs ls-aid-btn" data-act="cycleLessonAid" aria-label="切换注音方式">' +
+          esc(lessonAidLabel()) + '</button>' +
+        '<button type="button" class="btn ghost xs ls-mode-btn" data-act="toggleLessonView" data-guide="lesson-mode-toggle">' +
+          (isMicro ? '全文讲义' : '微卡片') + '</button>' +
+      '</div>' +
     '</div>';
   }
 
@@ -2604,10 +4005,7 @@
         (done && answered.pick === i ? 'true' : 'false') + '">' +
         '<span class="ls-opt-mark">' + mark + '</span><span>' + esc(text) + '</span></button>';
     }).join('');
-    var listen = chk.kind === 'listen'
-      ? '<button type="button" class="ls-listen" data-act="speak" data-ja="1" data-text="' +
-        esc(chk.ja) + '" data-reading="' + esc(chk.rd || '') + '">🔊 听例句</button>'
-      : '';
+    var listen = chk.kind === 'listen' ? lessonAudioBar(chk.ja, chk.rd) : '';
     var title = done ? (ok ? '✓ 答对了 · 已自动朗读' : '✕ 差一点 · 正确答案已标绿') : '';
     return '<div class="ls-check" data-check-wrap="' + esc(chk.id) + '">' +
       '<div class="ls-check-head"><span class="ls-check-no">' + (idx + 1) + '</span><b>' +
@@ -2623,9 +4021,9 @@
   function lessonCardHtml(card, index, total, l) {
     if (card.type === 'intro') {
       var introEx = card.ex
-        ? '<div class="lmc-ex"><div class="lmc-ex-label">KEY SENTENCE // 核心例句</div>' +
+        ? '<div class="lmc-ex"><div class="lmc-ex-label">核心例句</div>' +
           '<div class="lmc-jp">' + esc(card.ex.ja) + '</div>' +
-          (card.ex.rd && card.ex.rd !== card.ex.ja ? '<div class="lmc-rd">' + esc(card.ex.rd) + '</div>' : '') +
+          lessonReadingHtml(card.ex.ja, card.ex.rd) +
           (card.ex.cn ? '<div class="lmc-cn">' + esc(card.ex.cn) + '</div>' : '') +
           '</div>'
         : '';
@@ -2633,19 +4031,19 @@
         ? '<div class="lmc-words">' + card.words.map(function (v) {
             return '<button type="button" class="lmc-word" data-act="speak" data-ja="1" data-text="' +
               esc(v.w) + '" data-reading="' + esc(v.r || '') + '">' + esc(v.w) +
-              (v.r ? '<em>' + esc(v.r) + '</em>' : '') + '</button>';
+              (v.r && lessonAid !== 'raw' ? '<em>' + esc(v.r) + '</em>' : '') + '</button>';
           }).join('') + '</div>'
         : '';
       return '<section class="lesson-micro-card" data-card="intro">' +
-        '<span class="lmc-kicker">SCENE // 场景导入</span>' +
+        '<span class="lmc-kicker">场景导入</span>' +
         '<h2 class="lmc-title">' + esc(card.title) + '</h2>' +
         (card.sub ? '<p class="lmc-sub">' + esc(card.sub) + '</p>' : '') +
         '<div class="lmc-pills"><span>约 3 分钟</span><span>' + esc(l.lv || '') +
           '</span><span>' + esc(l.tag || '') + '</span></div>' +
+        lessonFormulaHtml(l) +
         (card.goal ? '<div class="lmc-goal"><b>本课核心收获</b><span>' + esc(card.goal) + '</span></div>' : '') +
         introEx + introWords +
-        (card.ex ? '<button type="button" class="btn lmc-speak" data-act="speak" data-ja="1" data-text="' +
-          esc(card.ex.ja) + '" data-reading="' + esc(card.ex.rd || '') + '">🔊 听例句</button>' : '') +
+        lessonAudioBar(card.ex ? card.ex.ja : '', card.ex ? card.ex.rd : '') +
       '</section>';
     }
 
@@ -2653,24 +4051,24 @@
       var pointEx = card.ex
         ? '<div class="lmc-ex"><div class="lmc-ex-label">核心例句</div>' +
           '<div class="lmc-jp">' + esc(card.ex.ja) + '</div>' +
-          (card.ex.rd && card.ex.rd !== card.ex.ja ? '<div class="lmc-rd">' + esc(card.ex.rd) + '</div>' : '') +
+          lessonReadingHtml(card.ex.ja, card.ex.rd) +
           (card.ex.cn ? '<div class="lmc-cn">' + esc(card.ex.cn) + '</div>' : '') +
           '</div>'
         : '';
       return '<section class="lesson-micro-card" data-card="point">' +
         '<span class="lmc-kicker">核心要点 ' + (card.index + 1) + '</span>' +
         '<h2 class="lmc-title">' + esc(card.title) + '</h2>' +
+        lessonFormulaHtml(l) +
         (card.body ? '<p class="lmc-body">' + esc(card.body) + '</p>' : '') +
         pointEx +
-        '<div class="lmc-hint">完整讲解可切右上「📖 全文讲义」</div>' +
-        (card.ex ? '<button type="button" class="btn lmc-speak" data-act="speak" data-ja="1" data-text="' +
-          esc(card.ex.ja) + '" data-reading="' + esc(card.ex.rd || '') + '">🔊 听例句</button>' : '') +
+        '<div class="lmc-hint">完整讲解可切右上「全文讲义」</div>' +
+        lessonAudioBar(card.ex ? card.ex.ja : '', card.ex ? card.ex.rd : '') +
       '</section>';
     }
 
     if (card.type === 'check') {
       return '<section class="lesson-micro-card" data-card="check">' +
-        '<span class="lmc-kicker">QUICK CHECK // 随堂秒测</span>' +
+        '<span class="lmc-kicker">随堂秒测</span>' +
         '<h2 class="lmc-title">听一遍，马上检验</h2>' +
         '<p class="lmc-sub">点选项立即判分并自动朗读例句，不打断节奏。</p>' +
         card.checks.map(lessonCheckHtml).join('') +
@@ -2694,7 +4092,7 @@
         ? '已记录本课进度 · 可直接进入下一课「' + esc(nextLesson.t || '') + '」。'
         : '已记录本课进度 · 当前阶段的课程已全部走完。');
     return '<section class="lesson-micro-card ls-finish" data-card="final">' +
-      '<span class="lmc-kicker">LESSON CLEAR // 完课结算</span>' +
+      '<span class="lmc-kicker">完课结算</span>' +
       '<h2>✓ 本课微卡片通关</h2>' +
       '<p>' + finishNote + '</p>' +
       '<div class="lmc-pills"><span>' + esc(l.t) + '</span><span>约 3 分钟</span></div>' +
@@ -2727,6 +4125,14 @@
       try { res = YQ.Progress.enrollLesson(l.i); } catch (e) { res = null; }
     }
     YQ.save();
+    // Genuine micro-lesson completion: report it to the campaign lifecycle so
+    // an in-progress lesson node is cleared (and celebrated once). Opening
+    // /lesson/:id alone never reaches here — only finishing the micro-cards
+    // or tapping the completion button does.
+    if (typeof YQ.completeCampaignNode === 'function') YQ.completeCampaignNode('lesson');
+    if (global.YQ_SFX && typeof global.YQ_SFX.victory === 'function') {
+      try { global.YQ_SFX.victory(); } catch (e) { /* sfx optional */ }
+    }
     if (res && res.wordsAdded) {
       YQ.toast('✓ 本课已完成 · 继承 ' + res.wordsAdded + ' 个词到复习池', 2200);
     } else {
@@ -2747,13 +4153,27 @@
     var gq = l.gSearch || l.tag || '';
 
     // 全文讲义：保留原有完整教材 HTML，只把返回按钮与切换按钮放入顶栏。
-    var secs = (Array.isArray(l.secs) ? l.secs : []).map(function (s) {
-      var items = (s.items || []).map(function (it) {
-        return '<button class="example" data-act="speak" data-ja="1" data-text="' + esc(it.jp) + '"' +
-          (it.rd ? ' data-reading="' + esc(it.rd) + '"' : '') + '>' +
-          '<div class="ex-jp">' + esc(it.jp) + '</div>' +
-          (it.rd && it.rd !== it.jp ? '<div class="ex-rd">' + esc(it.rd) + '</div>' : '') +
-          '<div class="ex-cn">' + esc(it.cn) + (it.note ? '<span class="ex-note">' + esc(it.note) + '</span>' : '') + '</div>' +
+    var secs = lessonSectionList(l).map(function (s) {
+      var items = (s.ex || []).map(function (line) {
+        if (!line) return '';
+        var ja = Array.isArray(line) ? (line[0] || '') : (line.jp || '');
+        var rd = Array.isArray(line) ? (line[1] || '') : (line.rd || '');
+        var cn = Array.isArray(line) ? (line[2] || '') : (line.cn || '');
+        var note = Array.isArray(line) ? '' : (line.note || '');
+        if (!ja) return '';
+        var reading = '';
+        if (lessonAid !== 'raw' && rd && rd !== ja) {
+          reading += '<div class="ex-rd">' + esc(rd) + '</div>';
+        }
+        if (lessonAid === 'romaji') {
+          var romaji = lessonRomajiFor(ja, rd);
+          if (romaji) reading += '<div class="lmc-romaji">' + esc(romaji) + '</div>';
+        }
+        return '<button class="example" data-act="speak" data-ja="1" data-text="' + esc(ja) + '"' +
+          (rd ? ' data-reading="' + esc(rd) + '"' : '') + '>' +
+          '<div class="ex-jp">' + esc(ja) + '</div>' +
+          reading +
+          '<div class="ex-cn">' + esc(cn) + (note ? '<span class="ex-note">' + esc(note) + '</span>' : '') + '</div>' +
           '</button>';
       }).join('');
       return '<section class="lesson-sec"><h3>' + esc(s.h) + '</h3>' +
@@ -2770,7 +4190,7 @@
         '<button class="word-main" data-act="speak" data-ja="1" data-text="' + esc(w) + '"' +
           (r ? ' data-reading="' + esc(r) + '"' : '') + '>' +
           '<span class="w">' + esc(w) + '</span>' +
-          '<span class="r">' + esc(r) + '</span>' +
+          (lessonAid === 'raw' ? '' : '<span class="r">' + esc(r) + '</span>') +
           '<span class="m">' + esc(m) + '</span>' +
         '</button>' +
         srsEnroll(w, r, m, level, '') +
@@ -2781,12 +4201,13 @@
         '<p>' + esc(l.s) + '</p>' +
         '<div class="hh-sub"><span class="pill">' + esc(l.lv) + '</span><span class="pill">' +
           esc(l.tag) + '</span><span class="pill">约 ' + l.mins + ' 分钟</span></div>' +
+        lessonFormulaHtml(l) +
         (l.goal ? '<div class="lesson-goal">🎯 ' + esc(l.goal) + '</div>' : '') +
       '</header>' +
       secs +
       (words ? '<section class="card lesson-vocab"><div class="card-title">本课核心词汇</div>' +
         '<div class="muted tiny">点单词即朗读 · 点「＋ 复习」加入遗忘曲线</div>' + words + '</section>' : '') +
-      '<button class="btn ghost wide" data-act="lessonGrammar" data-q="' + esc(gq) + '">📚 相关语法练习' +
+      '<button class="btn ghost wide" data-act="lessonGrammar" data-q="' + esc(gq) + '">相关语法练习' +
         (gq ? ' · ' + esc(gq) : '') + ' →</button>' +
       '<div class="row-actions">' +
         '<button class="btn primary" data-act="lessonQuiz" data-id="' + l.i + '">做本课练习</button>' +
@@ -2891,9 +4312,8 @@
     }).join('');
 
     var hero = '<section class="hg-micro-hero" data-guide="practice-hero">' +
-      '<span class="hg-micro-kicker">MICRO DRILL // 3 MIN</span>' +
       '<h2 class="hg-micro-title">3 分钟语法微刷 · 5 题</h2>' +
-      '<p class="hg-micro-sub">答完即刻朗读整句 + 1 句核心解析，错题本局自动回炉 · 约 2 分钟</p>' +
+      '<p class="hg-micro-sub">答完即朗读整句 + 一句解析，错题本局回炉。</p>' +
       '<div class="hg-micro-levelrow">' +
         '<span class="hg-lvl-pill">当前 ' + esc(microLevel) + '</span>' +
         '<div class="hg-lvl-chips" role="group" aria-label="切换微刷级别">' +
@@ -2901,7 +4321,6 @@
         '</div>' +
       '</div>' +
       '<button type="button" class="btn primary hg-micro-cta" data-act="practiceMicro5">▶ 开始语法微刷 · 5 题</button>' +
-      '<div class="hg-micro-meta"><span>优先抽未做 / 错题</span><span>错题本局回炉</span></div>' +
     '</section>';
 
     var tabs = '<div class="seg">' +
@@ -2925,7 +4344,7 @@
       '</section>';
     } else if (tab === 'quick') {
       body = '<section class="card action-card">' +
-        '<div class="ac-text"><div class="ac-title">错题专练 <span class="hg-tag-en">WRONG</span></div><div class="muted tiny">' + (state.wrong.length ? '错题本里还有 ' + state.wrong.length + ' 道题' : '错题本是空的，先做几道题吧') + '</div></div>' +
+        '<div class="ac-text"><div class="ac-title">错题专练</div><div class="muted tiny">' + (state.wrong.length ? '错题本里还有 ' + state.wrong.length + ' 道题' : '错题本是空的，先做几道题吧') + '</div></div>' +
         '<button class="btn primary sm" data-act="startReview">开始</button>' +
       '</section>' +
       '<section class="card">' +
@@ -3055,9 +4474,18 @@
   }
 
   function settings() {
+    ensureScreensMicroStyles();
     var s = state.settings;
     var fz = s.fontSize || 'normal';
-    var stepper = function (label, key, min, max) {
+    var stageCode = currentCampaignStage();
+    var stageName = CP_STAGE_LABELS[stageCode] || stageCode;
+    var sfxOn = (global.YQ_SFX && typeof global.YQ_SFX.isEnabled === 'function')
+      ? !!global.YQ_SFX.isEnabled()
+      : s.sfx !== false;
+    var chunkOn = s.chunkSpeak !== false;
+    var rate = Number(s.rate);
+    if (!(rate > 0)) rate = 1;
+    var stepper = function (label, key) {
       return '<div class="set-row"><span>' + label + '</span>' +
         '<span class="stepper">' +
           '<button data-act="step" data-key="' + key + '" data-d="-1">−</button>' +
@@ -3065,10 +4493,22 @@
           '<button data-act="step" data-key="' + key + '" data-d="1">+</button>' +
         '</span></div>';
     };
+    var fzOptions = [
+      ['compact', 'A-', '紧凑'],
+      ['normal', 'A', '标准'],
+      ['large', 'A+', '大字']
+    ];
+    var rateOptions = [0.7, 0.85, 1.0, 1.2];
 
     return '<div class="pad">' +
       '<button class="back-btn" data-act="back" data-fallback="/me">← 返回' + esc(YQ.prevLabel('我的')) + '</button>' +
       pageHead('设置') +
+      '<section class="card">' +
+        '<div class="card-title">学习起点 / 阶段切换</div>' +
+        '<div class="set-row"><span>当前阶段</span><b>' + esc(stageCode + ' ' + stageName) + '</b></div>' +
+        '<button type="button" class="btn ghost wide" data-act="openStagePicker">切换学习起点 →</button>' +
+        '<div class="muted tiny">S0 零基础 / N5 初级标准 / N4 进阶标准 / N3 中级 / N2 高阶 / N1 冲刺</div>' +
+      '</section>' +
       '<section class="card">' +
         '<div class="card-title">外观模式</div>' +
         '<div class="seg theme-seg" role="group" aria-label="外观模式">' +
@@ -3080,36 +4520,50 @@
       '</section>' +
       '<section class="card">' +
         '<div class="card-title mt12">字体大小（护眼阅读）</div>' +
-        '<div class="seg fz-seg" role="group" aria-label="字体大小">' +
-          [['compact', '紧凑'], ['normal', '标准舒适'], ['large', '大字护眼']].map(function (option) {
+        '<div class="fz-visual-seg" role="group" aria-label="字体大小">' +
+          fzOptions.map(function (option) {
             var active = option[0] === fz;
-            return '<button type="button" class="seg-btn' + (active ? ' on' : '') + '" data-act="setFontSize" data-v="' +
-              option[0] + '" aria-pressed="' + active + '">' + option[1] + '</button>';
+            return '<button type="button" class="seg-btn fz-vbtn' + (active ? ' on' : '') + '" data-act="setFontSize" data-v="' +
+              option[0] + '" data-fz-step="' + option[0] + '" aria-pressed="' + active + '"><b>' + option[1] +
+              '</b><span>' + option[2] + '</span></button>';
           }).join('') + '</div>' +
-        '<div class="muted tiny">内置开源高辨识度「寒蝉圆黑体」阅读字体（ChillRoundGothic Medium &amp; Bold，SIL OFL 1.1），大屏手机推荐「标准舒适」或「大字护眼」。</div>' +
+        '<div class="fz-live-preview" aria-live="polite">' +
+          '<span class="fz-live-kicker">实时预览 · LIVE PREVIEW</span>' +
+          '<p class="fz-live-ja" lang="ja">日本語を毎日少しずつ勉強します。</p>' +
+          '<p class="fz-live-zh">每天三分钟，日语一点点。字号切换立即生效。</p>' +
+        '</div>' +
+        '<div class="muted tiny">内置「寒蝉圆黑体」阅读字体（SIL OFL 1.1），按阅读距离选 A- / A / A+。</div>' +
+      '</section>' +
+      '<section class="card">' +
+        '<div class="card-title">声音与朗读体验</div>' +
+        '<div class="set-row"><span>闯关与连击音效</span>' +
+          '<button type="button" class="btn ghost xs" data-act="toggleSfxSetting">' + (sfxOn ? '开启' : '关闭') + '</button></div>' +
+        '<div class="set-row" style="align-items:flex-start"><span>默认朗读倍速</span>' +
+          '<span class="set-rate-row">' + rateOptions.map(function (r) {
+            var on = Math.abs(Number(r) - rate) < 0.01;
+            return '<button type="button" class="set-rate-btn' + (on ? ' on' : '') + '" data-act="setRate" data-v="' +
+              r.toFixed(2) + '">' + r.toFixed(2).replace(/0$/, '') + '×</button>';
+          }).join('') + '</span></div>' +
+        '<div class="set-row"><span>意群断句跟读模式</span>' +
+          '<button type="button" class="btn ghost xs" data-act="toggleChunkSpeak" data-setting-chunk="1">' +
+            (chunkOn ? '开启（每段停顿跟读）' : '关闭（整句自然连读）') + '</button></div>' +
+        '<div class="set-row"><span>单词卡自动发音</span>' +
+          '<button class="switch' + (s.autoSpeak ? ' on' : '') + '" data-act="toggleAutoSpeak"><i></i></button></div>' +
+        '<div class="muted tiny">日语由手机神经语音模型离线合成；例句卡可直接切换 1.0× 与断句跟读。</div>' +
       '</section>' +
       '<section class="card">' +
         '<div class="card-title">学习级别</div>' +
         '<div class="chip-row">' + ['N5', 'N4', 'N3', 'N2', 'N1'].map(function (lv) {
           return '<button class="chip' + (lv === s.level ? ' on' : '') + '" data-act="setLevel" data-v="' + lv + '">' + lv + '</button>';
         }).join('') + '</div>' +
-        '<div class="muted tiny">N5 最简单，N1 最难。零基础建议从 N5 开始。</div>' +
+        '<div class="muted tiny">N5 最简单，N1 最难。零基础建议从 S0 五十音开始。</div>' +
       '</section>' +
       '<section class="card">' +
         '<div class="card-title">每个语法出几道题</div>' +
-        stepper('最少', 'minQ', 1, 5) +
-        stepper('最多', 'maxQ', 1, 8) +
-        stepper('每日复习抽题', 'reviewCount', 5, 40) +
-        stepper('随机做题数量', 'randomCount', 5, 40) +
-      '</section>' +
-      '<section class="card">' +
-        '<div class="card-title">语音与体验</div>' +
-        '<div class="set-row"><span>单词卡自动发音</span>' +
-          '<button class="switch' + (s.autoSpeak ? ' on' : '') + '" data-act="toggleAutoSpeak"><i></i></button></div>' +
-        '<div class="set-row"><span>语速</span>' +
-          '<input type="range" min="0.6" max="1.4" step="0.02" value="' + s.rate + '" id="rate-range">' +
-          '<b class="rate-num">' + s.rate.toFixed(2) + '</b></div>' +
-        '<div class="muted tiny">日语由手机上的神经语音模型实时合成，断网也可朗读。点击题目与解析里的 ' + YQ.speakerIcon() + ' 可读出其中的日语。</div>' +
+        stepper('最少', 'minQ') +
+        stepper('最多', 'maxQ') +
+        stepper('每日复习抽题', 'reviewCount') +
+        stepper('随机做题数量', 'randomCount') +
       '</section>' +
       '<section class="card">' +
         '<div class="card-title">诊断与崩溃日志' + (YQ.bridge && YQ.bridge.hasCrashLog && YQ.bridge.hasCrashLog() ? ' <span class="wd-tag bad">检测到上次异常</span>' : '') + '</div>' +
@@ -3123,9 +4577,9 @@
         '<pre id="diag-log-box" class="diag-log-box" style="display:none"></pre>' +
       '</section>' +
       '<section class="card">' +
-        '<div class="card-title">数据</div>' +
-        '<button class="btn danger wide" data-act="resetAll">清除全部学习数据</button>' +
-        '<div class="muted tiny mt8">会清空进度、错题本、单词本和练习记录。</div>' +
+        '<div class="card-title">数据与重置</div>' +
+        '<button type="button" class="btn danger wide" data-act="resetAll">重置学习数据</button>' +
+        '<div class="muted tiny mt8">会清空进度、错题本、单词本和练习记录，且无法恢复。</div>' +
       '</section>' +
       '</div>';
   }
@@ -3386,23 +4840,46 @@
     YQ.render();
   });
 
-  // 字号切换：写入 core 的设置与本地缓存，立即缩放 rem 基准并同步分段控件。
+  // 字号切换：统一委托给 core.js 的 YQ.setFontSize（立即更新 --fz、根字号、所有分段按钮与轻提示）。
   YQ.action('setFontSize', function (el) {
-    var v = el && el.getAttribute ? el.getAttribute('data-v') : 'normal';
+    var btn = (el && el.closest) ? el.closest('[data-act="setFontSize"]') : el;
+    var v = (btn && btn.getAttribute) ? btn.getAttribute('data-v') : 'normal';
+    if (typeof YQ.setFontSize === 'function') {
+      YQ.setFontSize(v);
+      return;
+    }
     if (['compact', 'normal', 'large'].indexOf(v) < 0) v = 'normal';
     state.settings.fontSize = v;
     try { localStorage.setItem('yakiquiz.fz', v); } catch (e) {}
     document.documentElement.setAttribute('data-fz', v);
-    var fzBtn = document.querySelector('.tb-fz');
-    if (fzBtn) fzBtn.textContent = v === 'large' ? '大字' : (v === 'compact' ? '紧凑' : '标准');
-    var segs = document.querySelectorAll('.fz-seg .seg-btn');
-    for (var i = 0; i < segs.length; i++) {
-      var on = segs[i].getAttribute('data-v') === v;
-      segs[i].classList.toggle('on', on);
-      segs[i].setAttribute('aria-pressed', String(on));
-    }
     YQ.save(true);
-    YQ.toast(v === 'large' ? '已切换大字护眼' : (v === 'compact' ? '已切换紧凑字号' : '已切换标准舒适字号'), 1400);
+  });
+
+  YQ.action('toggleSfxSetting', function () {
+    var sfx = global.YQ_SFX;
+    var on;
+    if (sfx && typeof sfx.isEnabled === 'function') on = !!sfx.isEnabled();
+    else on = state.settings.sfx !== false;
+    if (sfx && typeof sfx.toggle === 'function') {
+      try { sfx.toggle(); on = (typeof sfx.isEnabled === 'function') ? !!sfx.isEnabled() : !on; } catch (e) { on = !on; }
+    } else {
+      on = !on;
+    }
+    state.settings.sfx = on;
+    try { localStorage.setItem('yq_sfx_enabled', on ? '1' : '0'); } catch (e2) { /* storage full */ }
+    YQ.save(true);
+    YQ.toast(on ? '闯关音效已开启' : '闯关音效已关闭', 1300);
+    YQ.render();
+  });
+
+  YQ.action('setRate', function (el) {
+    var value = parseFloat(el && el.getAttribute ? el.getAttribute('data-v') : '');
+    if (!(value > 0)) return;
+    state.settings.rate = value;
+    try { localStorage.setItem('yakiquiz.rate', String(value)); } catch (e) { /* storage full */ }
+    YQ.save(true);
+    YQ.toast('默认朗读倍速 ' + value.toFixed(2).replace(/0$/, '') + '×', 1300);
+    YQ.render();
   });
 
   YQ.action('setWordLevel', function (el) {
@@ -4010,9 +5487,13 @@
   });
 
   YQ.action('resetAll', function () {
-    YQ.confirm('清除全部学习数据？', '进度、错题本、单词本、练习记录都会被清空，且无法恢复。', '清除').then(function (ok) {
+    YQ.confirm('重置学习数据？', '进度、错题本、单词本、练习记录都会被清空，且无法恢复。', '重置').then(function (ok) {
       if (!ok) return;
       YQ.reset();
+      campaignStagePick = '';
+      campaignActiveCtx = null;
+      campaignCompletedKey = null;
+      cpDismissClearOverlay();
       YQ.toast('已清除');
       YQ.go('/home', 'reset');
       setTimeout(function () { YQ.render(); }, 50);
@@ -4041,6 +5522,23 @@
     var ta = document.getElementById('grammar-input');
     if (ta) {
       ta.addEventListener('input', function () { draft = ta.value; });
+    }
+    var kq = document.getElementById('lookup-kanji-search');
+    if (kq) {
+      kq.value = lookupKanjiQuery || '';
+      var ktimer = null;
+      kq.addEventListener('input', function () {
+        lookupKanjiQuery = kq.value;
+        if (ktimer) clearTimeout(ktimer);
+        ktimer = setTimeout(function () {
+          lookupKanjiShown = 120;
+          var scrollY = window.scrollY;
+          YQ.render();
+          window.scrollTo(0, scrollY);
+          var again = document.getElementById('lookup-kanji-search');
+          if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
+        }, 240);
+      });
     }
     var rr = document.getElementById('rate-range');
     if (rr) {
@@ -4127,21 +5625,68 @@
     YQ.closeSheet();
   });
 
+  YQ.action('cpNode', function (el) {
+    if (!el || !el.getAttribute) return;
+    cpLaunchNode(
+      el.getAttribute('data-kind') || '',
+      el.getAttribute('data-unit') || '',
+      el.getAttribute('data-lesson') || ''
+    );
+  });
+
+  // Stage Clear celebration overlay actions.
+  YQ.action('cpClearDismiss', function () {
+    cpDismissClearOverlay();
+  });
+
+  YQ.action('cpClearRoadmap', function () {
+    cpDismissClearOverlay();
+    YQ.go('/roadmap');
+  });
+
+  YQ.action('cpClearNext', function (el) {
+    if (!el || !el.getAttribute) { cpDismissClearOverlay(); return; }
+    var kind = el.getAttribute('data-kind') || '';
+    var unitId = el.getAttribute('data-unit') || '';
+    var lessonId = el.getAttribute('data-lesson') || '';
+    cpDismissClearOverlay();
+    cpLaunchNode(kind, unitId, lessonId);
+  });
+
+  YQ.action('lookupTab', function (el) {
+    var value = el && el.getAttribute ? el.getAttribute('data-v') : 'kana';
+    lookupTab = value === 'words' ? 'words' : (value === 'kanji' ? 'kanji' : 'kana');
+    if (YQ.haptic) YQ.haptic(4);
+    YQ.render();
+  });
+
+  YQ.action('lookupKanjiLevel', function (el) {
+    var value = el && el.getAttribute ? el.getAttribute('data-v') : 'ALL';
+    lookupKanjiLevel = (value === 'ALL' || /^N[1-5]$/.test(value)) ? value : 'ALL';
+    lookupKanjiShown = 120;
+    YQ.render();
+  });
+
+  YQ.action('lookupKanjiMore', function () {
+    lookupKanjiShown += 120;
+    YQ.render();
+  });
+
   YQ.action('openStagePicker', function () {
-    var P = YQ.Progress;
-    if (P && typeof P.openStageModal === 'function') {
-      try { P.openStageModal(); return; } catch (e) { /* fall through to sheet */ }
-    }
+    var currentStage = currentCampaignStage();
     var rows = STAGES.map(function (st) {
-      return '<button type="button" class="hm-sheet-step" data-act="pickHomeStage" data-v="' + st.id + '">' +
+      var on = st.id === currentStage;
+      return '<button type="button" class="hm-sheet-step' + (on ? ' current' : '') +
+        '" data-act="pickHomeStage" data-v="' + st.id + '">' +
         '<span class="hm-sheet-no">' + esc(st.id) + '</span>' +
-        '<span class="hm-sheet-main"><b>' + esc(st.label) + '</b></span>' +
-        '<span class="hm-sheet-stamp">切换</span>' +
+        '<span class="hm-sheet-main"><b>' + esc(st.id + ' ' + (CP_STAGE_LABELS[st.id] || st.label)) + '</b>' +
+          '<em>' + esc(st.id === 'S0' ? '五十音 + 9键 + 真词闭环' : '标准日语教学闯关') + '</em></span>' +
+        '<span class="hm-sheet-stamp">' + (on ? '当前' : '切换') + '</span>' +
       '</button>';
     }).join('');
     YQ.openSheet(
       '<div class="hm-sheet">' +
-        '<div class="hm-sheet-kicker">STARTING POINT // 学习起点</div>' +
+        '<div class="hm-sheet-kicker">学习起点</div>' +
         '<div class="hm-sheet-title">切换学习阶段</div>' +
         '<p class="hm-sheet-sub">已学内容会按阶段继承，不会清空任何记录。</p>' +
         '<div class="hm-sheet-steps">' + rows + '</div>' +
@@ -4163,6 +5708,7 @@
       state.settings.level = stage;
       YQ.save();
     }
+    campaignStagePick = stage;
     YQ.closeSheet();
     YQ.render();
     YQ.toast(stage === 'S0' ? '已按零基础从五十音排课' : '已按 ' + stage + ' 起步排课', 1600);
@@ -4370,6 +5916,15 @@
     YQ.go('/flash');
   });
 
+  YQ.action('cycleLessonAid', function () {
+    if (lessonAid === 'kana') lessonAid = 'romaji';
+    else if (lessonAid === 'romaji') lessonAid = 'raw';
+    else lessonAid = 'kana';
+    if (YQ.haptic) YQ.haptic(5);
+    YQ.render();
+    YQ.toast(lessonAid === 'kana' ? '假名注音：汉字 + 读音' : (lessonAid === 'romaji' ? '已加罗马音' : '纯原文：隐藏读音'), 1400);
+  });
+
   YQ.action('toggleLessonView', function () {
     lessonMicro.view = lessonMicro.view === 'full' ? 'micro' : 'full';
     YQ.haptic(6);
@@ -4525,9 +6080,29 @@
     }, true);
   }
 
-  global.YQ_SCREENS = { bindInputs: bindInputs, home: home, flash: flashScreen };
+  global.YQ_SCREENS = { bindInputs: bindInputs, home: home, roadmap: renderRoadmap, flash: flashScreen };
+
+  // Headless E2E helper: replay the Stage Clear celebration on demand.
+  // YQ.testStageClear() picks the next unfinished node; an explicit flag key
+  // (e.g. 'yq_unit_kana_s0-03') can be passed to target a specific node.
+  YQ.testStageClear = function (key) {
+    var k = key || cpDemoClearKey();
+    if (!k) { YQ.toast('当前阶段没有可演示的关卡'); return false; }
+    campaignCompletedKey = k;
+    var h = String(global.location.hash || '').replace(/^#/, '');
+    if (h === '/home' || h === '' || h.indexOf('/home?') === 0) YQ.render();
+    else YQ.go('/home');
+    return true;
+  };
+
+  // Never let the celebration linger over another route (tab bar navigation).
+  if (global.addEventListener) {
+    global.addEventListener('hashchange', function () { cpDismissClearOverlay(); });
+  }
 
   YQ.route('/home', home);
+  YQ.route('/roadmap', renderRoadmap);
+  YQ.route('/lookup', lookupScreen);
   YQ.route('/s0-sentences', s0SentenceDrillScreen);
   YQ.route('/daily', dailyScreen);
   YQ.route('/learn', learnKana);

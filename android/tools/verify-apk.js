@@ -305,8 +305,8 @@ if (dex && dex.toString('ascii', 0, 4) === 'dex\n') {
   // The 0.vvm build must not carry the old Nemo asset path, or an in-place upgrade would
   // never unpack the new model. The legacy directory names (tts_v15 / tts_wav_cache_v1 /
   // tts_wav_cache_v2) legitimately stay in the DEX: cleanupLegacyStorage() deletes them.
-  for (const name of ['tts/0.vvm', 'tts_v16', 'tts_wav_cache_v3', 'tts_wav_cache_v2',
-    'tts_wav_cache_v1', 'tts_v15']) {
+  for (const name of ['tts/0.vvm', 'tts_v16', 'tts_wav_cache_v4', 'tts_wav_cache_v3',
+    'tts_wav_cache_v2', 'tts_wav_cache_v1', 'tts_v15']) {
     if (dexStrings.has(name)) ok('DEX string ' + name);
     else bad('DEX string missing: ' + name);
   }
@@ -323,11 +323,11 @@ else bad('launchable activity not found in badging');
 if (/application-label:'YakiQuiz/.test(badging)) ok('app label present');
 else bad('application label missing');
 const versionMatch = /versionCode='(\d+)'\s+versionName='([^']+)'/.exec(badging);
-const allowedVersions = [['29', '3.0.6'], ['30', '3.0.7'], ['31', '3.0.8']];
+const allowedVersions = [['29', '3.0.6'], ['30', '3.0.7'], ['31', '3.0.8'], ['32', '4.0.0'], ['33', '4.0.1'], ['34', '4.0.2'], ['35', '4.0.3']];
 const version = versionMatch && allowedVersions.find(v =>
   v[0] === versionMatch[1] && v[1] === versionMatch[2]);
 if (version) ok('versionCode ' + version[0] + ' / versionName ' + version[1]);
-else bad('incorrect APK version (want versionCode 29/30/31 with versionName 3.0.6/3.0.7/3.0.8)' +
+else bad('incorrect APK version (want versionCode 32 / 4.0.0)' +
   (versionMatch ? ': found ' + versionMatch[1] + ' / ' + versionMatch[2] : ''));
 if (/sdkVersion:'26'/.test(badging) && /targetSdkVersion:'34'/.test(badging)) ok('minSdk 26 / targetSdk 34');
 else bad('incorrect SDK metadata');

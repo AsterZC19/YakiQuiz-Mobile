@@ -15,7 +15,7 @@
     'data/questions.js',
     'data/stats.js'
   ];
-  var CODE = ['js/data.js', 'js/srs.js', 'js/progress.js', 'js/guide.js', 'js/lab.js', 'js/quiz.js', 'js/write.js', 'js/kana_trace.js', 'js/kana_drills.js', 'js/word_drills.js', 'js/screens.js'];
+  var CODE = ['js/data.js', 'js/srs.js', 'js/progress.js', 'js/guide.js', 'js/lab.js', 'js/sfx.js', 'js/flick.js', 'js/quiz.js', 'js/write.js', 'js/kana_trace.js', 'js/kana_drills.js', 'js/word_drills.js', 'js/screens.js'];
   var ALL = DATA.concat(CODE);
 
   var loaded = 0;
@@ -70,55 +70,96 @@
     }
   }
 
-  // Android back button: return true when handled
+  // Android back button: return true when handled, false to exit cleanly to system desktop
   global.__onBack = function () {
+    // 1. Always close top-most overlays / modals / drawers first
+    var clearOv = document.getElementById('cp-clear-overlay');
+    if (clearOv) {
+      var cBtn = clearOv.querySelector('[data-act="cpClearDismiss"], .cp-cl-x');
+      if (cBtn) cBtn.click();
+      else if (clearOv.parentNode) clearOv.parentNode.removeChild(clearOv);
+      return true;
+    }
+    var sbModal = document.getElementById('sb-gallery-modal');
+    if (sbModal) {
+      var sbClose = sbModal.querySelector('[data-sb-close]');
+      if (sbClose) sbClose.click();
+      else if (sbModal.parentNode) sbModal.parentNode.removeChild(sbModal);
+      return true;
+    }
+    var progModal = document.getElementById('yq-progress-modal');
+    if (progModal) {
+      var pClose = progModal.querySelector('[data-close], .yq-pm-close, button');
+      if (pClose) pClose.click();
+      else if (progModal.parentNode) progModal.parentNode.removeChild(progModal);
+      return true;
+    }
     if (global.YQ_GUIDE && global.YQ_GUIDE.isOpen()) { global.YQ_GUIDE.close(true); return true; }
     if (YQ.isDrawerOpen && YQ.isDrawerOpen()) { YQ.closeDrawer(); return true; }
-    if (YQ.isSheetOpen()) { YQ.closeSheet(); return true; }
+    if (YQ.isSheetOpen && YQ.isSheetOpen()) { YQ.closeSheet(); return true; }
     var modal = document.getElementById('modal-mask');
     if (modal && modal.classList.contains('open')) {
       var cancel = modal.querySelector('[data-modal="0"]');
       if (cancel) cancel.click();
       return true;
     }
+    if (YQ.stopSpeak) YQ.stopSpeak();
     var name = YQ.current().name;
+    // 2. Root home tab -> exit cleanly to Android desktop (NEVER ping-pong!)
+    if (name === '/home') {
+      return false;
+    }
+    // 3. Other bottom root tabs -> single jump cleanly back to /home
+    if (name === '/lookup' || name === '/review') {
+      YQ.go('/home', true);
+      return true;
+    }
+    // 4. Active drills / quizzes -> use their clean exit hooks (which cancel unfinished campaign nodes)
     if (name === '/quiz') {
       var exit = document.querySelector('[data-act="quizExit"]');
       if (exit) exit.click();
+      else { if (YQ.cancelCampaignNode) YQ.cancelCampaignNode(); YQ.back('/home'); }
       return true;
     }
     if (name === '/write') {
       var wExit = document.querySelector('[data-act="writeExit"]');
       if (wExit) wExit.click();
+      else YQ.back('/home');
       return true;
     }
     if (name === '/flash') {
       var fExit = document.querySelector('[data-act="flashExit"]');
       if (fExit) fExit.click();
-      else YQ.back('/learn/words');
+      else YQ.back('/lookup');
       return true;
     }
     if (name === '/result') {
       var rExit = document.querySelector('[data-act="resultHome"]');
       if (rExit) rExit.click();
-      else YQ.back('/home');
+      else YQ.go('/home', true);
       return true;
     }
     if (name === '/kana-drill') {
-      var kdExit = document.querySelector('[data-act="kanaDrillExit"], [data-drill-exit="kana"]');
+      var kdExit = document.querySelector('[data-act="kdExit"], [data-act="kanaDrillExit"], [data-drill-exit="kana"]');
       if (kdExit) kdExit.click();
-      else YQ.back('/learn/kana');
+      else { if (YQ.cancelCampaignNode) YQ.cancelCampaignNode(); YQ.back('/home'); }
       return true;
     }
     if (name === '/word-drill') {
-      var wdDrillExit = document.querySelector('[data-act="wordDrillExit"], [data-drill-exit="word"]');
+      var wdDrillExit = document.querySelector('[data-act="wdBack"], [data-act="wordDrillExit"], [data-drill-exit="word"]');
       if (wdDrillExit) wdDrillExit.click();
-      else YQ.back('/learn/words');
+      else { if (YQ.cancelCampaignNode) YQ.cancelCampaignNode(); YQ.back('/home'); }
       return true;
     }
-    if (YQ.canBack && YQ.canBack()) { YQ.back(); return true; }
-    if (name !== '/home') { YQ.back('/home'); return true; }
-    return false;
+    if (name === '/flick-drill') {
+      var flickExit = document.querySelector('[data-act="flickExit"], [data-fk-act="back"]');
+      if (flickExit) flickExit.click();
+      else { if (YQ.cancelCampaignNode) YQ.cancelCampaignNode(); YQ.back('/home'); }
+      return true;
+    }
+    if (YQ.canBack && YQ.canBack()) { YQ.back('/home'); return true; }
+    YQ.go('/home', true);
+    return true;
   };
 
   global.__ttsReady = function () {

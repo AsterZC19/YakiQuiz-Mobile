@@ -103,8 +103,10 @@ final class JaTtsEngine: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDel
     private static let shortWordIntonationScale = 1.16
     private static let shortWordMaxSpeed = 0.90
 
-    // Persistent disk cache (Caches/tts_wav_cache_v3; worker thread only)
-    private let diskCacheFolder = "tts_wav_cache_v3"
+    // Persistent disk cache (Caches/tts_wav_cache_v4; worker thread only).
+    // v4 stops splitting Japanese long vowels (chouon): v3 clips rendered sei as two
+    // choppy beats "se - i" and ou as "o - u", so they must never be replayed.
+    private let diskCacheFolder = "tts_wav_cache_v4"
     private let diskCacheMaxBytes: Int64 = 24 * 1024 * 1024
     private let diskEvictEveryWrites = 20
     private let diskWavMaxBytes = 8 * 1024 * 1024
@@ -539,6 +541,11 @@ final class JaTtsEngine: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDel
     /// for words of at most four morae a wider pitch step plus a slightly slower reading
     /// makes the accent kernel audible instead of flat. Only the query is changed; the
     /// karaoke timings are extracted from the tuned values below, so they still match.
+    ///
+    /// Japanese long vowels (chouon) are the deliberate exception: same-vowel pairs
+    /// (aa/ii/uu/ee/oo), e+i (sei in gakusei / sensei / kirei) and o+u (ou in arigatou /
+    /// ohayou / gakkou) are single smooth long vowels, so `isTrueVowelHiatus` excludes
+    /// them from both the two-beat stretch and the short-word vowel floor.
     private func applyLearnerClarityTuning(to obj: inout [String: Any]) {
         guard var phrases = obj["accent_phrases"] as? [[String: Any]] else { return }
 
@@ -556,22 +563,36 @@ final class JaTtsEngine: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDel
             for moraIndex in moras.indices {
                 guard Self.isPureVowel(moras[moraIndex]["vowel"] as? String) else { continue }
 
+                // A bare vowel right after another mora is either a genuine hiatus
+                // (ao, au, ai, ie) or the second half of a Japanese long vowel (chouon:
+                // aa/ii/uu/ee/oo, e+i as in sei, o+u as in ou). Only a true hiatus gets
+                // the two-beat stretch; a long vowel stays one smooth sound, so gakusei
+                // flows as gaku-see, never as choppy "se - i".
+                var secondOfLongVowel = false
                 if moraIndex > 0 {
                     let consonant = (moras[moraIndex]["consonant"] as? String) ?? ""
                     if consonant.isEmpty {
-                        // A bare vowel right after another mora must never glide into it.
-                        var previous = moras[moraIndex - 1]
-                        if Self.finiteDouble(previous["vowel_length"]) < Self.hiatusPrevVowelSeconds {
-                            previous["vowel_length"] = Self.hiatusPrevVowelSeconds
-                            moras[moraIndex - 1] = previous
-                        }
-                        if Self.finiteDouble(moras[moraIndex]["vowel_length"]) < Self.hiatusCurrVowelSeconds {
-                            moras[moraIndex]["vowel_length"] = Self.hiatusCurrVowelSeconds
+                        let prevVowel = moras[moraIndex - 1]["vowel"] as? String
+                        let currVowel = moras[moraIndex]["vowel"] as? String
+                        if Self.isTrueVowelHiatus(prevVowel, currVowel) {
+                            // A bare vowel right after another mora must never glide into it.
+                            var previous = moras[moraIndex - 1]
+                            if Self.finiteDouble(previous["vowel_length"]) < Self.hiatusPrevVowelSeconds {
+                                previous["vowel_length"] = Self.hiatusPrevVowelSeconds
+                                moras[moraIndex - 1] = previous
+                            }
+                            if Self.finiteDouble(moras[moraIndex]["vowel_length"]) < Self.hiatusCurrVowelSeconds {
+                                moras[moraIndex]["vowel_length"] = Self.hiatusCurrVowelSeconds
+                            }
+                        } else if Self.isPureVowel(prevVowel) {
+                            secondOfLongVowel = true
                         }
                     }
                 }
 
-                if isShortWord,
+                // The short-word floor must not inflate the second mora of a long vowel
+                // either, or sei / ou would regain a fake second beat.
+                if isShortWord, !secondOfLongVowel,
                    Self.finiteDouble(moras[moraIndex]["vowel_length"]) < Self.shortWordVowelSeconds {
                     moras[moraIndex]["vowel_length"] = Self.shortWordVowelSeconds
                 }
@@ -592,6 +613,26 @@ final class JaTtsEngine: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDel
     private static func isPureVowel(_ vowel: String?) -> Bool {
         guard let vowel = vowel else { return false }
         return vowel == "a" || vowel == "i" || vowel == "u" || vowel == "e" || vowel == "o"
+    }
+
+    /// True only for a genuine vowel hiatus (renboin): two adjacent morae whose vowels
+    /// are distinct sounds that must stay separate beats (ao a+o, au a+u, ai a+i,
+    /// ie i+e, iu i+u, ue u+e, oi o+i). Mirrors Android `isTrueVowelHiatus`.
+    ///
+    /// Japanese long vowels (chouon) are NOT hiatuses and must never be split into two
+    /// choppy beats: same-vowel pairs (aa okaasan, ii iie, uu kuuki, ee oneesan,
+    /// oo ookii), e+i (sei in gakusei / sensei / kirei -> smooth long ee) and o+u
+    /// (ou in arigatou / ohayou / gakkou -> smooth long oo). Both inputs are lowercased;
+    /// anything that is not one of the five voiced vowels disqualifies the pair.
+    private static func isTrueVowelHiatus(_ prevVowel: String?, _ currVowel: String?) -> Bool {
+        guard let prevVowel = prevVowel, let currVowel = currVowel else { return false }
+        let p = prevVowel.lowercased()
+        let c = currVowel.lowercased()
+        guard isPureVowel(p), isPureVowel(c) else { return false }
+        if p == c { return false }                    // aa / ii / uu / ee / oo
+        if p == "e" && c == "i" { return false }      // sei -> smooth long ee
+        if p == "o" && c == "u" { return false }      // ou -> smooth long oo
+        return true
     }
 
     private static func finiteDouble(_ value: Any?) -> Double {
@@ -655,7 +696,9 @@ final class JaTtsEngine: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDel
     private func removeLegacyDiskCaches() {
         let fm = FileManager.default
         guard let base = fm.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
-        for legacy in ["tts_wav_cache_v1", "tts_wav_cache_v2"] {
+        // v3 clips split Japanese long vowels (sei -> "se - i", ou -> "o - u"), so v4
+        // must regenerate them instead of replaying them.
+        for legacy in ["tts_wav_cache_v1", "tts_wav_cache_v2", "tts_wav_cache_v3"] {
             let dir = base.appendingPathComponent(legacy, isDirectory: true)
             guard fm.fileExists(atPath: dir.path) else { continue }
             try? fm.removeItem(at: dir)

@@ -13,7 +13,12 @@
       reviewCount: 10,
       randomCount: 10,
       autoSpeak: true,
-      rate: 0.92,
+      // Natural, fluent speech by default (1.0×). The instant-speed pill snaps
+      // any legacy value onto RATE_STEPS on boot and on every tap.
+      rate: 1.0,
+      // 断句模式: false = whole sentence, natural flow; true = phrase chunks
+      // with a 620ms shadowing pause between them.
+      chunkSpeak: false,
       kanaType: 'hira',
       kanaGroup: 'seion',
       // 'md' is the crisp 1.0× standard. Legacy storage values
@@ -28,6 +33,23 @@
     lessons: {},
     lastSession: null
   };
+
+  // Instant speed pill steps: 0.7× / 0.85× / 1.0× / 1.2×. Free-floating legacy
+  // values (the old 0.92 default, the /settings slider) snap to the closest
+  // step so the pill and the spoken rate never disagree for long.
+  var RATE_STEPS = [0.7, 0.85, 1.0, 1.2];
+
+  function normalizeRate(value) {
+    var n = parseFloat(value);
+    if (!isFinite(n) || n <= 0) return 1.0;
+    var best = RATE_STEPS[2];
+    var bestDiff = Math.abs(n - best);
+    for (var i = 0; i < RATE_STEPS.length; i++) {
+      var diff = Math.abs(n - RATE_STEPS[i]);
+      if (diff < bestDiff) { bestDiff = diff; best = RATE_STEPS[i]; }
+    }
+    return best;
+  }
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
@@ -56,6 +78,9 @@
   }
 
   var state = load();
+  // Heal storage written by older builds (rate 0.92, missing chunkSpeak).
+  state.settings.rate = normalizeRate(state.settings.rate);
+  state.settings.chunkSpeak = !!state.settings.chunkSpeak;
   var saveTimer = null;
 
   function save(immediate) {
@@ -193,10 +218,14 @@
   var bridge = global.Android || null;
   var themeKey = 'yakiquiz.theme';
   var fzKey = 'yakiquiz.fz';
-  // Subtle, layout-safe reading sizes. Keep the old preset names for the
-  // settings screen while clamping "large" to a barely perceptible step.
-  var FONT_SIZES = { sm: 0.94, md: 1, lg: 1.05 };
+  // Clear, comfortable reading sizes. compact / normal / large are the canonical
+  // names; sm / md / lg stay accepted as aliases (legacy storage + settings).
+  // Values live in ONE place so the drawer, /settings and the boot pass agree.
+  var FONT_SIZES = { sm: 0.88, md: 1.0, lg: 1.18 };
   var FZ_PRESETS = { compact: 'sm', normal: 'md', large: 'lg' };
+  var FZ_MODES = ['compact', 'normal', 'large'];
+  // rem-based rules breathe with the user choice too: 16px * fz (14.08 / 16 / 18.88).
+  var FZ_BASE_PX = 16;
   var mediaTheme = global.matchMedia ? global.matchMedia('(prefers-color-scheme: dark)') : { matches: false };
   var systemDark = !!mediaTheme.matches;
 
@@ -221,10 +250,31 @@
     return fz === 'large' ? '大字' : (fz === 'compact' ? '紧凑' : '标准');
   }
 
+  // The single source of truth for scaling: the inline --fz (text-size tokens)
+  // AND the root font-size (any rem-based rule) are written together, every
+  // time, so no entry point can leave the two out of step.
   function syncFzVar() {
+    var scale = fzScale(state.settings.fontSize);
     try {
-      document.documentElement.style.setProperty('--fz', String(fzScale(state.settings.fontSize)));
+      var root = document.documentElement;
+      if (!root || !root.style) return;
+      root.style.setProperty('--fz', String(scale));
+      root.style.fontSize = (FZ_BASE_PX * scale).toFixed(2) + 'px';
     } catch (e) {}
+  }
+
+  // Paint every font-size control at once: the drawer's A- / A / A+ cells
+  // (`.fz-visual-seg`), the /settings visual segment, and any legacy
+  // `.fz-seg button`. Matched on the normalized value so sm/md/lg markup
+  // highlights exactly like compact/normal/large markup.
+  function syncFzButtons() {
+    var fz = normalizeFz(state.settings.fontSize);
+    $$('[data-act="setFontSize"]').concat($$('.fz-seg button')).forEach(function (btn) {
+      if (!btn || !btn.getAttribute) return;
+      var selected = normalizeFz(btn.getAttribute('data-v')) === fz;
+      btn.classList.toggle('on', selected);
+      btn.setAttribute('aria-pressed', String(selected));
+    });
   }
 
   function updateDrawerQuickState() {
@@ -234,16 +284,28 @@
       themeBtn.textContent = themeLabel;
       themeBtn.setAttribute('aria-label', '切换到' + themeLabel);
     }
-    var fzBtn = $('.dr-fz-quick');
-    if (fzBtn) {
-      var label = fontSizeLabel();
-      fzBtn.textContent = '字号·' + label;
-      fzBtn.setAttribute('aria-label', '切换字号，当前' + label);
+    // A- | A | A+ segmented control: the active cell is painted immediately so
+    // the tap feels instant even before the drawer is re-rendered. Styling
+    // lives in app.css (`.fz-vbtn`, data-fz-step glyph sizes, volt `.on`).
+    syncFzButtons();
+    var sfxBtn = $('.dr-sfx-quick');
+    if (sfxBtn) {
+      var sfxLabel = '音效·' + (sfxOn() ? '开' : '关');
+      sfxBtn.textContent = sfxLabel;
+      sfxBtn.classList.toggle('on', sfxOn());
+      sfxBtn.setAttribute('aria-label', sfxOn() ? '关闭音效' : '开启音效');
+    }
+    var chunkOn = !!state.settings.chunkSpeak;
+    var chunkBtn = $('.dr-chunk-quick');
+    if (chunkBtn) {
+      chunkBtn.textContent = '断句·' + (chunkOn ? '开' : '关');
+      chunkBtn.classList.toggle('on', chunkOn);
+      chunkBtn.setAttribute('aria-label', chunkOn ? '关闭断句模式' : '开启断句模式');
     }
   }
 
-  // The settings screen still writes data-fz directly; keep the inline --fz
-  // override in sync so every entry point obeys the same 0.94 / 1.0 / 1.05 scale.
+  // Anything that writes data-fz directly (legacy code, /settings, boot) keeps
+  // the inline --fz + root font-size override in sync, on the same scale.
   function watchFzVar() {
     if (!global.MutationObserver || !document.documentElement) return;
     try {
@@ -267,6 +329,9 @@
     }
     if (bridge && bridge.isSystemDark) systemDark = !!bridge.isSystemDark();
   } catch (e) {}
+  // Mirror the saved choice onto <html data-fz> BEFORE anything renders, so a
+  // cold boot and the drawer agree on the active A- / A / A+ cell.
+  try { document.documentElement.setAttribute('data-fz', normalizeFz(state.settings.fontSize)); } catch (e3) {}
   watchFzVar();
   syncFzVar();
 
@@ -281,11 +346,8 @@
     syncFzVar();
     var fzBtn = $('.tb-fz');
     if (fzBtn) fzBtn.textContent = fontSizeLabel(fz);
-    $$('.fz-seg button').forEach(function (button) {
-      var selected = button.getAttribute('data-v') === fz;
-      button.classList.toggle('on', selected);
-      button.setAttribute('aria-pressed', String(selected));
-    });
+    // updateDrawerQuickState() -> syncFzButtons() repaints .fz-visual-seg
+    // (drawer + settings), .fz-seg and every [data-act="setFontSize"] control.
     updateDrawerQuickState();
   }
 
@@ -321,21 +383,261 @@
     applyTheme();
   }
 
+  // Tap handler for every A- / A / A+ control. Accepts compact / normal / large
+  // and the sm / md / lg aliases, persists to both stores, repaints the scale
+  // (never re-renders the drawer, so it stays open for a live preview), ticks
+  // and confirms with an instant toast. Returns the normalized mode.
   function setFontSize(mode) {
-    state.settings.fontSize = normalizeFz(mode);
-    try { localStorage.setItem(fzKey, state.settings.fontSize); } catch (e) {}
+    var fz = normalizeFz(mode);
+    state.settings.fontSize = fz;
+    try { localStorage.setItem(fzKey, fz); } catch (e) {}
     save(true);
     applyFontSize();
+    if (global.YQ_SFX && typeof global.YQ_SFX.tap === 'function') {
+      try { global.YQ_SFX.tap(); } catch (e2) {}
+    }
+    toast('字号已切换：' + fontSizeLabel(fz) + ' (' + Math.round(fzScale(fz) * 100) + '%)', 1400);
+    return fz;
   }
 
   function cycleFontSize() {
     var cur = normalizeFz(state.settings.fontSize);
     var next = cur === 'normal' ? 'large' : (cur === 'large' ? 'compact' : 'normal');
-    setFontSize(next);
-    toast('字号已切换为：' + fontSizeLabel(next) + ' · ' + fzScale(next).toFixed(2) + '×', 1400);
+    return setFontSize(next);
   }
 
   function toggleDarkQuick() { setTheme(isDark() ? 'light' : 'dark'); }
+
+  // ---------- instant speed pill (0.7× / 0.85× / 1.0× / 1.2×) ----------
+  function rateLabel(r) {
+    // No argument (YQ.rateLabel()) means "tell me the live speed", so fall back
+    // to the saved setting instead of rendering "NaN×".
+    var value = normalizeRate(r == null ? state.settings.rate : r);
+    return (value === 1 ? '1.0' : String(value)) + '×';
+  }
+
+  function syncRateButtons() {
+    var label = rateLabel(state.settings.rate);
+    $$('[data-act="cycleRate"]').forEach(function (el) { el.textContent = label; });
+    var value = normalizeRate(state.settings.rate);
+    // Any explicit 0.7 / 0.85 / 1.0 / 1.2 chips rendered elsewhere (settings,
+    // future audio bars) keep the same volt `.on` state as the pill.
+    $$('[data-act="setRate"]').forEach(function (el) {
+      var on = normalizeRate(el.getAttribute('data-v')) === value;
+      el.classList.toggle('on', on);
+      el.setAttribute('aria-pressed', String(on));
+    });
+    var range = $('#rate-range');
+    if (range) {
+      try { range.value = String(value); } catch (e) {}
+    }
+    var num = $('.rate-num');
+    if (num) num.textContent = value.toFixed(2);
+  }
+
+  function setRate(r) {
+    var value = normalizeRate(r);
+    state.settings.rate = value;
+    save();
+    syncRateButtons();
+    if (global.YQ_SFX && global.YQ_SFX.tap) global.YQ_SFX.tap();
+    toast('朗读倍速：' + rateLabel(value), 1400);
+    return value;
+  }
+
+  function cycleRate() {
+    var cur = normalizeRate(state.settings.rate);
+    var idx = RATE_STEPS.indexOf(cur);
+    if (idx < 0) idx = 2;
+    var next = RATE_STEPS[(idx + 1) % RATE_STEPS.length];
+    return setRate(next);
+  }
+
+  // ---------- 断句模式: bunsetsu / breath-group chunking ----------
+  // Punctuation, slashes and newlines are hard boundaries; the mark itself
+  // stays attached to the phrase in front of it so the pause lands naturally.
+  // Spaces only break LONG chunks (>= 12 chars): short beginner kana-spaced
+  // phrases like わたしは がくせいです。 must never be chopped mid-word.
+  var CHUNK_BREAK = /[。！？!?、，／\n]/;
+  var CHUNK_PUNCT_ONLY = /^[。！？!?、，／\s]+$/;
+  var CHUNK_SPACE_BREAK = /\s/;
+  var CHUNK_HAS_BREAK = /[\s。！？!?、，／]/;
+  var CHUNK_TRAILING_MARKS = /[。！？!?、，／\s]+$/;
+  var CHUNK_KANJI = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/;
+  var CHUNK_KANA = /[\u3041-\u3096\u30A1-\u30FC]/;
+  // Longest first: multi-char conjunctions are the gentle, preferred cuts.
+  var CHUNK_CONJUNCTIONS = ['ですから', 'けれど', 'ながら', 'ので', 'から', 'まで', 'けど', 'ても'];
+  // Single-char particles are a LAST resort and only when they close a word
+  // (never the initial が of a word like がくせい).
+  var CHUNK_SINGLE_PARTICLES = ['は', 'を', 'に', 'で', 'が'];
+
+  // Find one gentle cut in a long, unbroken clause: conjunctions first,
+  // single-char particles only as a fallback. Returns -1 when no safe cut.
+  function findChunkCut(rest) {
+    var cutAt = -1;
+    var bestDist = 1e9;
+    var i, p, token, left, right, dist;
+    for (i = 0; i < rest.length; i++) {
+      for (p = 0; p < CHUNK_CONJUNCTIONS.length; p++) {
+        token = CHUNK_CONJUNCTIONS[p];
+        if (rest.substr(i, token.length) !== token) continue;
+        left = i + token.length;
+        right = rest.length - left;
+        // から / まで can open a word (からて); never cut them at clause start.
+        if (i === 0 && (token === 'から' || token === 'まで')) break;
+        // Both sides must stand alone as a phrase; keep the conjunction on
+        // the left piece and cut near the middle for an even breath group.
+        if (left >= 4 && right >= 4) {
+          dist = Math.abs(left - rest.length / 2);
+          if (dist < bestDist) { bestDist = dist; cutAt = left; }
+        }
+        break; // the longest matching conjunction wins at this position
+      }
+    }
+    if (cutAt >= 0) return cutAt;
+    for (i = 1; i < rest.length; i++) {
+      for (p = 0; p < CHUNK_SINGLE_PARTICLES.length; p++) {
+        token = CHUNK_SINGLE_PARTICLES[p];
+        if (rest.charAt(i) !== token) continue;
+        left = i + 1;
+        right = rest.length - left;
+        if (left >= 5 && right >= 5) {
+          var prev = rest.charAt(i - 1);
+          var next = left < rest.length ? rest.charAt(left) : '';
+          // The particle must END a word: a kanji (or non-kana) character in
+          // front, or a clearly new word (kanji) right after it. A kana run
+          // on both sides may be one word (…のがくせい…), so never cut there.
+          var closesWord = CHUNK_KANJI.test(prev) || !CHUNK_KANA.test(prev) ||
+            (next && !CHUNK_KANA.test(next));
+          if (closesWord) {
+            dist = Math.abs(left - rest.length / 2);
+            if (dist < bestDist) { bestDist = dist; cutAt = left; }
+          }
+        }
+        break; // only one single-char particle can match at this position
+      }
+    }
+    return cutAt;
+  }
+
+  function softSplitClause(clause) {
+    var rest = clause;
+    var out = [];
+    var guard = 0;
+    while (rest.length >= 14 && guard++ < 8) {
+      var cutAt = findChunkCut(rest);
+      if (cutAt < 0) break;
+      out.push(rest.slice(0, cutAt));
+      rest = rest.slice(cutAt);
+    }
+    if (rest) out.push(rest);
+    return out.length ? out : [clause];
+  }
+
+  function splitPhraseChunks(text) {
+    var value = String(text == null ? '' : text)
+      .replace(/\r\n?/g, '\n')
+      .replace(/\t+/g, ' ')
+      .replace(/^\s+|\s+$/g, '');
+    if (!value) return [];
+    // Short utterances (single words / beginner phrases) are NEVER chopped.
+    if (value.length < 10) return [value];
+    var clauses = [];
+    var buffer = '';
+    for (var i = 0; i < value.length; i++) {
+      var ch = value.charAt(i);
+      if (CHUNK_BREAK.test(ch)) {
+        // Punctuation / newline: hard boundary, mark stays on the left chunk.
+        buffer += ch;
+        var next = i + 1 < value.length ? value.charAt(i + 1) : '';
+        if (!next || !CHUNK_BREAK.test(next)) {
+          var clause = buffer.replace(/^\s+|\s+$/g, '');
+          if (clause && !CHUNK_PUNCT_ONLY.test(clause)) clauses.push(clause);
+          buffer = '';
+        }
+      } else if (CHUNK_SPACE_BREAK.test(ch)) {
+        // A space is a clean word boundary only for long chunks (>= 12);
+        // otherwise keep it so short kana-spaced phrases stay whole.
+        if (buffer.replace(/\s+$/g, '').length >= 12) {
+          var spaced = buffer.replace(/^\s+|\s+$/g, '');
+          if (spaced && !CHUNK_PUNCT_ONLY.test(spaced)) clauses.push(spaced);
+          buffer = '';
+        } else {
+          buffer += ch;
+        }
+      } else {
+        buffer += ch;
+      }
+    }
+    if (buffer) {
+      var last = buffer.replace(/^\s+|\s+$/g, '');
+      if (last && !CHUNK_PUNCT_ONLY.test(last)) clauses.push(last);
+    }
+
+    var chunks = [];
+    clauses.forEach(function (clause) {
+      // Soft cuts only for long clauses with no inner space / punctuation;
+      // trailing marks are re-attached to the final piece afterwards.
+      var body = clause.replace(CHUNK_TRAILING_MARKS, '');
+      var tail = clause.slice(body.length);
+      var pieces;
+      if (body.length >= 14 && !CHUNK_HAS_BREAK.test(body)) {
+        pieces = softSplitClause(body);
+        pieces[pieces.length - 1] += tail;
+      } else {
+        pieces = [clause];
+      }
+      pieces.forEach(function (piece) {
+        var clean = String(piece || '').replace(/^\s+|\s+$/g, '');
+        if (clean && !CHUNK_PUNCT_ONLY.test(clean)) chunks.push(clean);
+      });
+    });
+    return chunks;
+  }
+
+  function setChunkSpeak(on) {
+    state.settings.chunkSpeak = !!on;
+    save();
+    $$('[data-act="toggleChunkSpeak"]').forEach(function (el) {
+      el.classList.toggle('on', !!on);
+      el.textContent = '断句·' + (on ? '开' : '关');
+    });
+    if (global.YQ_SFX && global.YQ_SFX.tap) global.YQ_SFX.tap();
+    toast(on ? '断句模式已开启 · 每段停顿跟读' : '断句模式已关闭 · 整句自然连读', 1800);
+    return !!on;
+  }
+
+  function toggleChunkSpeak() {
+    return setChunkSpeak(!state.settings.chunkSpeak);
+  }
+
+  function isChunkSpeak() {
+    return !!state.settings.chunkSpeak;
+  }
+
+  // ---------- sound effects entry (YQ_SFX ships in js/sfx.js) ----------
+  function sfxOn() {
+    var sfx = global.YQ_SFX;
+    if (!sfx) return false;
+    if (typeof sfx.isOn === 'function') return !!sfx.isOn();
+    if (typeof sfx.isEnabled === 'function') return !!sfx.isEnabled();
+    if (typeof sfx.enabled === 'function') return !!sfx.enabled();
+    if (typeof sfx.on === 'boolean') return sfx.on;
+    return true;
+  }
+
+  function toggleSfxQuick() {
+    if (!global.YQ_SFX || typeof global.YQ_SFX.toggle !== 'function') {
+      // sfx.js missing (very old asset bundle): never fake an "on" state.
+      toast('音效模块未加载', 1400);
+      return false;
+    }
+    var ret = global.YQ_SFX.toggle();
+    var next = (typeof ret === 'boolean') ? ret : sfxOn();
+    updateDrawerQuickState();
+    toast(next ? '音效已开启' : '音效已关闭', 1400);
+    return next;
+  }
 
   function onSystemThemeChanged(dark) {
     systemDark = !!dark;
@@ -671,7 +973,7 @@
     return new Promise(function (resolve) {
       var id = 'ja-' + (++nextUtterance);
       if (kara.el) kara.id = id;
-      var rate = opts.rate || state.settings.rate || 0.92;
+      var rate = opts.rate || normalizeRate(state.settings.rate);
       pending = {
         id: id, resolve: resolve,
         timer: setTimeout(function () { stopSpeak(); }, Math.max(20000, text.length * 1000))
@@ -1066,6 +1368,30 @@
 
   global.__onTtsTimings = function () { return onTtsTimings.apply(null, arguments); };
 
+  // 620ms of silence between phrase chunks so the learner can shadow aloud.
+  // The speechToken check makes stopSpeak() cancel the wait instantly.
+  function chunkPause(token) {
+    return new Promise(function (resolve) {
+      setTimeout(function () { resolve(token === speechToken); }, 620);
+    });
+  }
+
+  // Decide whether this run is spoken as one fluent sentence or phrase by
+  // phrase. 断句模式 is opt-in and never applies to kana readings / clips.
+  function speechPieces(piece, opts) {
+    var value = String(piece == null ? '' : piece);
+    var wanted = opts.chunk === true || (!!state.settings.chunkSpeak && !opts.isKana);
+    if (!wanted || opts.isKana) return [piece];
+    // speakQueue must never chunk a single word (<= 7 chars, no punctuation).
+    var word = value.replace(/^\s+|\s+$/g, '');
+    if (word.length <= 7 && !CHUNK_BREAK.test(word)) return [piece];
+    if (value.length < 10 || lookupKanaAudio(value)) return [piece];
+    var chunks = splitPhraseChunks(value).filter(function (chunk) {
+      return canSpeak(chunk, opts);
+    });
+    return chunks.length > 1 ? chunks : [piece];
+  }
+
   async function speakQueue(runs, opts) {
     opts = opts || {};
     var spoken = (runs || []).map(function (run) {
@@ -1085,12 +1411,19 @@
     for (var i = 0; i < spoken.length && token === speechToken; i++) {
       var piece = spoken[i];
       if (!piece || !canSpeak(piece, opts)) continue;
-      var ok = await startUtterance(piece, opts);
-      if (!ok) {
-        // An empty / non-Japanese fragment must never stop valid runs.
-        if (!piece.trim() || !canSpeak(piece, opts)) continue;
-        break;
+      var pieces = speechPieces(piece, opts);
+      var failed = false;
+      for (var p = 0; p < pieces.length && token === speechToken; p++) {
+        if (p > 0 && !(await chunkPause(token))) break;
+        var ok = await startUtterance(pieces[p], opts);
+        if (!ok) {
+          // An empty / non-Japanese fragment must never stop valid runs.
+          if (!pieces[p].trim() || !canSpeak(pieces[p], opts)) continue;
+          failed = true;
+          break;
+        }
       }
+      if (failed) break;
     }
     if (token === speechToken) clearSpeaking();
   }
@@ -1157,6 +1490,11 @@
       SPEAKER_SVG_INNER + '</svg>';
   }
 
+  // Crisp monochrome vector "slow" clock icon — scales cleanly, no emoji.
+  function slowIcon() {
+    return '<svg class="ico-slow" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+  }
+
   function speechButton(cls, label, text, opts) {
     opts = opts || {};
     var actionName = opts.mixed ? 'speakJaIn' : 'speak';
@@ -1165,6 +1503,21 @@
       esc(text) + '"' + (opts.isJa ? ' data-ja="1"' : '') + (opts.isKana ? ' data-kana="1"' : '') +
       (opts.reading ? ' data-reading="' + esc(opts.reading) + '"' : '') +
       ' aria-label="' + esc(label) + '">' + speakerIcon() + (opts.showLabel ? ' ' + esc(label) : '') + '</button>';
+  }
+
+  // Reusable inline audio control bar: play + instant speed pill + 断句 toggle.
+  // Screens can drop this under any Japanese text with YQ.audioBarHtml(text).
+  function audioBarHtml(text, opts) {
+    opts = opts || {};
+    return '<div class="yq-audiobar ' + (opts.cls || '') + '">' +
+      speechButton('yq-ab-play', opts.label || '朗读', text, {
+        isJa: opts.isJa !== false,
+        reading: opts.reading,
+        showLabel: opts.showLabel !== false
+      }) +
+      '<button type="button" class="yq-ab-rate" data-act="cycleRate" aria-label="切换语速">' + rateLabel(state.settings.rate) + '</button>' +
+      '<button type="button" class="yq-ab-chunk' + (state.settings.chunkSpeak ? ' on' : '') + '" data-act="toggleChunkSpeak" aria-label="切换断句模式">断句·' + (state.settings.chunkSpeak ? '开' : '关') + '</button>' +
+    '</div>';
   }
 
   function haptic(ms) {
@@ -1196,13 +1549,45 @@
   var navOrigin = null; // 'drawer' | 'back' | null
   var navStack = [];
   var internalNav = false;
+  // The three bottom tabs are roots, never stack entries. `/home` is the single
+  // floor below everything: no route may sit underneath it.
+  var ROOT_TABS = { '/home': 1, '/lookup': 1, '/review': 1 };
+
+  // Routing always matches on the path only; `?query` stays in location.hash
+  // for the screen handler to consume (flick lesson, drill mode, celebrate=1).
+  function baseRoutePath(p) {
+    var s = String(p == null ? '' : p);
+    var q = s.indexOf('?');
+    return q >= 0 ? s.slice(0, q) : s;
+  }
 
   function pushNavPath(path) {
-    if (!navStack.length) { navStack.push(path); return; }
-    if (navStack[navStack.length - 1] !== path) {
-      navStack.push(path);
-      if (navStack.length > 40) navStack.shift();
+    var base = baseRoutePath(path);
+    if (base === '/home') {
+      // Home is the floor. Tapping it clears every tab / sub-page.
+      navStack = ['/home'];
+      return;
     }
+    if (ROOT_TABS[base]) {
+      // Lookup / Review are sibling tabs directly above Home. No matter how
+      // often the user flips tabs, the stack stays exactly two deep.
+      navStack = ['/home', base];
+      return;
+    }
+    if (!navStack.length) navStack = ['/home'];
+    // Sub-pages: walking back into a page that is already in the stack must
+    // truncate the cycle instead of appending another copy of it.
+    var idx = -1;
+    for (var i = navStack.length - 1; i >= 0; i--) {
+      if (baseRoutePath(navStack[i]) === base) { idx = i; break; }
+    }
+    if (idx >= 0) {
+      navStack.length = idx + 1;
+      navStack[idx] = path;
+      return;
+    }
+    navStack.push(path);
+    if (navStack.length > 20) navStack.shift();
   }
   function setReturn() { /* superseded by unified navStack */ }
   function getReturn(routePattern, fallback) {
@@ -1225,13 +1610,27 @@
     return routeLabelForPath(p) || fallbackLabel || '上一页';
   }
   function back(fallback) {
-    var target;
+    var curBase = baseRoutePath(parsePath());
+    var target = fallback || '/home';
     if (navStack.length > 1) {
       navStack.pop();
-      target = navStack[navStack.length - 1];
+      // A page may appear several times (same route, different query, or a
+      // cycle). Never pop onto the page the user is already looking at.
+      while (navStack.length) {
+        var candidate = navStack[navStack.length - 1];
+        if (baseRoutePath(candidate) !== curBase) {
+          target = candidate;
+          break;
+        }
+        navStack.pop();
+      }
+      if (!navStack.length) {
+        target = '/home';
+        navStack = ['/home'];
+      }
     } else {
-      target = fallback || '/home';
-      navStack = [target];
+      navStack = ['/home'];
+      if (baseRoutePath(target) !== '/home') pushNavPath(target);
     }
     navOrigin = 'back';
     internalNav = true;
@@ -1248,8 +1647,9 @@
 
   var ROUTE_DEPTH = {
     '/home': 0,
-    '/daily': 1, '/learn': 1, '/learn/words': 1, '/kanji': 1, '/learn/lessons': 1,
+    '/roadmap': 1, '/daily': 0, '/learn': 1, '/learn/words': 1, '/kanji': 1, '/learn/lessons': 1,
     '/review': 1, '/practice': 1, '/lab': 1, '/me': 1, '/guides': 1, '/settings': 1,
+    '/lookup': 1, '/flick-drill': 2,
     '/lesson/:id': 2, '/me/wrong': 2, '/me/history': 2, '/me/words': 2, '/about': 2,
     '/quiz': 3, '/result': 3, '/flash': 3, '/write': 3
   };
@@ -1289,7 +1689,10 @@
   }
 
   function matchRoute(path) {
-    var segs = path.split('/').filter(Boolean);
+    var raw = String(path || '');
+    var qIdx = raw.indexOf('?');
+    var cleanPath = qIdx >= 0 ? raw.slice(0, qIdx) : raw;
+    var segs = cleanPath.split('/').filter(Boolean);
     var names = Object.keys(routes);
     for (var i = 0; i < names.length; i++) {
       var pat = names[i].split('/').filter(Boolean);
@@ -1309,11 +1712,16 @@
   function go(path, replace) {
     if (!path) return;
     if (path.charAt(0) !== '/') path = '/' + path;
-    var curPath = parsePath();
-    if (!navStack.length) navStack.push(curPath);
-    if (replace === 'reset') {
+    var base = baseRoutePath(path);
+    var rootTab = base === '/home' || !!ROOT_TABS[base];
+    if (rootTab) {
+      // Bottom tabs must never add WebView history entries; replace the current
+      // one so the system back key sees a flat Home -> tab -> Home model.
+      pushNavPath(path);
+    } else if (replace === 'reset') {
       navStack = [path];
     } else if (replace) {
+      if (!navStack.length) navStack = ['/home'];
       navStack[navStack.length - 1] = path;
     } else {
       pushNavPath(path);
@@ -1321,9 +1729,9 @@
     internalNav = true;
     if (('#' + path) === location.hash) {
       render();
-    } else if (replace) {
-      var base = location.href.split('#')[0];
-      location.replace(base + '#' + path);
+    } else if (replace || rootTab) {
+      var urlBase = location.href.split('#')[0];
+      location.replace(urlBase + '#' + path);
     } else {
       location.hash = path;
     }
@@ -1332,11 +1740,16 @@
   function render() {
     stopSpeak();
     var path = parsePath();
+    // Keep the full hash (including ?query) for the route handler, but feed
+    // the stack a query-free base so tab / sub-page comparisons stay stable.
     if (!internalNav) {
-      if (!navStack.length) {
-        navStack.push(path);
-      } else if (navStack.length >= 2 && navStack[navStack.length - 2] === path) {
+      var curBase = baseRoutePath(path);
+      var prevBase = navStack.length >= 2 ? baseRoutePath(navStack[navStack.length - 2]) : '';
+      if (prevBase && prevBase === curBase) {
+        // WebView history moved back to the page we came from: pop instead of
+        // pushing the same route again (this must never create a cycle).
         navStack.pop();
+        navStack[navStack.length - 1] = path;
         navOrigin = 'back';
       } else {
         pushNavPath(path);
@@ -1406,9 +1819,29 @@
     speakJapaneseIn(el.getAttribute('data-text') || '', { el: el, user: true });
   });
   action('setTheme', function (el) { setTheme(el.getAttribute('data-v')); });
-  action('setFontSize', function (el) { setFontSize(el.getAttribute('data-v')); });
+  // A tap may land on the child <b> / <span> inside the button; always resolve
+// the owning [data-act] node (closest) and read data-v from it, then fall
+// back to data-fz-step so either attribute works.
+  action('setFontSize', function (el) {
+    var owner = el;
+    if (owner && typeof owner.closest === 'function') {
+      owner = owner.closest('[data-act="setFontSize"]') || owner;
+    }
+    var raw = owner && owner.getAttribute
+      ? (owner.getAttribute('data-v') || owner.getAttribute('data-fz-step'))
+      : null;
+    // Keep data-v canonical (compact / normal / large) for the highlight pass.
+    if (owner && owner.setAttribute && raw && raw !== normalizeFz(raw)) {
+      owner.setAttribute('data-v', normalizeFz(raw));
+    }
+    return setFontSize(raw);
+  });
   action('cycleFontSize', cycleFontSize);
   action('toggleThemeQuick', toggleDarkQuick);
+  action('cycleRate', function () { cycleRate(); });
+  action('setRate', function (el) { setRate(parseFloat(el.getAttribute('data-v'))); });
+  action('toggleChunkSpeak', function () { toggleChunkSpeak(); });
+  action('toggleSfxQuick', function () { toggleSfxQuick(); });
 
   document.addEventListener('keydown', function (event) {
     if ((event.key === 'Enter' || event.key === ' ') && event.target && event.target.matches && event.target.matches('[role="button"][data-act]')) {
@@ -1427,6 +1860,9 @@
     var act = node.getAttribute('data-act');
     if (!actions[act]) return;
     if (node.getAttribute('data-stop') !== null) e.preventDefault();
+    // Quick settings inside the drawer (字号 / 主题 / 音效 / 断句) must update in
+    // place: swallow the tap so nothing below can close the drawer or re-route.
+    if (node.closest && node.closest('#drawer')) e.stopPropagation();
     try { actions[act](node, e); } catch (err) { console.error(err); }
   }, false);
 
@@ -1455,8 +1891,10 @@
 
   var CRUMB_MAP = {
     '/home':          '今日',
+    '/roadmap':       '路线图',
     '/daily':         '每日学习',
     '/learn':         '五十音',
+    '/lookup':        '查表',
     '/learn/words':   '词库',
     '/kanji':         '汉字',
     '/learn/kanji':   '汉字',
@@ -1475,7 +1913,8 @@
     '/quiz':          '练习',
     '/result':        '测验结果',
     '/flash':         '单词闪卡',
-    '/write':         '手写练习'
+    '/write':         '手写练习',
+    '/flick-drill':   '日语9键'
   };
 
   function isRouteMatch(target, curName) {
@@ -1527,14 +1966,33 @@
         right += '<em class="dr-badge' + (opts.badgeOn ? ' on' : '') + '">' + esc(opts.badge) + '</em>';
       }
       if (opts.tag) right += '<em class="dr-tag dr-meta">' + esc(opts.tag) + '</em>';
+      // opts.icon: crisp monochrome inline SVG (currentColor) instead of a
+      // numbered code chip. The icon + label + quiet sublabel share the same
+      // button so the whole row stays one clean tap target.
+      var mark = opts.icon
+        ? '<span class="dr-code dr-code-icon" aria-hidden="true">' + opts.icon + '</span>'
+        : (code ? '<span class="dr-code">' + esc(code) + '</span>' : '');
+      var sub = opts.sub ? '<em class="dr-sub-label">' + esc(opts.sub) + '</em>' : '';
       return '<button type="button" class="' + cls + '" data-act="drawerGo" data-to="' + esc(to) + '">' +
-        (code ? '<span class="dr-code">' + esc(code) + '</span>' : '') +
-        '<span class="dr-label">' + esc(label) + '</span>' +
+        mark +
+        '<span class="dr-label">' + esc(label) + sub + '</span>' +
         right +
       '</button>';
     }
 
+    // 16x16 route / path glyph: two stops joined by a mitered trail.
+    var ROADMAP_ICON =
+      '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" ' +
+      'style="display:block;flex:none;overflow:visible" ' +
+      'stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" focusable="false">' +
+        '<circle cx="6" cy="19" r="2.5"/>' +
+        '<circle cx="18" cy="5" r="2.5"/>' +
+        '<path d="M6 16.5V12h12V7.5"/>' +
+      '</svg>';
+
     // 1. Primary: one clear daily main line, no duplicate 今日 / 每日学习 entries.
+    //    闯关路线图 sits directly below 今日主线 as the map of that line, grouped
+    //    with 今日主线 (right after the Home route) and ahead of 遗忘巩固.
     var primary =
       '<div class="dr-group dr-primary">' +
         '<div class="dr-gtitle">主线</div>' +
@@ -1542,6 +2000,13 @@
           on: cur === '/home' || cur === '/daily',
           badge: stage,
           cls: 'primary'
+        }) +
+        itemHtml('', '闯关路线图', '/roadmap', {
+          on: cur === '/roadmap',
+          icon: ROADMAP_ICON,
+          sub: '全部单元进度',
+          cls: 'primary dr-roadmap',
+          tag: 'MAP'
         }) +
         itemHtml('02', '遗忘巩固', '/review', {
           on: cur === '/review',
@@ -1617,6 +2082,14 @@
           cls: grammarCls,
           tag: grammarTag
         }) +
+        itemHtml('08', '查表词典', '/lookup', {
+          on: cur === '/lookup',
+          tag: '假名 · 汉字'
+        }) +
+        itemHtml('09', '日语 9 键教学', '/flick-drill', {
+          on: cur === '/flick-drill',
+          tag: '输入法'
+        }) +
       '</div>';
 
     // 3. Secondary tools stay compact and secondary to the learning ladder.
@@ -1647,13 +2120,35 @@
     }).join('');
 
     // Utility controls live here instead of clogging the /home header.
+    // Row 1 is the crystal-clear A- | A | A+ size control; row 2 is the three
+    // quick toggles (theme / 音效 / 断句). Active cells are painted by
+    // updateDrawerQuickState() right after the drawer HTML is mounted.
     var quickTheme = isDark() ? '浅色' : '深色';
-    var quickFz = fontSizeLabel();
+    var fzMode = normalizeFz(state.settings.fontSize);
+    var quickSfx = '音效·' + (sfxOn() ? '开' : '关');
+    var quickChunk = '断句·' + (state.settings.chunkSpeak ? '开' : '关');
+
+    function fzCellHtml(mode, mark, name) {
+      var on = mode === fzMode;
+      return '<button type="button" class="fz-vbtn' + (on ? ' on' : '') + '"' +
+        ' data-fz-step="' + mode + '" data-act="setFontSize" data-v="' + mode + '"' +
+        ' aria-pressed="' + (on ? 'true' : 'false') + '">' +
+          '<b>' + mark + '</b><span>' + name + '</span>' +
+        '</button>';
+    }
+
     var quick =
-      '<div class="dr-quick" aria-label="快捷设置" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:7px 14px 8px;background:var(--surface-soft);border-bottom:1px solid var(--line);">' +
-        '<button type="button" class="dr-foot-btn dr-theme-quick" data-act="toggleThemeQuick" aria-label="切换到' + quickTheme + '">' + quickTheme + '</button>' +
-        '<button type="button" class="dr-foot-btn dr-fz-quick" data-act="cycleFontSize" aria-label="切换字号，当前' + quickFz + '">字号·' + quickFz + '</button>' +
-        '<button type="button" class="dr-foot-btn dr-guide-quick" data-act="drawerGuide" aria-label="打开本页引导">本页引导</button>' +
+      '<div class="dr-quick" aria-label="快捷设置" style="display:grid;gap:6px;padding:8px 14px 9px;background:var(--surface-soft);border-bottom:1px solid var(--line);">' +
+        '<div class="fz-visual-seg" role="group" aria-label="字体大小" style="margin:0;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;">' +
+          fzCellHtml('compact', 'A-', '紧凑') +
+          fzCellHtml('normal', 'A', '标准') +
+          fzCellHtml('large', 'A+', '大字') +
+        '</div>' +
+        '<div class="dr-quick-row" role="group" aria-label="快捷开关" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;">' +
+          '<button type="button" class="dr-foot-btn dr-theme-quick" data-act="toggleThemeQuick" aria-label="切换到' + quickTheme + '">' + quickTheme + '</button>' +
+          '<button type="button" class="dr-foot-btn dr-sfx-quick' + (sfxOn() ? ' on' : '') + '" data-act="toggleSfxQuick" aria-label="切换音效">' + quickSfx + '</button>' +
+          '<button type="button" class="dr-foot-btn dr-chunk-quick' + (state.settings.chunkSpeak ? ' on' : '') + '" data-act="toggleChunkSpeak" aria-label="切换断句模式">' + quickChunk + '</button>' +
+        '</div>' +
       '</div>';
 
     box.innerHTML =
@@ -1668,6 +2163,7 @@
       quick +
       '<div class="dr-scroll">' + primary + curriculum + tools + '</div>' +
       '<div class="dr-footer" aria-label="系统"><div class="dr-footer-grid">' + foot + '</div></div>';
+    updateDrawerQuickState();
   }
 
   function openDrawer() {
@@ -1682,6 +2178,9 @@
   function closeDrawer() {
     var mask = $('#drawer-mask');
     if (mask) mask.classList.remove('open');
+    var panel = $('#drawer');
+    if (panel) panel.classList.remove('open');
+    if (document.body && document.body.classList) document.body.classList.remove('dr-open');
     drawerOpen = false;
   }
 
@@ -1700,10 +2199,11 @@
         try { return global.YQ_GUIDE.hasUnseen(guideRoute); } catch (e) { return false; }
       })());
       var isHome = cur === '/home';
-      // ≡ is the single menu entrance on every screen now that the bottom bar
-      // carries only the four study tabs; deep sub-pages keep their own ← back
-      // button inside the page. 大字 / 深浅色 moved into the ≡ quick bar (and
-      // /settings), so the right side keeps at most one quiet page-guide entry.
+      // ≡ is the single menu entrance on every screen; the bottom bar now
+      // carries only the three study tabs (闯关 / 查表 / 复习); deep sub-pages
+      // keep their own ← back button inside the page. Font size and 断句 /
+      // 音效 live in the ≡ quick bar (and /settings), so the right side keeps
+      // at most one quiet page-guide entry.
       var guideBtn = gid
         ? '<div class="tb-right"><button type="button" class="tb-guide' + (unseenGuide ? ' unseen has-dot' : '') +
             '" data-act="openPageGuide" aria-label="打开本页引导" title="本页引导">' +
@@ -1725,40 +2225,28 @@
           due = global.YQ_SRS.getSummary().dueCount || 0;
         }
       } catch (e) {}
-      var questBadge = '';
-      var questAllDone = false;
-      try {
-        if (global.YQ && global.YQ.Progress && typeof global.YQ.Progress.getStagePlan === 'function') {
-          var pl = global.YQ.Progress.getStagePlan();
-          if (pl && pl.totalSteps) questBadge = pl.doneSteps + '/' + pl.totalSteps;
-          questAllDone = !!(pl && pl.totalSteps > 0 && pl.doneSteps >= pl.totalSteps);
-        }
-      } catch (e) {}
       var reviewBadge = due > 0 ? String(due) : '';
+      // 查表 is the whole reference wing: kana, words, kanji and the lookup
+      // dictionary all keep this second tab lit.
+      var lookupOn = cur === '/lookup' || cur === '/learn' || cur === '/learn/kana' ||
+        cur === '/learn/words' || cur === '/kanji' || cur === '/learn/kanji';
       tnav.innerHTML =
         '<button type="button" class="tn-btn' + (cur === '/home' || cur === '/daily' ? ' on' : '') + '" data-act="goto" data-to="/home">' +
-          (questBadge ? '<i class="tn-badge' + (questAllDone ? ' done' : ' on') + '">' + esc(questBadge) + '</i>' : '') +
           '<span class="tn-code">01</span>' +
-          '<b class="tn-label">今日</b>' +
+          '<b class="tn-label">闯关</b>' +
         '</button>' +
-        '<button type="button" class="tn-btn' + (cur === '/learn' || cur === '/learn/kana' ? ' on' : '') + '" data-act="goto" data-to="/learn">' +
+        '<button type="button" class="tn-btn' + (lookupOn ? ' on' : '') + '" data-act="goto" data-to="/lookup">' +
           '<span class="tn-code">02</span>' +
-          '<b class="tn-label">五十音</b>' +
-        '</button>' +
-        '<button type="button" class="tn-btn' + (cur === '/learn/words' ? ' on' : '') + '" data-act="goto" data-to="/learn/words">' +
-          '<span class="tn-code">03</span>' +
-          '<b class="tn-label">词库</b>' +
+          '<b class="tn-label">查表</b>' +
         '</button>' +
         '<button type="button" class="tn-btn' + (cur === '/review' ? ' on' : '') + '" data-act="goto" data-to="/review">' +
           (reviewBadge ? '<i class="tn-badge on">' + esc(reviewBadge) + '</i>' : '') +
-          '<span class="tn-code">04</span>' +
+          '<span class="tn-code">03</span>' +
           '<b class="tn-label">复习</b>' +
         '</button>';
-      // Four study tabs only: the ≡ drawer at the top-left is the single menu
-      // entrance now. Pin the grid to four equal columns in place so the tabs
-      // always fill the bar, even if app.css still ships the legacy 5-column
-      // template.
-      tnav.style.gridTemplateColumns = 'repeat(4, minmax(0, 1fr))';
+      // Exactly three ultra-clean tabs: 闯关 / 查表 / 复习. Pin the grid inline
+      // so the legacy 4/5-column app.css template can never squeeze the labels.
+      tnav.style.gridTemplateColumns = 'repeat(3, minmax(0, 1fr))';
     }
     if (drawerOpen) renderDrawer();
   }
@@ -1780,11 +2268,17 @@
   });
   action('drawerGo', function (el) {
     var to = el.getAttribute('data-to');
-    closeDrawer();
-    if (to) {
-      navOrigin = 'drawer';
-      go(to);
+    if (!to) return;
+    // A route that is not registered yet would silently bounce to /home; hand
+    // it to the generic goto action first so the URL still changes cleanly.
+    if (!routes[to]) {
+      closeDrawer();
+      actions.goto(el);
+      return;
     }
+    closeDrawer();
+    navOrigin = 'drawer';
+    go(to);
   });
 
   function iconSvg(name) {
@@ -1795,6 +2289,151 @@
       user: '<circle cx="12" cy="8.5" r="3.2"/><path d="M5.5 20c.8-3.6 3.3-5.2 6.5-5.2s5.7 1.6 6.5 5.2"/>'
     };
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + (paths[name] || '') + '</svg>';
+  }
+
+  // ---------- Android system back ----------
+  // Overlays first, then TTS, then the native-style tab model:
+  //   Home          -> return false (MainActivity finishes to the desktop)
+  //   Lookup/Review -> replace with Home, return true
+  //   any sub-page  -> one step up the navStack (or Home), return true
+  function overlayElementVisible(el) {
+    if (!el || el.nodeType !== 1 || el.hidden) return false;
+    var style = null;
+    try { style = global.getComputedStyle ? global.getComputedStyle(el) : null; } catch (e) {}
+    if (style && (style.display === 'none' || style.visibility === 'hidden')) return false;
+    try {
+      var rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      if (rect && (rect.width > 0 || rect.height > 0)) return true;
+    } catch (e2) {}
+    return !!(el.classList && el.classList.contains('open'));
+  }
+
+  function clickFirstIn(node, selectors) {
+    for (var i = 0; i < selectors.length; i++) {
+      var btn = node.querySelector(selectors[i]);
+      if (btn && typeof btn.click === 'function') {
+        try { btn.click(); return true; } catch (e) {}
+      }
+    }
+    return false;
+  }
+
+  function closeOverlayForBack() {
+    var doc = global.document;
+    if (!doc || !doc.body) return false;
+
+    // 1. Stage Clear celebration modal.
+    var clearOverlay = doc.getElementById('cp-clear-overlay');
+    if (clearOverlay) {
+      clickFirstIn(clearOverlay, ['[data-act="cpClearDismiss"]', '.cp-cl-x']);
+      var liveClear = doc.getElementById('cp-clear-overlay');
+      if (liveClear && liveClear.parentNode) liveClear.parentNode.removeChild(liveClear);
+      return true;
+    }
+
+    // 2. Streak evolution gallery.
+    var gallery = doc.getElementById('sb-gallery-modal');
+    if (gallery && gallery.classList && gallery.classList.contains('open')) {
+      clickFirstIn(gallery, ['[data-sb-close]']);
+      if (gallery.classList.contains('open')) {
+        gallery.classList.remove('open');
+        gallery.setAttribute('aria-hidden', 'true');
+        doc.body.classList.remove('sb-gallery-lock');
+      }
+      return true;
+    }
+
+    // 3. Left navigation drawer (core or legacy markup).
+    var drawerPanel = doc.getElementById('drawer');
+    var drawerMask = doc.getElementById('drawer-mask');
+    if (drawerOpen ||
+        (drawerPanel && drawerPanel.classList && drawerPanel.classList.contains('open')) ||
+        (drawerMask && drawerMask.classList && drawerMask.classList.contains('open')) ||
+        (doc.body.classList && doc.body.classList.contains('dr-open'))) {
+      closeDrawer();
+      if (drawerPanel && drawerPanel.classList) drawerPanel.classList.remove('open');
+      doc.body.classList.remove('dr-open');
+      return true;
+    }
+
+    // 4. Page guide / tour overlay.
+    if (global.YQ_GUIDE && typeof global.YQ_GUIDE.isOpen === 'function' && global.YQ_GUIDE.isOpen()) {
+      try { global.YQ_GUIDE.close(true); } catch (e) {}
+      return true;
+    }
+
+    // 5. Core bottom sheet.
+    var sheetMask = doc.getElementById('sheet-mask');
+    if (sheetOpen || (sheetMask && sheetMask.classList && sheetMask.classList.contains('open'))) {
+      closeSheet();
+      return true;
+    }
+
+    // 6. Core confirm dialog.
+    var modalMask = doc.getElementById('modal-mask');
+    if (modalMask && modalMask.classList && modalMask.classList.contains('open')) {
+      clickFirstIn(modalMask, ['[data-modal="0"]']);
+      if (modalMask.classList.contains('open')) {
+        modalMask.classList.remove('open');
+        var modalBox = doc.getElementById('modal');
+        if (modalBox) modalBox.innerHTML = '';
+      }
+      return true;
+    }
+
+    // 7. Optional feature-module layers (present only when a screen opens one).
+    var layerSelectors = ['.hm-sheet-bg', '.tour-wrap', '.modal-bg', '.sheet-bg'];
+    for (var si = 0; si < layerSelectors.length; si++) {
+      var layers = doc.querySelectorAll(layerSelectors[si]);
+      for (var li = 0; li < layers.length; li++) {
+        var layer = layers[li];
+        if (!overlayElementVisible(layer)) continue;
+        if (!clickFirstIn(layer, ['[data-close]', '[data-modal="0"]', '.modal-close', '.sheet-close', '.hm-sheet-close', '.tour-close', '.close'])) {
+          if (layer.classList) layer.classList.remove('open');
+          layer.setAttribute('aria-hidden', 'true');
+        }
+        doc.body.classList.remove('modal-open');
+        doc.body.classList.remove('sheet-open');
+        doc.body.classList.remove('no-scroll');
+        return true;
+      }
+    }
+
+    // 8. Generic [data-modal-open] hosts.
+    var tagged = doc.querySelectorAll('[data-modal-open]');
+    for (var ti = 0; ti < tagged.length; ti++) {
+      var taggedEl = tagged[ti];
+      if (taggedEl !== doc.body && !overlayElementVisible(taggedEl)) continue;
+      taggedEl.removeAttribute('data-modal-open');
+      if (taggedEl.classList) taggedEl.classList.remove('open');
+      taggedEl.setAttribute('aria-hidden', 'true');
+      doc.body.classList.remove('modal-open');
+      doc.body.classList.remove('no-scroll');
+      return true;
+    }
+
+    return false;
+  }
+
+  function handleBack() {
+    // Priority 1: dismiss whatever floats above the page.
+    if (closeOverlayForBack()) return true;
+
+    // Priority 2: silence speech before leaving / changing the page.
+    stopSpeak();
+
+    // Priority 3: native Android tab semantics.
+    var cur = (current && current.name) ? current.name : baseRoutePath(parsePath());
+    if (cur === '/home') {
+      navStack = ['/home'];
+      return false; // MainActivity.onBackPressed() finishes to the desktop
+    }
+    if (ROOT_TABS[cur]) {
+      go('/home', true); // one back: Lookup/Review -> Home
+      return true;
+    }
+    back('/home'); // sub-page: one step up (or Home), never tab ping-pong
+    return true;
   }
 
   global.YQ = {
@@ -1837,13 +2476,29 @@
     formatInlineQuotes: formatInlineQuotes,
     formatStemSegments: formatStemSegments,
     speakerIcon: speakerIcon,
+    slowIcon: slowIcon,
     speechButton: speechButton,
     applyTheme: applyTheme,
     setTheme: setTheme,
     applyFontSize: applyFontSize,
+    syncFzButtons: syncFzButtons,
+    normalizeFz: normalizeFz,
+    fzScale: fzScale,
+    fontSizeLabel: fontSizeLabel,
     setFontSize: setFontSize,
     cycleFontSize: cycleFontSize,
     toggleDarkQuick: toggleDarkQuick,
+    toggleSfxQuick: toggleSfxQuick,
+    // Instant speed pill (0.7× / 0.85× / 1.0× / 1.2×) + 断句模式.
+    RATE_STEPS: RATE_STEPS,
+    rateLabel: rateLabel,
+    setRate: setRate,
+    cycleRate: cycleRate,
+    splitPhraseChunks: splitPhraseChunks,
+    setChunkSpeak: setChunkSpeak,
+    toggleChunkSpeak: toggleChunkSpeak,
+    isChunkSpeak: isChunkSpeak,
+    audioBarHtml: audioBarHtml,
     isDark: isDark,
     themeColors: themeColors,
     onSystemThemeChanged: onSystemThemeChanged,
@@ -1852,6 +2507,7 @@
     route: route,
     go: go,
     back: back,
+    onBack: handleBack,
     canBack: canBack,
     prevPath: prevPath,
     prevLabel: prevLabel,
@@ -1868,4 +2524,24 @@
     current: function () { return current; },
     icon: iconSvg
   };
+
+  // core.js runs before app.js, which still assigns its legacy window.__onBack.
+  // Expose the router-owned handler through an accessor so that assignment is
+  // absorbed (the setter keeps app.js's strict-mode assignment legal) while
+  // MainActivity always calls the navStack-aware implementation above.
+  try {
+    Object.defineProperty(global, '__onBack', {
+      configurable: true,
+      enumerable: false,
+      get: function () { return handleBack; },
+      set: function () { /* legacy handler superseded by YQ.onBack */ }
+    });
+  } catch (e) {
+    try { global.__onBack = handleBack; } catch (e2) {}
+    if (global.setTimeout) {
+      global.setTimeout(function () {
+        try { global.__onBack = handleBack; } catch (e3) {}
+      }, 0);
+    }
+  }
 })(window);
