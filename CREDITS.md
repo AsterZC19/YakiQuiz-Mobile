@@ -1,6 +1,6 @@
 # 开源鸣谢与第三方许可说明（Credits & Licenses）
 
-**YakiQuiz Mobile（Android & iOS）** 是一个面向个人与日语学习者的完全离线开源项目。项目的实现离不开以下优秀的开源项目与开放语料社区，特此致谢：
+**YakiQuiz Mobile** 是一个完全离线的开源日语学习项目。本项目使用了以下开源项目与开放语料，特此致谢：
 
 | 项目 / 数据源 | 作者 / 组织 | 用途 | 许可协议 |
 | :--- | :--- | :--- | :--- |
@@ -18,7 +18,6 @@
 | **[FSRS](https://github.com/open-spaced-repetition/fsrs4anki)** | Open Spaced Repetition | 每日遗忘曲线复习（FSRS-lite）调度思路 | MIT License |
 | **[XcodeGen](https://github.com/yonaskolb/XcodeGen)** | Yonas Kolb | iOS 工程声明式生成与 CI 自动构建 | MIT License |
 
-## 原创与视觉说明
-- **应用图标（`や` 矢量图）** 与 **5 帧像素喇叭播放动画** 为作者本人原创手绘。
-- **界面视觉规范** 致敬了鹰角网络（Hypergryph）官网的极简工业终端风格（直角网格、克制高对比配色、清晰信息层级），本项目与鹰角网络及原作者均无任何官方隶属关系。
-- **制作辅助工具**：使用 **Google Antigravity（Gemini）** 协助完成了跨端架构设计、原声 TTS 桥接调试、前端交互重构与自动化回归测试，并借助 **GitHub Actions（`macos-26` / Xcode 26）** 完成 iOS 端全自动云端编译。
+## 原创资产声明
+- 应用图标（`や` 矢量图）与 5 帧像素喇叭播放动画为项目原创资产。
+- 本项目与上述第三方数据源及原作者无官方隶属关系。
