@@ -212,6 +212,8 @@ fun LessonDetailScreen(
                                     fontWeight = FontWeight.Medium
                                 )
                                 quiz.o.forEachIndexed { oIdx, option ->
+                                    val isSelected = picked == oIdx
+                                    val isCorrect = oIdx == quiz.a
                                     val highlighted = isSelected || (picked != null && isCorrect)
                                     val prefix = when {
                                         picked == null -> ""

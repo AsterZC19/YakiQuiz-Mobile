@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import com.moriafly.salt.ui.BottomBar
 import com.moriafly.salt.ui.BottomBarItem
 import com.moriafly.salt.ui.SaltTheme
+import com.moriafly.salt.ui.UnstableSaltUiApi
 import com.yakiquiz.app.audio.TtsController
 import com.yakiquiz.app.data.CorpusRepository
 import com.yakiquiz.app.data.ProgressStore
@@ -66,6 +67,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(UnstableSaltUiApi::class)
 @Composable
 private fun YakiQuizApp(
     repository: CorpusRepository,
