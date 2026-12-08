@@ -48,6 +48,12 @@ android {
     androidResources {
         noCompress += listOf("vvm")
     }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
 }
 
 kotlin {
