@@ -67,12 +67,17 @@ fun GrammarQuizScreen(
     progressStore: ProgressStore,
     tts: TtsController,
     level: String,
+    onSelectLevel: (String) -> Unit = {},
     onBack: () -> Unit
 ) {
     val progress by progressStore.progress.collectAsState()
 
     var subTab by remember { mutableStateOf(GrammarSubTab.QUIZ) }
     var selectedLevel by remember { mutableStateOf(level.ifBlank { "N5" }) }
+
+    LaunchedEffect(level) {
+        selectedLevel = level.ifBlank { "N5" }
+    }
 
     var allQuestions by remember { mutableStateOf<List<QuestionItem>>(emptyList()) }
     var allGrammars by remember { mutableStateOf<List<GrammarItem>>(emptyList()) }
@@ -143,7 +148,10 @@ fun GrammarQuizScreen(
                                 if (active) SaltTheme.colors.highlight
                                 else SaltTheme.colors.background
                             )
-                            .clickable { selectedLevel = lv }
+                            .clickable {
+                                selectedLevel = lv
+                                onSelectLevel(lv)
+                            }
                             .padding(vertical = 6.dp),
                         contentAlignment = Alignment.Center
                     ) {

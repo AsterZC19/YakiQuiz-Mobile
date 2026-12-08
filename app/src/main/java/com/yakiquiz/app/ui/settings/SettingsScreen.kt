@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.DeleteForever
@@ -53,6 +54,8 @@ import com.yakiquiz.app.data.ProgressStore
 import com.yakiquiz.app.model.FontScale
 import com.yakiquiz.app.model.ThemeMode
 
+private val TARGET_LEVELS = listOf("S0", "N5", "N4", "N3", "N2", "N1")
+
 @OptIn(UnstableSaltUiApi::class)
 @Composable
 fun SettingsScreen(
@@ -63,6 +66,7 @@ fun SettingsScreen(
     val ttsStatus by tts.status.collectAsState()
     val clipboard = LocalClipboardManager.current
 
+    var showTargetLevelDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var showFontDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
@@ -85,6 +89,20 @@ fun SettingsScreen(
             text = "设置",
             showBackBtn = false
         )
+
+        ItemOuterTitle(text = "学习")
+        RoundedColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+        ) {
+            Item(
+                onClick = { showTargetLevelDialog = true },
+                text = "当前学习阶段",
+                sub = stageLabel(progress.settings.targetLevel),
+                iconPainter = rememberVectorPainter(Icons.Rounded.AutoStories)
+            )
+        }
 
         ItemOuterTitle(text = "外观")
         RoundedColumn(
@@ -217,6 +235,30 @@ fun SettingsScreen(
         }
 
         Spacer(modifier = Modifier.height(24.dp))
+    }
+
+    if (showTargetLevelDialog) {
+        BasicDialog(onDismissRequest = { showTargetLevelDialog = false }) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "选择当前学习阶段",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SaltTheme.colors.text
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                TARGET_LEVELS.forEach { lv ->
+                    Item(
+                        onClick = {
+                            progressStore.setTargetLevel(lv)
+                            showTargetLevelDialog = false
+                        },
+                        text = stageLabel(lv),
+                        tag = if (progress.settings.targetLevel.equals(lv, ignoreCase = true)) "当前" else null
+                    )
+                }
+            }
+        }
     }
 
     if (showThemeDialog) {
@@ -425,6 +467,16 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+private fun stageLabel(level: String): String = when (level.trim().uppercase()) {
+    "S0" -> "S0 · 五十音入门"
+    "N5" -> "N5 · 初级基础"
+    "N4" -> "N4 · 初级进阶"
+    "N3" -> "N3 · 中级过渡"
+    "N2" -> "N2 · 中高级"
+    "N1" -> "N1 · 高级精通"
+    else -> level
 }
 
 private fun themeLabel(mode: ThemeMode): String = when (mode) {

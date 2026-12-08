@@ -84,8 +84,10 @@ jobs:
       - name: Sign Release APK
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
         run: |
           set -euo pipefail
@@ -104,19 +106,28 @@ jobs:
 
           mkdir -p dist
           if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" ]]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/release.jks
-            export KEY_PASS="${ANDROID_KEY_PASS:-$ANDROID_KEYSTORE_PASS}"
+            echo ">>> Signing APK with persistent repository secret keystore (in-place upgrades supported)"
+            trap 'rm -f /tmp/release.keystore' EXIT
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > /tmp/release.keystore
+            export STORE_PASS="${ANDROID_KEYSTORE_PASSWORD:-${ANDROID_KEYSTORE_PASS:-}}"
+            export KEY_PASS="${ANDROID_KEY_PASSWORD:-${ANDROID_KEY_PASS:-$STORE_PASS}}"
+            if [[ -z "$STORE_PASS" ]]; then
+              echo "::error::ANDROID_KEYSTORE_PASSWORD (or ANDROID_KEYSTORE_PASS) is required when ANDROID_KEYSTORE_BASE64 is set." >&2
+              exit 1
+            fi
             SIGN_ARGS=(
-              --ks /tmp/release.jks
-              --ks-pass "env:ANDROID_KEYSTORE_PASS"
+              --ks /tmp/release.keystore
+              --ks-pass "env:STORE_PASS"
               --key-pass "env:KEY_PASS"
             )
             if [[ -n "${ANDROID_KEY_ALIAS:-}" ]]; then
               SIGN_ARGS+=(--ks-key-alias "$ANDROID_KEY_ALIAS")
             fi
             "$APKSIGNER" sign "${SIGN_ARGS[@]}" --out dist/YakiQuiz-Android.apk "$UNSIGNED_APK"
-            rm -f /tmp/release.jks
+            rm -f /tmp/release.keystore
           else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 is not set; signing with an ephemeral keystore (in-place upgrades will NOT work across builds)"
+            trap 'rm -f /tmp/ephemeral.jks' EXIT
             keytool -genkeypair -v \
               -keystore /tmp/ephemeral.jks \
               -storepass android \

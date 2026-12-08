@@ -23,7 +23,8 @@ data class AppSettings(
     val ttsRate: Float = 1.0f,
     val autoPlayAudio: Boolean = true,
     val hapticFeedback: Boolean = true,
-    val dailyGoal: Int = 20
+    val dailyGoal: Int = 20,
+    val targetLevel: String = "N5"
 )
 
 @Serializable

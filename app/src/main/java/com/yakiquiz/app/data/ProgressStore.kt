@@ -154,6 +154,16 @@ class ProgressStore(context: Context) {
         }
     }
 
+    fun setTargetLevel(level: String) {
+        val normalized = level.trim().uppercase()
+        if (normalized !in VALID_TARGET_LEVELS) return
+        updateSettings { it.copy(targetLevel = normalized) }
+    }
+
+    companion object {
+        private val VALID_TARGET_LEVELS = setOf("S0", "N5", "N4", "N3", "N2", "N1")
+    }
+
     fun exportJson(): String {
         val payload = BackupPayload(
             version = 1,

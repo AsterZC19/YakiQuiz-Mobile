@@ -55,7 +55,13 @@ enum class PracticeMode {
     GRAMMAR_QUIZ
 }
 
-private val JLPT_LEVELS = listOf("N5", "N4", "N3", "N2", "N1")
+private val PRACTICE_LEVELS = listOf("全部", "N5", "N4", "N3", "N2", "N1")
+
+private fun mapTargetToJlptLevel(targetLevel: String): String =
+    when (val upper = targetLevel.trim().uppercase()) {
+        "N5", "N4", "N3", "N2", "N1" -> upper
+        else -> "N5"
+    }
 
 @OptIn(UnstableSaltUiApi::class)
 @Composable
@@ -66,13 +72,25 @@ fun PracticeScreen(
     initialMode: PracticeMode? = null,
     onConsumeInitialMode: () -> Unit = {}
 ) {
+    val progress by progressStore.progress.collectAsState()
     var mode by rememberSaveable { mutableStateOf(PracticeMode.HUB) }
-    var selectedLevel by rememberSaveable { mutableStateOf("N5") }
+    var selectedLevel by rememberSaveable { mutableStateOf(mapTargetToJlptLevel(progress.settings.targetLevel)) }
+
+    LaunchedEffect(progress.settings.targetLevel) {
+        selectedLevel = mapTargetToJlptLevel(progress.settings.targetLevel)
+    }
 
     LaunchedEffect(initialMode) {
         if (initialMode != null) {
             mode = initialMode
             onConsumeInitialMode()
+        }
+    }
+
+    val handleSelectLevel: (String) -> Unit = { lv ->
+        selectedLevel = lv
+        if (lv != "全部") {
+            progressStore.setTargetLevel(lv)
         }
     }
 
@@ -85,7 +103,7 @@ fun PracticeScreen(
             repository = repository,
             progressStore = progressStore,
             selectedLevel = selectedLevel,
-            onSelectLevel = { selectedLevel = it },
+            onSelectLevel = handleSelectLevel,
             onOpenMode = { mode = it }
         )
 
@@ -94,6 +112,7 @@ fun PracticeScreen(
             progressStore = progressStore,
             tts = tts,
             level = selectedLevel,
+            onSelectLevel = handleSelectLevel,
             onBack = { mode = PracticeMode.HUB }
         )
 
@@ -109,6 +128,7 @@ fun PracticeScreen(
             progressStore = progressStore,
             tts = tts,
             level = selectedLevel,
+            onSelectLevel = handleSelectLevel,
             onBack = { mode = PracticeMode.HUB }
         )
     }
@@ -130,8 +150,16 @@ private fun PracticeHub(
     LaunchedEffect(selectedLevel) {
         val vocab = repository.getVocab()
         val questions = repository.getQuestions()
-        levelVocabCount = vocab.count { it.lv.equals(selectedLevel, ignoreCase = true) }
-        levelQuestionCount = questions.count { it.l.equals(selectedLevel, ignoreCase = true) }
+        levelVocabCount = if (selectedLevel == "全部") {
+            vocab.size
+        } else {
+            vocab.count { it.lv.equals(selectedLevel, ignoreCase = true) }
+        }
+        levelQuestionCount = if (selectedLevel == "全部") {
+            questions.size
+        } else {
+            questions.count { it.l.equals(selectedLevel, ignoreCase = true) }
+        }
     }
 
     val todayEpochDay = remember { LocalDate.now().toEpochDay() }
@@ -163,7 +191,7 @@ private fun PracticeHub(
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                JLPT_LEVELS.forEach { lv ->
+                PRACTICE_LEVELS.forEach { lv ->
                     val active = lv == selectedLevel
                     Box(
                         modifier = Modifier
@@ -179,7 +207,7 @@ private fun PracticeHub(
                     ) {
                         Text(
                             text = lv,
-                            fontSize = 14.sp,
+                            fontSize = 13.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                             color = if (active) SaltTheme.colors.onHighlight else SaltTheme.colors.text
                         )

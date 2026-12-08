@@ -42,6 +42,7 @@ import com.yakiquiz.app.data.CorpusRepository
 import com.yakiquiz.app.data.FsrsEngine
 import com.yakiquiz.app.data.ProgressStore
 import com.yakiquiz.app.model.LessonItem
+import com.yakiquiz.app.ui.components.FilterChipRow
 import com.yakiquiz.app.ui.components.StatBadge
 import java.time.LocalDate
 
@@ -53,6 +54,7 @@ private sealed interface LearnDestination {
 }
 
 private val STAGE_ORDER = listOf("S0", "N5", "N4", "N3", "N2", "N1")
+private val STAGE_OPTIONS = STAGE_ORDER.map { it to it }
 
 @OptIn(UnstableSaltUiApi::class)
 @Composable
@@ -115,11 +117,13 @@ fun LearnScreen(
     val dueCount = remember(progress.fsrsCards, todayEpochDay) {
         FsrsEngine.dueCardIds(progress.fsrsCards, todayEpochDay).size
     }
-    val groupedLessons = remember(lessons) {
-        val byLevel = lessons.groupBy { it.lv.ifBlank { "S0" } }
-        STAGE_ORDER.mapNotNull { lv ->
-            byLevel[lv]?.let { lv to it }
-        }
+    val activeStage = progress.settings.targetLevel.uppercase().takeIf { it in STAGE_ORDER } ?: "N5"
+    val lessonsByStage = remember(lessons) {
+        lessons.groupBy { it.lv.ifBlank { "S0" }.uppercase() }
+    }
+    val stageLessons = lessonsByStage[activeStage].orEmpty()
+    val stageDoneCount = remember(stageLessons, progress.completedLessonIds) {
+        stageLessons.count { it.i in progress.completedLessonIds }
     }
 
     Column(
@@ -131,6 +135,12 @@ fun LearnScreen(
             onBack = {},
             text = "学习",
             showBackBtn = false
+        )
+
+        FilterChipRow(
+            options = STAGE_OPTIONS,
+            selectedKey = activeStage,
+            onSelect = { progressStore.setTargetLevel(it) }
         )
 
         LazyColumn(
@@ -211,11 +221,11 @@ fun LearnScreen(
                 }
             }
 
-            groupedLessons.forEach { (stageLabel, stageLessons) ->
-                item(key = "header_$stageLabel") {
-                    ItemOuterTitle(text = "$stageLabel 阶段课程 (${stageLessons.size})")
-                }
-                item(key = "group_$stageLabel") {
+            item(key = "header_$activeStage") {
+                ItemOuterTitle(text = "$activeStage 阶段课程 · 已学 $stageDoneCount / ${stageLessons.size} 课")
+            }
+            if (stageLessons.isNotEmpty()) {
+                item(key = "group_$activeStage") {
                     RoundedColumn {
                         stageLessons.forEach { lesson ->
                             val isDone = lesson.i in progress.completedLessonIds

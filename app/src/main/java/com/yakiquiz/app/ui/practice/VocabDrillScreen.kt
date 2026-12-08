@@ -49,7 +49,10 @@ import com.yakiquiz.app.model.DrillRound
 import com.yakiquiz.app.model.FsrsCard
 import com.yakiquiz.app.model.FsrsRating
 import com.yakiquiz.app.model.VocabItem
+import com.yakiquiz.app.ui.components.FilterChipRow
 import java.time.LocalDate
+
+private val VOCAB_LEVEL_OPTIONS = listOf("全部", "N5", "N4", "N3", "N2", "N1").map { it to it }
 
 @OptIn(UnstableSaltUiApi::class)
 @Composable
@@ -58,10 +61,16 @@ fun VocabDrillScreen(
     progressStore: ProgressStore,
     tts: TtsController,
     level: String,
+    onSelectLevel: (String) -> Unit = {},
     onBack: () -> Unit
 ) {
     val progress by progressStore.progress.collectAsState()
     val todayEpochDay = remember { LocalDate.now().toEpochDay() }
+
+    var activeLevel by remember { mutableStateOf(level.ifBlank { "N5" }) }
+    LaunchedEffect(level) {
+        activeLevel = level.ifBlank { "N5" }
+    }
 
     var allVocab by remember { mutableStateOf<List<VocabItem>>(emptyList()) }
     var queue by remember { mutableStateOf<List<VocabItem>>(emptyList()) }
@@ -75,10 +84,14 @@ fun VocabDrillScreen(
     var awaitingRating by remember { mutableStateOf(false) }
     var sessionCompleted by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(level) {
+    LaunchedEffect(activeLevel) {
         val loaded = repository.getVocab()
         allVocab = loaded
-        val levelList = loaded.filter { it.lv.equals(level, ignoreCase = true) }
+        val levelList = if (activeLevel == "全部") {
+            loaded
+        } else {
+            loaded.filter { it.lv.equals(activeLevel, ignoreCase = true) }
+        }
         val pool = levelList.ifEmpty { loaded }
         val byId = pool.associateBy { it.id }
 
@@ -93,6 +106,7 @@ fun VocabDrillScreen(
         cardIndex = 0
         currentRound = DrillRound.AUDIO_TO_MEANING
         answeredRound = false
+        lastRoundCorrect = false
         awaitingRating = false
         selectedChoice = null
         userInput = ""
@@ -137,7 +151,16 @@ fun VocabDrillScreen(
     ) {
         TitleBar(
             onBack = onBack,
-            text = "FSRS 单词复习 ($level)"
+            text = "FSRS 单词复习 ($activeLevel)"
+        )
+
+        FilterChipRow(
+            options = VOCAB_LEVEL_OPTIONS,
+            selectedKey = activeLevel,
+            onSelect = { lv ->
+                activeLevel = lv
+                onSelectLevel(lv)
+            }
         )
 
         if (queue.isEmpty()) {
