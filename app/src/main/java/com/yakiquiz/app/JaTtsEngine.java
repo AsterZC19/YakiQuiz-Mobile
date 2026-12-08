@@ -22,11 +22,13 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -222,6 +224,8 @@ public final class JaTtsEngine {
 
     private boolean initStarted;
     private Synthesizer synthesizer;
+    private final Set<Integer> availableStyleIds = new HashSet<>();
+    private int requestedStyleId = PRIMARY_STYLE_ID;
     private int styleId = PRIMARY_STYLE_ID;
     private int sampleRate = OUTPUT_SAMPLE_RATE;
     private AudioTrack activeTrack;
@@ -413,17 +417,26 @@ public final class JaTtsEngine {
                 built.loadVoiceModel(model).onExisting(OnExistingVoiceModelId.SKIP).perform();
             }
 
-            int chosenStyle = chooseStyleId(built.metas());
+            Set<Integer> loadedStyles = collectAvailableStyleIds(built.metas());
+            int defaultStyle = chooseStyleId(built.metas());
+            int resolvedStyle = defaultStyle;
             synchronized (lifecycleLock) {
                 if (!closed) {
                     synthesizer = built;
                     built = null;
-                    styleId = chosenStyle;
+                    availableStyleIds.clear();
+                    availableStyleIds.addAll(loadedStyles);
+                    if (availableStyleIds.contains(requestedStyleId)) {
+                        resolvedStyle = requestedStyleId;
+                    } else if (requestedStyleId != defaultStyle) {
+                        Log.w(TAG, "Requested styleId " + requestedStyleId + " not in model, falling back to " + defaultStyle);
+                    }
+                    styleId = resolvedStyle;
                     sampleRate = OUTPUT_SAMPLE_RATE;
                     ready = true;
                 }
             }
-            if (ready) AppLogger.i("TTS", "init: VOICEVOX ready (style=" + chosenStyle + ", threads=" + threads + ")");
+            if (ready) AppLogger.i("TTS", "init: VOICEVOX ready (style=" + resolvedStyle + ", threads=" + threads + ")");
         } catch (Throwable error) {
             failed = true;
             lastInitError = describeInitError(error);
@@ -508,6 +521,48 @@ public final class JaTtsEngine {
     /** vv-bin VVMs report {@code STREAMING_TALK}; frame-decode VVMs report {@code TALK}. */
     private static boolean isTalkStyle(StyleType type) {
         return type == StyleType.TALK || type == StyleType.STREAMING_TALK;
+    }
+
+    private static Set<Integer> collectAvailableStyleIds(CharacterMeta[] metas) {
+        Set<Integer> ids = new HashSet<>();
+        if (metas == null) return ids;
+        for (CharacterMeta character : metas) {
+            if (character == null || character.styles == null) continue;
+            for (StyleMeta style : character.styles) {
+                if (style == null) continue;
+                if (isTalkStyle(style.type)) {
+                    ids.add(style.id);
+                }
+            }
+        }
+        return ids;
+    }
+
+    /**
+     * Sets the active VOICEVOX speaker style id. If called before initialization finishes,
+     * the requested id is remembered and applied once {@code 0.vvm} loads (if available),
+     * otherwise falling back to {@link #PRIMARY_STYLE_ID}.
+     */
+    public void setStyleId(int id) {
+        synchronized (lifecycleLock) {
+            requestedStyleId = id;
+            if (ready) {
+                if (availableStyleIds.contains(id)) {
+                    styleId = id;
+                } else {
+                    Log.w(TAG, "Requested styleId " + id + " not available in model, keeping " + styleId);
+                }
+            } else {
+                styleId = id;
+            }
+        }
+    }
+
+    /** Returns the currently active (or pending) VOICEVOX speaker style id. */
+    public int getStyleId() {
+        synchronized (lifecycleLock) {
+            return styleId;
+        }
     }
 
     // ------------------------------------------------------------------
@@ -776,9 +831,7 @@ public final class JaTtsEngine {
                 if (phrase.isEmpty() || !JAPANESE.matcher(phrase).find()) continue;
 
                 String persistentKey = diskKey(phrase, rateBucket, isKana, style);
-                String key = persistentKey != null
-                        ? persistentKey
-                        : (isKana ? "K:" : "T:") + rateBucket + ":" + phrase;
+                String key = memoryKey(phrase, rateBucket, isKana, style, persistentKey);
                 if (cacheGet(key) != null) continue;
 
                 PcmAudio audio = persistentKey != null ? diskGet(persistentKey) : null;
@@ -834,8 +887,7 @@ public final class JaTtsEngine {
                 if (phrase.isEmpty() || !JAPANESE.matcher(phrase).find()) continue;
 
                 String persistentKey = diskKey(phrase, rateBucket, isKana, style);
-                String key = persistentKey;
-                if (key == null) key = (isKana ? "K:" : "T:") + rateBucket + ":" + phrase;
+                String key = memoryKey(phrase, rateBucket, isKana, style, persistentKey);
                 PcmAudio audio = cacheGet(key);
                 if (audio == null && persistentKey != null) {
                     // RAM miss: a WAV from a previous app run may already be on disk.
@@ -1226,6 +1278,12 @@ public final class JaTtsEngine {
     // ------------------------------------------------------------------
     // Persistent disk cache (WAV + karaoke timings)
     // ------------------------------------------------------------------
+
+    private static String memoryKey(String phrase, int rateBucket, boolean isKana, int style,
+                                    String persistentKey) {
+        if (persistentKey != null) return persistentKey;
+        return (isKana ? "K:" : "T:") + "s" + style + ":" + rateBucket + ":" + phrase;
+    }
 
     /**
      * SHA-256 of the exact synthesis inputs. Including the kana/text flag and style id

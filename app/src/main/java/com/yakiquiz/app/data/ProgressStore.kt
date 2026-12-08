@@ -247,6 +247,10 @@ class ProgressStore(context: Context) {
         updateSettings { it.copy(dailyGoal = clamped) }
     }
 
+    fun setVoiceStyleId(styleId: Int) {
+        updateSettings { it.copy(voiceStyleId = styleId) }
+    }
+
     companion object {
         private val VALID_TARGET_LEVELS = setOf("S0", "N5", "N4", "N3", "N2", "N1")
         private val VALID_SESSION_SIZES = listOf(10, 20, 30, 50)

@@ -83,6 +83,7 @@ fun SettingsScreen(
     var showDailyGoalDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var showFontDialog by remember { mutableStateOf(false) }
+    var showVoiceStyleDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
     var exportedJson by remember { mutableStateOf("") }
     var showImportDialog by remember { mutableStateOf(false) }
@@ -213,6 +214,11 @@ fun SettingsScreen(
                 onClick = { tts.warmUp() },
                 text = "初始化 / 预热语音引擎",
                 sub = "加载离线日文语音模型"
+            )
+            Item(
+                onClick = { showVoiceStyleDialog = true },
+                text = "朗读音色",
+                sub = TtsController.voiceLabel(progress.settings.voiceStyleId)
             )
             Item(
                 onClick = {
@@ -468,6 +474,42 @@ fun SettingsScreen(
                         text = fontScaleLabel(scale),
                         tag = if (progress.settings.fontScale == scale) "当前" else null
                     )
+                }
+            }
+        }
+    }
+
+    if (showVoiceStyleDialog) {
+        BasicDialog(onDismissRequest = { showVoiceStyleDialog = false }) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "选择朗读音色",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SaltTheme.colors.text
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    TtsController.availableVoices.forEach { opt ->
+                        Item(
+                            onClick = {
+                                progressStore.setVoiceStyleId(opt.styleId)
+                                tts.setStyleId(opt.styleId)
+                                showVoiceStyleDialog = false
+                                tts.speak(
+                                    "こんにちは、よろしくね",
+                                    rate = progress.settings.ttsRate
+                                )
+                            },
+                            text = opt.label,
+                            tag = if (progress.settings.voiceStyleId == opt.styleId) "当前" else null
+                        )
+                    }
                 }
             }
         }

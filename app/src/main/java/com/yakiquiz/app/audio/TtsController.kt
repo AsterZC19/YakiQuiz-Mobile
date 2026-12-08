@@ -22,6 +22,14 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 
+data class VoiceOption(
+    val styleId: Int,
+    val name: String,
+    val style: String
+) {
+    val label: String get() = "$name · $style"
+}
+
 data class TtsStatus(
     val state: String = "idle",
     val isReady: Boolean = false,
@@ -144,7 +152,27 @@ class TtsController(context: Context) {
         _status.update { it.copy(isSpeaking = false, activeId = 0) }
     }
 
+    fun setStyleId(styleId: Int) {
+        engine.setStyleId(styleId)
+    }
+
     fun buildDiagnosticsReport(): String = AppLogger.buildReport(engine.getCapabilitiesJson())
+
+    companion object {
+        val availableVoices: List<VoiceOption> = listOf(
+            VoiceOption(styleId = 2, name = "四国めたん", style = "ノーマル（默认）"),
+            VoiceOption(styleId = 0, name = "四国めたん", style = "あまあま"),
+            VoiceOption(styleId = 6, name = "四国めたん", style = "ツンツン"),
+            VoiceOption(styleId = 4, name = "四国めたん", style = "セクシー"),
+            VoiceOption(styleId = 8, name = "春日部つむぎ", style = "ノーマル"),
+            VoiceOption(styleId = 10, name = "雨晴はう", style = "ノーマル"),
+            VoiceOption(styleId = 3, name = "ずんだもん", style = "ノーマル"),
+            VoiceOption(styleId = 1, name = "ずんだもん", style = "あまあま")
+        )
+
+        fun voiceLabel(styleId: Int): String =
+            (availableVoices.firstOrNull { it.styleId == styleId } ?: availableVoices.first()).label
+    }
 
     fun release() {
         stop()

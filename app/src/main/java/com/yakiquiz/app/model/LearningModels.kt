@@ -27,7 +27,8 @@ data class AppSettings(
     val targetLevel: String = "N5",
     val shuffleVocab: Boolean = true,
     val autoAdvanceOnCorrect: Boolean = false,
-    val sessionSize: Int = 20
+    val sessionSize: Int = 20,
+    val voiceStyleId: Int = 2
 )
 
 @Serializable

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -77,6 +78,9 @@ private fun YakiQuizApp(
     tts: TtsController
 ) {
     val progress by progressStore.progress.collectAsState()
+    LaunchedEffect(progress.settings.voiceStyleId) {
+        tts.setStyleId(progress.settings.voiceStyleId)
+    }
     var selectedTab by remember { mutableIntStateOf(0) }
     var pendingPracticeMode by remember { mutableStateOf<PracticeMode?>(null) }
     var pendingCustomVocabIds by remember { mutableStateOf<List<String>?>(null) }
