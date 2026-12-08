@@ -160,6 +160,10 @@ class ProgressStore(context: Context) {
         updateSettings { it.copy(targetLevel = normalized) }
     }
 
+    fun setShuffleVocab(shuffle: Boolean) {
+        updateSettings { it.copy(shuffleVocab = shuffle) }
+    }
+
     companion object {
         private val VALID_TARGET_LEVELS = setOf("S0", "N5", "N4", "N3", "N2", "N1")
     }

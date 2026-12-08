@@ -209,7 +209,9 @@ private fun PracticeHub(
                             text = lv,
                             fontSize = 13.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            color = if (active) SaltTheme.colors.onHighlight else SaltTheme.colors.text
+                            color = if (active) SaltTheme.colors.onHighlight else SaltTheme.colors.text,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -225,7 +227,7 @@ private fun PracticeHub(
             Item(
                 onClick = { onOpenMode(PracticeMode.FSRS_VOCAB) },
                 text = "FSRS 单词复习",
-                sub = "待复习 $dueCount 词 · $selectedLevel 词库 $levelVocabCount 词（三轮主动回忆）",
+                sub = "待复习 $dueCount 词 · $selectedLevel 词库 $levelVocabCount 词 · ${if (progress.settings.shuffleVocab) "乱序" else "顺序"}",
                 iconPainter = rememberVectorPainter(Icons.Rounded.AutoAwesome),
                 tag = if (dueCount > 0) "$dueCount" else null
             )

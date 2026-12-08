@@ -27,13 +27,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.moriafly.salt.ui.ItemOuterTitle
 import com.moriafly.salt.ui.RoundedColumn
 import com.moriafly.salt.ui.SaltTheme
 import com.moriafly.salt.ui.Text
-import com.moriafly.salt.ui.TextButton
 import com.moriafly.salt.ui.TitleBar
 import com.moriafly.salt.ui.UnstableSaltUiApi
 import com.moriafly.salt.ui.dialog.BasicDialog
@@ -42,6 +42,7 @@ import com.yakiquiz.app.data.CorpusRepository
 import com.yakiquiz.app.data.ProgressStore
 import com.yakiquiz.app.model.KanaAidData
 import com.yakiquiz.app.model.KanaData
+import com.yakiquiz.app.ui.components.CompactActionButton
 import com.yakiquiz.app.ui.components.DrawingCanvas
 import com.yakiquiz.app.ui.components.FilterChipRow
 import com.yakiquiz.app.ui.components.SpeakerIconButton
@@ -101,6 +102,9 @@ fun KanaScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -118,17 +122,16 @@ fun KanaScreen(
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                text = "点击发音 · 长按或点右侧打开描红",
+                                text = "点击发音 · 长按或点右侧描红",
                                 color = SaltTheme.colors.subText,
                                 fontSize = 11.sp
                             )
                         }
                     }
-                    TextButton(
-                        onClick = { dialogKanaPair = kana to romaji },
+                    CompactActionButton(
                         text = "助记/描红",
-                        textColor = SaltTheme.colors.text,
-                        backgroundColor = SaltTheme.colors.background
+                        onClick = { dialogKanaPair = kana to romaji },
+                        containerColor = SaltTheme.colors.background
                     )
                 }
             }
@@ -173,6 +176,7 @@ fun KanaScreen(
                                                 text = col,
                                                 color = SaltTheme.colors.subText,
                                                 fontSize = 11.sp,
+                                                textAlign = TextAlign.Center,
                                                 modifier = Modifier.weight(1f)
                                             )
                                         }
@@ -386,18 +390,18 @@ fun KanaScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    TextButton(
-                        onClick = { progressStore.toggleKanaMastered(kana) },
+                    CompactActionButton(
                         text = if (isMastered) "已掌握 ✓" else "标记已掌握",
-                        textColor = if (isMastered) SaltTheme.colors.text else SaltTheme.colors.onHighlight,
-                        backgroundColor = if (isMastered) SaltTheme.colors.background else SaltTheme.colors.highlight,
+                        onClick = { progressStore.toggleKanaMastered(kana) },
+                        primary = !isMastered,
+                        containerColor = if (isMastered) SaltTheme.colors.background else SaltTheme.colors.highlight,
+                        contentColor = if (isMastered) SaltTheme.colors.text else SaltTheme.colors.onHighlight,
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(
-                        onClick = { dialogKanaPair = null },
+                    CompactActionButton(
                         text = "关闭",
-                        textColor = SaltTheme.colors.text,
-                        backgroundColor = SaltTheme.colors.background,
+                        onClick = { dialogKanaPair = null },
+                        containerColor = SaltTheme.colors.background,
                         modifier = Modifier.weight(1f)
                     )
                 }

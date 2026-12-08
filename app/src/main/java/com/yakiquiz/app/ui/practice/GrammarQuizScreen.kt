@@ -126,7 +126,9 @@ fun GrammarQuizScreen(
                             text = tab.label,
                             fontSize = 14.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            color = if (active) SaltTheme.colors.onHighlight else SaltTheme.colors.text
+                            color = if (active) SaltTheme.colors.onHighlight else SaltTheme.colors.text,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -159,7 +161,9 @@ fun GrammarQuizScreen(
                             text = lv,
                             fontSize = 12.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            color = if (active) SaltTheme.colors.onHighlight else SaltTheme.colors.text
+                            color = if (active) SaltTheme.colors.onHighlight else SaltTheme.colors.text,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -171,6 +175,7 @@ fun GrammarQuizScreen(
                 questions = allQuestions,
                 selectedLevel = selectedLevel,
                 ttsRate = progress.settings.ttsRate,
+                initialShuffle = progress.settings.shuffleVocab,
                 completedIds = progress.completedQuestionIds,
                 tts = tts,
                 onMarkDone = { id, correct -> progressStore.markQuestionDone(id, correct) }
@@ -196,20 +201,23 @@ private fun QuizContent(
     questions: List<QuestionItem>,
     selectedLevel: String,
     ttsRate: Float,
+    initialShuffle: Boolean,
     completedIds: Set<String>,
     tts: TtsController,
     onMarkDone: (String, Boolean) -> Unit
 ) {
-    val filtered = remember(questions, selectedLevel) {
-        if (selectedLevel == "全部") questions
+    var shuffleOrder by remember { mutableStateOf(initialShuffle) }
+    val filtered = remember(questions, selectedLevel, shuffleOrder) {
+        val base = if (selectedLevel == "全部") questions
         else questions.filter { it.l.equals(selectedLevel, ignoreCase = true) }
+        if (shuffleOrder) base.shuffled() else base
     }
 
-    var index by remember(selectedLevel) { mutableIntStateOf(0) }
-    var answered by remember(selectedLevel) { mutableStateOf(false) }
-    var isCorrect by remember(selectedLevel) { mutableStateOf(false) }
-    var selectedChoiceIndex by remember(selectedLevel) { mutableStateOf<Int?>(null) }
-    var selectedOrder by remember(selectedLevel) { mutableStateOf<List<Int>>(emptyList()) }
+    var index by remember(selectedLevel, shuffleOrder) { mutableIntStateOf(0) }
+    var answered by remember(selectedLevel, shuffleOrder) { mutableStateOf(false) }
+    var isCorrect by remember(selectedLevel, shuffleOrder) { mutableStateOf(false) }
+    var selectedChoiceIndex by remember(selectedLevel, shuffleOrder) { mutableStateOf<Int?>(null) }
+    var selectedOrder by remember(selectedLevel, shuffleOrder) { mutableStateOf<List<Int>>(emptyList()) }
 
     val current = filtered.getOrNull(index)
 
@@ -243,6 +251,19 @@ private fun QuizContent(
         ItemOuterTitle(
             text = "${current.l} · $typeLabel · 第 ${index + 1}/${filtered.size} 题 (已做 ${completedIds.size})"
         )
+
+        RoundedColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+        ) {
+            ItemSwitcher(
+                state = shuffleOrder,
+                onChange = { shuffleOrder = it },
+                text = "乱序出题",
+                sub = if (shuffleOrder) "随机打乱当前题库顺序" else "按题库默认顺序"
+            )
+        }
 
         RoundedColumn(
             modifier = Modifier

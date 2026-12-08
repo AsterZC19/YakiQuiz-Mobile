@@ -24,7 +24,8 @@ data class AppSettings(
     val autoPlayAudio: Boolean = true,
     val hapticFeedback: Boolean = true,
     val dailyGoal: Int = 20,
-    val targetLevel: String = "N5"
+    val targetLevel: String = "N5",
+    val shuffleVocab: Boolean = true
 )
 
 @Serializable

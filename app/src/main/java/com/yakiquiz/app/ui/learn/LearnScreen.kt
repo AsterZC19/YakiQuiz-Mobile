@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.moriafly.salt.ui.Button
 import com.moriafly.salt.ui.Item
 import com.moriafly.salt.ui.ItemOuterTitle
 import com.moriafly.salt.ui.RoundedColumn
@@ -42,6 +41,7 @@ import com.yakiquiz.app.data.CorpusRepository
 import com.yakiquiz.app.data.FsrsEngine
 import com.yakiquiz.app.data.ProgressStore
 import com.yakiquiz.app.model.LessonItem
+import com.yakiquiz.app.ui.components.CompactActionButton
 import com.yakiquiz.app.ui.components.FilterChipRow
 import com.yakiquiz.app.ui.components.StatBadge
 import java.time.LocalDate
@@ -161,22 +161,32 @@ fun LearnScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
                                 Text(
-                                    text = "今日记忆复习",
+                                    text = if (dueCount > 0) "今日词汇复习" else "每日词汇训练",
                                     color = SaltTheme.colors.text,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    text = if (dueCount > 0) "有 $dueCount 个词汇待巩固" else "今日待复习已清空，可继续新词训练",
+                                    text = if (dueCount > 0) {
+                                        "$dueCount 词待巩固 · 四选一记忆复习"
+                                    } else {
+                                        "待复习已清空 · 开始新词四选一训练"
+                                    },
                                     color = SaltTheme.colors.subText,
                                     fontSize = 12.sp
                                 )
                             }
-                            Button(
+                            CompactActionButton(
+                                text = if (dueCount > 0) "今日复习" else "开始背词",
                                 onClick = onOpenFsrsReview,
-                                text = if (dueCount > 0) "开始复习" else "背单词"
+                                primary = true
                             )
                         }
                         Row(

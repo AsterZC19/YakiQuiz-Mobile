@@ -36,7 +36,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.moriafly.salt.ui.SaltTheme
 import com.moriafly.salt.ui.Text
-import com.moriafly.salt.ui.TextButton
 
 @Composable
 fun DrawingCanvas(
@@ -159,35 +158,29 @@ fun DrawingCanvas(
                 .padding(horizontal = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            TextButton(
+            CompactActionButton(
+                text = "撤销",
                 onClick = {
                     if (completedStrokes.isNotEmpty()) {
                         completedStrokes.removeAt(completedStrokes.lastIndex)
                     }
                 },
-                text = "撤销",
-                textColor = SaltTheme.colors.text,
-                backgroundColor = SaltTheme.colors.subBackground,
                 enabled = completedStrokes.isNotEmpty(),
                 modifier = Modifier.weight(1f)
             )
-            TextButton(
+            CompactActionButton(
+                text = "重写",
                 onClick = {
                     completedStrokes.clear()
                     activeStroke = emptyList()
                 },
-                text = "重写",
-                textColor = SaltTheme.colors.text,
-                backgroundColor = SaltTheme.colors.subBackground,
                 enabled = completedStrokes.isNotEmpty(),
                 modifier = Modifier.weight(1f)
             )
             if (!guideChar.isNullOrBlank() || parsedGuidePaths.isNotEmpty()) {
-                TextButton(
-                    onClick = { showGuide = !showGuide },
+                CompactActionButton(
                     text = if (showGuide) "隐藏描红" else "显示描红",
-                    textColor = SaltTheme.colors.text,
-                    backgroundColor = SaltTheme.colors.subBackground,
+                    onClick = { showGuide = !showGuide },
                     modifier = Modifier.weight(1f)
                 )
             }

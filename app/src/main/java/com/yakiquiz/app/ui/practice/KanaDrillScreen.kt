@@ -73,7 +73,8 @@ fun KanaDrillScreen(
     var scriptFilter by remember { mutableStateOf(KanaScriptFilter.ALL) }
     var drillMode by remember { mutableStateOf(KanaDrillMode.AUDIO_TO_KANA) }
 
-    var questionSeed by remember { mutableIntStateOf(0) }
+    var deckSeed by remember { mutableIntStateOf(0) }
+    var deckIndex by remember { mutableIntStateOf(0) }
     var answered by remember { mutableStateOf(false) }
     var selectedOption by remember { mutableStateOf<String?>(null) }
     var correctCount by remember { mutableIntStateOf(0) }
@@ -93,11 +94,13 @@ fun KanaDrillScreen(
         }.filter { it.k.isNotBlank() && it.r.isNotBlank() }
     }
 
-    val currentItem = remember(pool, questionSeed) {
-        if (pool.isEmpty()) null else pool.random()
+    val shuffledDeck = remember(pool, deckSeed) {
+        pool.shuffled()
     }
 
-    val options = remember(currentItem, pool, drillMode, questionSeed) {
+    val currentItem = shuffledDeck.getOrNull(deckIndex)
+
+    val options = remember(currentItem, pool, drillMode, deckSeed, deckIndex) {
         if (currentItem == null) {
             emptyList()
         } else {
@@ -114,7 +117,7 @@ fun KanaDrillScreen(
         }
     }
 
-    LaunchedEffect(currentItem, drillMode, questionSeed) {
+    LaunchedEffect(currentItem, drillMode, deckSeed, deckIndex) {
         if (currentItem != null && drillMode == KanaDrillMode.AUDIO_TO_KANA) {
             tts.speakKana(currentItem.r, currentItem.k)
         }
@@ -157,7 +160,8 @@ fun KanaDrillScreen(
                                 scriptFilter = filter
                                 answered = false
                                 selectedOption = null
-                                questionSeed += 1
+                                deckIndex = 0
+                                deckSeed += 1
                             }
                             .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center
@@ -166,7 +170,9 @@ fun KanaDrillScreen(
                             text = filter.label,
                             fontSize = 13.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            color = if (active) SaltTheme.colors.onHighlight else SaltTheme.colors.text
+                            color = if (active) SaltTheme.colors.onHighlight else SaltTheme.colors.text,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -192,7 +198,8 @@ fun KanaDrillScreen(
                                 drillMode = m
                                 answered = false
                                 selectedOption = null
-                                questionSeed += 1
+                                deckIndex = 0
+                                deckSeed += 1
                             }
                             .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center
@@ -201,7 +208,9 @@ fun KanaDrillScreen(
                             text = m.label,
                             fontSize = 13.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            color = if (active) SaltTheme.colors.onHighlight else SaltTheme.colors.text
+                            color = if (active) SaltTheme.colors.onHighlight else SaltTheme.colors.text,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -291,7 +300,12 @@ fun KanaDrillScreen(
                     onClick = {
                         answered = false
                         selectedOption = null
-                        questionSeed += 1
+                        if (deckIndex + 1 < shuffledDeck.size) {
+                            deckIndex += 1
+                        } else {
+                            deckIndex = 0
+                            deckSeed += 1
+                        }
                     },
                     text = "下一题",
                     modifier = Modifier

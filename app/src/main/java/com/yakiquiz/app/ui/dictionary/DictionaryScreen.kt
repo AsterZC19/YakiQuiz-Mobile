@@ -34,7 +34,6 @@ import com.moriafly.salt.ui.ItemEdit
 import com.moriafly.salt.ui.RoundedColumn
 import com.moriafly.salt.ui.SaltTheme
 import com.moriafly.salt.ui.Text
-import com.moriafly.salt.ui.TextButton
 import com.moriafly.salt.ui.TitleBar
 import com.moriafly.salt.ui.UnstableSaltUiApi
 import com.moriafly.salt.ui.dialog.BasicDialog
@@ -43,6 +42,7 @@ import com.yakiquiz.app.data.CorpusRepository
 import com.yakiquiz.app.data.ProgressStore
 import com.yakiquiz.app.model.KanjiItem
 import com.yakiquiz.app.model.VocabItem
+import com.yakiquiz.app.ui.components.CompactActionButton
 import com.yakiquiz.app.ui.components.DrawingCanvas
 import com.yakiquiz.app.ui.components.EmptyStateCard
 import com.yakiquiz.app.ui.components.FilterChipRow
@@ -197,7 +197,8 @@ fun DictionaryScreen(
                             item = item,
                             isLearned = isLearned,
                             isFav = isFav,
-                            onClick = { selectedKanji = item }
+                            onClick = { selectedKanji = item },
+                            onSpeak = { tts.speak(item.c, rate = rate) }
                         )
                     }
                 }
@@ -285,26 +286,25 @@ fun DictionaryScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    TextButton(
-                        onClick = { progressStore.markVocabLearned(item.id, !isLearned) },
+                    CompactActionButton(
                         text = if (isLearned) "已学 ✓" else "标记已学",
-                        textColor = if (isLearned) SaltTheme.colors.text else SaltTheme.colors.onHighlight,
-                        backgroundColor = if (isLearned) SaltTheme.colors.background else SaltTheme.colors.highlight,
+                        onClick = { progressStore.markVocabLearned(item.id, !isLearned) },
+                        primary = !isLearned,
+                        containerColor = if (isLearned) SaltTheme.colors.background else SaltTheme.colors.highlight,
+                        contentColor = if (isLearned) SaltTheme.colors.text else SaltTheme.colors.onHighlight,
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(
-                        onClick = { progressStore.toggleVocabFavorite(item.id) },
+                    CompactActionButton(
                         text = if (isFav) "已收藏 ★" else "收藏",
-                        textColor = SaltTheme.colors.text,
-                        backgroundColor = SaltTheme.colors.background,
+                        onClick = { progressStore.toggleVocabFavorite(item.id) },
+                        containerColor = SaltTheme.colors.background,
                         modifier = Modifier.weight(1f)
                     )
                 }
-                TextButton(
-                    onClick = { selectedVocab = null },
+                CompactActionButton(
                     text = "关闭",
-                    textColor = SaltTheme.colors.text,
-                    backgroundColor = SaltTheme.colors.background,
+                    onClick = { selectedVocab = null },
+                    containerColor = SaltTheme.colors.background,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -398,26 +398,25 @@ fun DictionaryScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    TextButton(
-                        onClick = { progressStore.markKanjiLearned(kanji.c, !isLearned) },
+                    CompactActionButton(
                         text = if (isLearned) "已学 ✓" else "标记已学",
-                        textColor = if (isLearned) SaltTheme.colors.text else SaltTheme.colors.onHighlight,
-                        backgroundColor = if (isLearned) SaltTheme.colors.background else SaltTheme.colors.highlight,
+                        onClick = { progressStore.markKanjiLearned(kanji.c, !isLearned) },
+                        primary = !isLearned,
+                        containerColor = if (isLearned) SaltTheme.colors.background else SaltTheme.colors.highlight,
+                        contentColor = if (isLearned) SaltTheme.colors.text else SaltTheme.colors.onHighlight,
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(
-                        onClick = { progressStore.toggleKanjiFavorite(kanji.c) },
+                    CompactActionButton(
                         text = if (isFav) "已收藏 ★" else "收藏",
-                        textColor = SaltTheme.colors.text,
-                        backgroundColor = SaltTheme.colors.background,
+                        onClick = { progressStore.toggleKanjiFavorite(kanji.c) },
+                        containerColor = SaltTheme.colors.background,
                         modifier = Modifier.weight(1f)
                     )
                 }
-                TextButton(
-                    onClick = { selectedKanji = null },
+                CompactActionButton(
                     text = "关闭",
-                    textColor = SaltTheme.colors.text,
-                    backgroundColor = SaltTheme.colors.background,
+                    onClick = { selectedKanji = null },
+                    containerColor = SaltTheme.colors.background,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -425,6 +424,7 @@ fun DictionaryScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun VocabRow(
     item: VocabItem,
@@ -448,9 +448,9 @@ private fun VocabRow(
                     .padding(end = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
                         text = item.w,
@@ -496,7 +496,8 @@ private fun KanjiRow(
     item: KanjiItem,
     isLearned: Boolean,
     isFav: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onSpeak: () -> Unit
 ) {
     RoundedColumn(modifier = Modifier.padding(horizontal = SaltTheme.dimens.padding)) {
         Row(
@@ -555,6 +556,7 @@ private fun KanjiRow(
                     )
                 }
             }
+            SpeakerIconButton(onClick = onSpeak)
         }
     }
 }

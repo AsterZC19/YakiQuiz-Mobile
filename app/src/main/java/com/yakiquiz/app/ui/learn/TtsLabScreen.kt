@@ -23,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.moriafly.salt.ui.Button
 import com.moriafly.salt.ui.Item
 import com.moriafly.salt.ui.ItemEdit
 import com.moriafly.salt.ui.ItemOuterTitle
@@ -31,11 +30,11 @@ import com.moriafly.salt.ui.ItemValue
 import com.moriafly.salt.ui.RoundedColumn
 import com.moriafly.salt.ui.SaltTheme
 import com.moriafly.salt.ui.Text
-import com.moriafly.salt.ui.TextButton
 import com.moriafly.salt.ui.TitleBar
 import com.moriafly.salt.ui.UnstableSaltUiApi
 import com.yakiquiz.app.audio.TtsController
 import com.yakiquiz.app.data.ProgressStore
+import com.yakiquiz.app.ui.components.CompactActionButton
 import com.yakiquiz.app.ui.components.FilterChipRow
 
 private val SAMPLE_SENTENCES = listOf(
@@ -109,27 +108,24 @@ fun TtsLabScreen(
                         .padding(horizontal = SaltTheme.dimens.padding, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Button(
-                        onClick = { tts.speak(inputText, rate = speed) },
+                    CompactActionButton(
                         text = "朗读一次",
+                        onClick = { tts.speak(inputText, rate = speed) },
+                        primary = true,
                         enabled = inputText.isNotBlank(),
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(
-                        onClick = { tts.speakLoop(inputText, rate = speed, times = 3) },
+                    CompactActionButton(
                         text = "3× 跟读",
-                        textColor = SaltTheme.colors.text,
-                        backgroundColor = SaltTheme.colors.subBackground,
+                        onClick = { tts.speakLoop(inputText, rate = speed, times = 3) },
                         enabled = inputText.isNotBlank(),
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(
-                        onClick = { tts.stop() },
+                    CompactActionButton(
                         text = "停止",
-                        textColor = SaltTheme.colors.text,
-                        backgroundColor = SaltTheme.colors.subBackground,
+                        onClick = { tts.stop() },
                         enabled = ttsStatus.isSpeaking,
-                        modifier = Modifier.weight(0.8f)
+                        modifier = Modifier.weight(0.75f)
                     )
                 }
             }

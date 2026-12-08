@@ -24,6 +24,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.moriafly.salt.ui.RoundedColumn
@@ -73,7 +75,9 @@ fun FilterChipRow(
                     text = label,
                     color = textColor,
                     fontSize = 13.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
@@ -97,12 +101,17 @@ fun StatBadge(
             text = value,
             color = SaltTheme.colors.highlight,
             fontSize = 16.sp,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false
         )
         Text(
             text = label,
             color = SaltTheme.colors.subText,
-            fontSize = 11.sp
+            fontSize = 11.sp,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -156,5 +165,49 @@ fun EmptyStateCard(
                 fontSize = 13.sp
             )
         }
+    }
+}
+
+/**
+ * Compact SaltUI-styled action pill with tighter horizontal padding so 2–4 CJK characters
+ * fit cleanly in multi-button rows and dialogs on 360dp screens without ellipsis truncation.
+ */
+@Composable
+fun CompactActionButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    primary: Boolean = false,
+    enabled: Boolean = true,
+    containerColor: Color = if (primary) SaltTheme.colors.highlight else SaltTheme.colors.subBackground,
+    contentColor: Color = if (primary) SaltTheme.colors.onHighlight else SaltTheme.colors.text
+) {
+    val effectiveBg = if (enabled) containerColor else containerColor.copy(alpha = 0.45f)
+    val effectiveFg = if (enabled) contentColor else contentColor.copy(alpha = 0.45f)
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(effectiveBg)
+            .then(
+                if (!primary) {
+                    Modifier.border(0.5.dp, SaltTheme.colors.stroke, shape)
+                } else {
+                    Modifier
+                }
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            color = effectiveFg,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false,
+            textAlign = TextAlign.Center
+        )
     }
 }

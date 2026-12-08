@@ -109,6 +109,12 @@ fun SettingsScreen(
                 sub = stageLabel(progress.settings.targetLevel),
                 iconPainter = rememberVectorPainter(Icons.Rounded.AutoStories)
             )
+            ItemSwitcher(
+                state = progress.settings.shuffleVocab,
+                onChange = { progressStore.setShuffleVocab(it) },
+                text = "单词乱序复习",
+                sub = "开启后随机打乱待复习与新词顺序"
+            )
         }
 
         ItemOuterTitle(text = "外观")
@@ -179,7 +185,7 @@ fun SettingsScreen(
                     }
                 },
                 text = "默认盲听模式",
-                sub = "单词练习第 1 轮默认隐藏日文拼写"
+                sub = "单词练习默认使用听音盲听模式"
             )
         }
 

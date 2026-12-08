@@ -1,8 +1,10 @@
 package com.yakiquiz.app.ui.learn
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -18,6 +21,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -153,7 +157,9 @@ fun LessonDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 8.dp),
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Row(
@@ -221,13 +227,29 @@ fun LessonDetailScreen(
                                         isSelected -> "✗ "
                                         else -> ""
                                     }
-                                    TextButton(
-                                        onClick = { selectedQuizAnswers[qIdx] = oIdx },
-                                        text = "$prefix$option",
-                                        textColor = if (highlighted) SaltTheme.colors.onHighlight else SaltTheme.colors.text,
-                                        backgroundColor = if (highlighted) SaltTheme.colors.highlight else SaltTheme.colors.background,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
+                                    val optionShape = RoundedCornerShape(10.dp)
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(optionShape)
+                                            .background(
+                                                if (highlighted) SaltTheme.colors.highlight else SaltTheme.colors.background
+                                            )
+                                            .border(
+                                                width = 0.5.dp,
+                                                color = if (highlighted) SaltTheme.colors.highlight else SaltTheme.colors.stroke,
+                                                shape = optionShape
+                                            )
+                                            .clickable { selectedQuizAnswers[qIdx] = oIdx }
+                                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                                    ) {
+                                        Text(
+                                            text = "$prefix$option",
+                                            color = if (highlighted) SaltTheme.colors.onHighlight else SaltTheme.colors.text,
+                                            fontSize = 14.sp,
+                                            fontWeight = if (highlighted) FontWeight.Medium else FontWeight.Normal
+                                        )
+                                    }
                                 }
                                 if (picked != null && quiz.e.isNotBlank()) {
                                     Text(

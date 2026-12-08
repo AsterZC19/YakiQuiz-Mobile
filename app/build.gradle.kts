@@ -18,8 +18,8 @@ android {
         applicationId = "com.yakiquiz.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 36
-        versionName = "4.0.4"
+        versionCode = 37
+        versionName = "4.0.5"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
