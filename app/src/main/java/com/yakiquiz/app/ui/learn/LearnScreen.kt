@@ -3,15 +3,18 @@ package com.yakiquiz.app.ui.learn
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -25,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -63,6 +67,7 @@ fun LearnScreen(
     progressStore: ProgressStore,
     tts: TtsController,
     onOpenFsrsReview: () -> Unit,
+    onPracticeLessonVocab: (title: String, vocabIds: List<String>) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var destination by remember { mutableStateOf<LearnDestination>(LearnDestination.Hub) }
@@ -102,9 +107,11 @@ fun LearnScreen(
         is LearnDestination.LessonDetail -> {
             LessonDetailScreen(
                 lesson = current.lesson,
+                repository = repository,
                 progressStore = progressStore,
                 tts = tts,
                 onBack = { destination = LearnDestination.Hub },
+                onPracticeLessonVocab = onPracticeLessonVocab,
                 modifier = modifier
             )
             return
@@ -117,6 +124,9 @@ fun LearnScreen(
     val dueCount = remember(progress.fsrsCards, todayEpochDay) {
         FsrsEngine.dueCardIds(progress.fsrsCards, todayEpochDay).size
     }
+    val todayReviewed = progressStore.todayReviewCount(progress, todayEpochDay)
+    val dailyGoal = progress.settings.dailyGoal.coerceAtLeast(1)
+    val goalFraction = (todayReviewed.toFloat() / dailyGoal.toFloat()).coerceIn(0f, 1f)
     val activeStage = progress.settings.targetLevel.uppercase().takeIf { it in STAGE_ORDER } ?: "N5"
     val lessonsByStage = remember(lessons) {
         lessons.groupBy { it.lv.ifBlank { "S0" }.uppercase() }
@@ -208,6 +218,53 @@ fun LearnScreen(
                                 value = "${progress.completedLessonIds.size}/${lessons.size.coerceAtLeast(30)}",
                                 modifier = Modifier.weight(1f)
                             )
+                        }
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "今日目标",
+                                    color = SaltTheme.colors.subText,
+                                    fontSize = 12.sp
+                                )
+                                Text(
+                                    text = "今日 $todayReviewed / $dailyGoal 词",
+                                    color = if (todayReviewed >= dailyGoal) {
+                                        SaltTheme.colors.highlight
+                                    } else {
+                                        SaltTheme.colors.subText
+                                    },
+                                    fontSize = 12.sp,
+                                    fontWeight = if (todayReviewed >= dailyGoal) {
+                                        FontWeight.SemiBold
+                                    } else {
+                                        FontWeight.Normal
+                                    }
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(SaltTheme.colors.background)
+                            ) {
+                                if (goalFraction > 0f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(goalFraction)
+                                            .fillMaxHeight()
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(SaltTheme.colors.highlight)
+                                    )
+                                }
+                            }
                         }
                     }
                 }

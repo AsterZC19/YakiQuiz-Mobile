@@ -123,4 +123,12 @@ class FsrsEngineTest {
         assertTrue(FsrsEngine.matchVocabDrill("あう", item, DrillRound.TYPING_SPELLING))
         assertFalse(FsrsEngine.matchVocabDrill("食べる", item, DrillRound.TYPING_SPELLING))
     }
+
+    @Test
+    fun kanaToRomaji_convertsKanaForDictionarySearch() {
+        assertEquals("taberu", FsrsEngine.kanaToRomaji("たべる"))
+        assertEquals("shashin", FsrsEngine.kanaToRomaji("しゃしん"))
+        assertEquals("nihongo", FsrsEngine.kanaToRomaji("にほんご"))
+        assertEquals("kippu", FsrsEngine.kanaToRomaji("きっぷ"))
+    }
 }

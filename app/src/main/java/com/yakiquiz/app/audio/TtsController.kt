@@ -101,6 +101,13 @@ class TtsController(context: Context) {
         speakInternal(cleaned, rate, isKana, id)
     }
 
+    fun preSynthesize(text: String, rate: Float = 1.0f, isKana: Boolean = false) {
+        val cleaned = text.trim()
+        if (cleaned.isEmpty() || !engine.isReady()) return
+        val clampedRate = JaTtsEngine.clampRate(rate)
+        engine.preSynthesize(cleaned, clampedRate, isKana)
+    }
+
     fun speakKana(romaji: String, fallbackKana: String = "") {
         stop()
         val stem = romaji.trim().lowercase()

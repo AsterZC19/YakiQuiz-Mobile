@@ -40,7 +40,18 @@ jobs:
         with:
           gradle-version: wrapper
 
+      - name: Cache VOICEVOX & OpenJTalk Assets
+        id: voicevox-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            app/libs/voicevoxcore-android-0.17.1.jar
+            app/src/main/jniLibs/arm64-v8a
+            app/src/main/assets/tts
+          key: voicevox-assets-0.17.1-ort-1.17.3-ojt-1.11
+
       - name: Download VOICEVOX Core 0.17.1, ONNX Runtime 1.17.3 & TTS Assets
+        if: steps.voicevox-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           mkdir -p app/libs app/src/main/jniLibs/arm64-v8a app/src/main/assets/tts /tmp/vv

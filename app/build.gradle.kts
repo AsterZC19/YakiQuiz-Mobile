@@ -18,8 +18,8 @@ android {
         applicationId = "com.yakiquiz.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 37
-        versionName = "4.0.5"
+        versionCode = 38
+        versionName = "4.0.6"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -73,6 +73,7 @@ dependencies {
     implementation(libs.compose.material.icons.extended)
     implementation(libs.activity.compose)
     implementation(libs.core.ktx)
+    implementation(libs.core.splashscreen)
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)

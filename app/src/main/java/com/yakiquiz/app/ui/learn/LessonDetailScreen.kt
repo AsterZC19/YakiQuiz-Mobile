@@ -15,10 +15,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,24 +38,54 @@ import com.moriafly.salt.ui.TextButton
 import com.moriafly.salt.ui.TitleBar
 import com.moriafly.salt.ui.UnstableSaltUiApi
 import com.yakiquiz.app.audio.TtsController
+import com.yakiquiz.app.data.CorpusRepository
 import com.yakiquiz.app.data.ProgressStore
 import com.yakiquiz.app.model.LessonExampleItem
 import com.yakiquiz.app.model.LessonItem
+import com.yakiquiz.app.model.VocabItem
+import com.yakiquiz.app.ui.components.CompactActionButton
 import com.yakiquiz.app.ui.components.SpeakerIconButton
 
 @OptIn(UnstableSaltUiApi::class)
 @Composable
 fun LessonDetailScreen(
     lesson: LessonItem,
+    repository: CorpusRepository,
     progressStore: ProgressStore,
     tts: TtsController,
     onBack: () -> Unit,
+    onPracticeLessonVocab: (title: String, vocabIds: List<String>) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val progress by progressStore.progress.collectAsState()
     val isDone = lesson.i in progress.completedLessonIds
     val rate = progress.settings.ttsRate
     val selectedQuizAnswers = remember(lesson.i) { mutableStateMapOf<Int, Int>() }
+    var vocabList by remember { mutableStateOf<List<VocabItem>>(emptyList()) }
+
+    LaunchedEffect(Unit) {
+        vocabList = repository.getVocab()
+    }
+
+    val matchedVocabIds = remember(lesson.words, vocabList) {
+        if (lesson.words.isEmpty() || vocabList.isEmpty()) {
+            emptyList()
+        } else {
+            val byWord = vocabList.groupBy { it.w }
+            val byReading = vocabList.groupBy { it.r }
+            lesson.words.mapNotNull { word ->
+                val surface = word.getOrNull(0).orEmpty().trim()
+                val reading = word.getOrNull(1).orEmpty().trim()
+                val exact = byWord[surface]?.firstOrNull {
+                    reading.isBlank() || it.r == reading
+                }
+                val matched = exact
+                    ?: byWord[surface]?.firstOrNull()
+                    ?: if (reading.isNotBlank()) byReading[reading]?.firstOrNull() else null
+                matched?.id
+            }.distinct()
+        }
+    }
 
     Column(
         modifier = modifier
@@ -140,7 +173,28 @@ fun LessonDetailScreen(
 
             if (lesson.words.isNotEmpty()) {
                 item(key = "words") {
-                    ItemOuterTitle(text = "本课词汇 (${lesson.words.size})")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            ItemOuterTitle(text = "本课词汇 (${lesson.words.size})")
+                        }
+                        if (matchedVocabIds.isNotEmpty()) {
+                            CompactActionButton(
+                                text = "练本课词汇",
+                                onClick = {
+                                    onPracticeLessonVocab(
+                                        lesson.t.ifBlank { lesson.stdTitle },
+                                        matchedVocabIds
+                                    )
+                                },
+                                primary = true,
+                                modifier = Modifier.padding(end = SaltTheme.dimens.padding)
+                            )
+                        }
+                    }
                     RoundedColumn {
                         lesson.words.forEach { word ->
                             val surface = word.getOrNull(0).orEmpty()

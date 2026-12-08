@@ -138,13 +138,82 @@ class ProgressStore(context: Context) {
             } else {
                 current.learnedVocabIds
             }
+            val nextWrong = if (rating != FsrsRating.AGAIN) {
+                current.wrongVocabIds - cardId
+            } else {
+                current.wrongVocabIds
+            }
+            val nextDailyCount = if (current.dailyReviewDate == todayEpochDay) {
+                current.dailyReviewCount + 1
+            } else {
+                1
+            }
             bumpActivity(
                 current.copy(
                     fsrsCards = nextCards,
-                    learnedVocabIds = nextLearned
+                    learnedVocabIds = nextLearned,
+                    wrongVocabIds = nextWrong,
+                    dailyReviewDate = todayEpochDay,
+                    dailyReviewCount = nextDailyCount
                 ),
                 todayEpochDay
             )
+        }
+    }
+
+    fun recordVocabWrong(vocabId: String) {
+        mutate { current ->
+            current.copy(wrongVocabIds = current.wrongVocabIds + vocabId)
+        }
+    }
+
+    fun clearVocabWrong(vocabId: String) {
+        mutate { current ->
+            if (vocabId !in current.wrongVocabIds) current
+            else current.copy(wrongVocabIds = current.wrongVocabIds - vocabId)
+        }
+    }
+
+    fun markVocabMastered(
+        vocabId: String,
+        todayEpochDay: Long = LocalDate.now().toEpochDay()
+    ) {
+        recordFsrsReview(vocabId, FsrsRating.EASY, todayEpochDay)
+    }
+
+    fun todayReviewCount(
+        progress: UserProgress = current(),
+        todayEpochDay: Long = LocalDate.now().toEpochDay()
+    ): Int {
+        return if (progress.dailyReviewDate == todayEpochDay) progress.dailyReviewCount else 0
+    }
+
+    fun addLabHistory(text: String) {
+        val cleaned = text.trim()
+        if (cleaned.isEmpty()) return
+        mutate { current ->
+            val next = (listOf(cleaned) + current.labHistory.filterNot { it == cleaned })
+                .take(MAX_LAB_HISTORY)
+            current.copy(labHistory = next)
+        }
+    }
+
+    fun toggleLabFavorite(text: String) {
+        val cleaned = text.trim()
+        if (cleaned.isEmpty()) return
+        mutate { current ->
+            val next = if (cleaned in current.labFavorites) {
+                current.labFavorites - cleaned
+            } else {
+                listOf(cleaned) + current.labFavorites
+            }
+            current.copy(labFavorites = next)
+        }
+    }
+
+    fun clearLabHistory() {
+        mutate { current ->
+            if (current.labHistory.isEmpty()) current else current.copy(labHistory = emptyList())
         }
     }
 
@@ -164,8 +233,25 @@ class ProgressStore(context: Context) {
         updateSettings { it.copy(shuffleVocab = shuffle) }
     }
 
+    fun setAutoAdvanceOnCorrect(enabled: Boolean) {
+        updateSettings { it.copy(autoAdvanceOnCorrect = enabled) }
+    }
+
+    fun setSessionSize(size: Int) {
+        val clamped = VALID_SESSION_SIZES.minByOrNull { kotlin.math.abs(it - size) } ?: 20
+        updateSettings { it.copy(sessionSize = clamped) }
+    }
+
+    fun setDailyGoal(goal: Int) {
+        val clamped = VALID_DAILY_GOALS.minByOrNull { kotlin.math.abs(it - goal) } ?: 20
+        updateSettings { it.copy(dailyGoal = clamped) }
+    }
+
     companion object {
         private val VALID_TARGET_LEVELS = setOf("S0", "N5", "N4", "N3", "N2", "N1")
+        private val VALID_SESSION_SIZES = listOf(10, 20, 30, 50)
+        private val VALID_DAILY_GOALS = listOf(10, 20, 30, 50, 100)
+        private const val MAX_LAB_HISTORY = 20
     }
 
     fun exportJson(): String {

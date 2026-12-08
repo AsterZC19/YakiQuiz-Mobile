@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.moriafly.salt.ui.BottomBar
 import com.moriafly.salt.ui.BottomBarItem
 import com.moriafly.salt.ui.SaltTheme
@@ -45,6 +46,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var ttsController: TtsController
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
@@ -77,6 +79,8 @@ private fun YakiQuizApp(
     val progress by progressStore.progress.collectAsState()
     var selectedTab by remember { mutableIntStateOf(0) }
     var pendingPracticeMode by remember { mutableStateOf<PracticeMode?>(null) }
+    var pendingCustomVocabIds by remember { mutableStateOf<List<String>?>(null) }
+    var pendingCustomTitle by remember { mutableStateOf<String?>(null) }
 
     YakiTheme(
         themeMode = progress.settings.themeMode,
@@ -100,6 +104,14 @@ private fun YakiQuizApp(
                         tts = tts,
                         onOpenFsrsReview = {
                             pendingPracticeMode = PracticeMode.FSRS_VOCAB
+                            pendingCustomVocabIds = null
+                            pendingCustomTitle = null
+                            selectedTab = 2
+                        },
+                        onPracticeLessonVocab = { title, vocabIds ->
+                            pendingPracticeMode = PracticeMode.FSRS_VOCAB
+                            pendingCustomVocabIds = vocabIds
+                            pendingCustomTitle = title
                             selectedTab = 2
                         }
                     )
@@ -115,7 +127,13 @@ private fun YakiQuizApp(
                         progressStore = progressStore,
                         tts = tts,
                         initialMode = pendingPracticeMode,
-                        onConsumeInitialMode = { pendingPracticeMode = null }
+                        initialCustomVocabIds = pendingCustomVocabIds,
+                        initialCustomTitle = pendingCustomTitle,
+                        onConsumeInitialMode = {
+                            pendingPracticeMode = null
+                            pendingCustomVocabIds = null
+                            pendingCustomTitle = null
+                        }
                     )
 
                     3 -> SettingsScreen(

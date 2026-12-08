@@ -1,6 +1,9 @@
 package com.yakiquiz.app.ui.settings
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,6 +59,8 @@ import com.yakiquiz.app.model.FontScale
 import com.yakiquiz.app.model.ThemeMode
 
 private val TARGET_LEVELS = listOf("S0", "N5", "N4", "N3", "N2", "N1")
+private val SESSION_SIZE_OPTIONS = listOf(10, 20, 30, 50)
+private val DAILY_GOAL_OPTIONS = listOf(10, 20, 30, 50, 100)
 
 @OptIn(UnstableSaltUiApi::class)
 @Composable
@@ -74,6 +79,8 @@ fun SettingsScreen(
     }
 
     var showTargetLevelDialog by remember { mutableStateOf(false) }
+    var showSessionSizeDialog by remember { mutableStateOf(false) }
+    var showDailyGoalDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var showFontDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
@@ -81,9 +88,44 @@ fun SettingsScreen(
     var showImportDialog by remember { mutableStateOf(false) }
     var importText by remember { mutableStateOf("") }
     var importStatus by remember { mutableStateOf<String?>(null) }
+    var safStatus by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var showResetDialog by remember { mutableStateOf(false) }
     var showDiagDialog by remember { mutableStateOf(false) }
     var diagReport by remember { mutableStateOf("") }
+
+    val exportDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            val payload = progressStore.exportJson().toByteArray(Charsets.UTF_8)
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(payload)
+                out.flush()
+            } ?: error("无法打开目标文件写入")
+        }.onSuccess {
+            safStatus = false to "已成功导出学习数据到文件"
+        }.onFailure { err ->
+            safStatus = true to "文件导出失败：${err.message ?: "未知错误"}"
+        }
+    }
+
+    val importDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            val text = context.contentResolver.openInputStream(uri)
+                ?.bufferedReader(Charsets.UTF_8)
+                ?.use { it.readText() }
+                ?: error("无法读取所选文件")
+            progressStore.importJson(text).getOrThrow()
+        }.onSuccess {
+            safStatus = false to "已成功从文件恢复学习数据"
+        }.onFailure { err ->
+            safStatus = true to "文件导入失败：${err.message ?: "JSON 格式错误"}"
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -114,6 +156,22 @@ fun SettingsScreen(
                 onChange = { progressStore.setShuffleVocab(it) },
                 text = "单词乱序复习",
                 sub = "开启后随机打乱待复习与新词顺序"
+            )
+            ItemSwitcher(
+                state = progress.settings.autoAdvanceOnCorrect,
+                onChange = { progressStore.setAutoAdvanceOnCorrect(it) },
+                text = "答对自动切下一题",
+                sub = "选对后自动记为良好并进入下一词"
+            )
+            Item(
+                onClick = { showSessionSizeDialog = true },
+                text = "每轮词数",
+                sub = "${progress.settings.sessionSize} 词 / 轮"
+            )
+            Item(
+                onClick = { showDailyGoalDialog = true },
+                text = "每日目标",
+                sub = "${progress.settings.dailyGoal} 词 / 天"
             )
         }
 
@@ -190,6 +248,35 @@ fun SettingsScreen(
         }
 
         ItemOuterTitle(text = "数据与备份")
+        if (safStatus != null) {
+            val (isError, message) = safStatus!!
+            RoundedColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { safStatus = null }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = message,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (isError) Color(0xFFD32F2F) else Color(0xFF2E7D32),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "关闭",
+                        fontSize = 12.sp,
+                        color = SaltTheme.colors.subText
+                    )
+                }
+            }
+        }
         RoundedColumn(
             modifier = Modifier
                 .fillMaxWidth()
@@ -197,14 +284,31 @@ fun SettingsScreen(
         ) {
             Item(
                 onClick = {
+                    safStatus = null
+                    exportDocumentLauncher.launch("yakiquiz-backup.json")
+                },
+                text = "导出学习数据到文件",
+                sub = "通过系统文件选择器保存 .json 备份",
+                iconPainter = rememberVectorPainter(Icons.Rounded.Upload)
+            )
+            Item(
+                onClick = {
+                    safStatus = null
+                    importDocumentLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                },
+                text = "从文件导入恢复",
+                sub = "选择本地 .json 备份文件恢复进度",
+                iconPainter = rememberVectorPainter(Icons.Rounded.Restore)
+            )
+            Item(
+                onClick = {
                     val json = progressStore.exportJson()
                     clipboard.setText(AnnotatedString(json))
                     exportedJson = json
                     showExportDialog = true
                 },
-                text = "导出学习数据",
-                sub = "复制备份 JSON 到剪贴板并预览",
-                iconPainter = rememberVectorPainter(Icons.Rounded.Upload)
+                text = "导出到剪贴板",
+                sub = "复制备份 JSON 到剪贴板并预览"
             )
             Item(
                 onClick = {
@@ -212,9 +316,8 @@ fun SettingsScreen(
                     importStatus = null
                     showImportDialog = true
                 },
-                text = "导入恢复 JSON",
-                sub = "从剪贴板或文本恢复学习记录",
-                iconPainter = rememberVectorPainter(Icons.Rounded.Restore)
+                text = "从剪贴板 / 文本恢复",
+                sub = "粘贴 JSON 文本恢复学习记录"
             )
             Item(
                 onClick = { showResetDialog = true },
@@ -268,6 +371,54 @@ fun SettingsScreen(
                         },
                         text = stageLabel(lv),
                         tag = if (progress.settings.targetLevel.equals(lv, ignoreCase = true)) "当前" else null
+                    )
+                }
+            }
+        }
+    }
+
+    if (showSessionSizeDialog) {
+        BasicDialog(onDismissRequest = { showSessionSizeDialog = false }) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "选择每轮词数",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SaltTheme.colors.text
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                SESSION_SIZE_OPTIONS.forEach { size ->
+                    Item(
+                        onClick = {
+                            progressStore.setSessionSize(size)
+                            showSessionSizeDialog = false
+                        },
+                        text = "$size 词 / 轮",
+                        tag = if (progress.settings.sessionSize == size) "当前" else null
+                    )
+                }
+            }
+        }
+    }
+
+    if (showDailyGoalDialog) {
+        BasicDialog(onDismissRequest = { showDailyGoalDialog = false }) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "选择每日目标",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SaltTheme.colors.text
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                DAILY_GOAL_OPTIONS.forEach { goal ->
+                    Item(
+                        onClick = {
+                            progressStore.setDailyGoal(goal)
+                            showDailyGoalDialog = false
+                        },
+                        text = "$goal 词 / 天",
+                        tag = if (progress.settings.dailyGoal == goal) "当前" else null
                     )
                 }
             }

@@ -39,6 +39,7 @@ import com.moriafly.salt.ui.UnstableSaltUiApi
 import com.moriafly.salt.ui.dialog.BasicDialog
 import com.yakiquiz.app.audio.TtsController
 import com.yakiquiz.app.data.CorpusRepository
+import com.yakiquiz.app.data.FsrsEngine
 import com.yakiquiz.app.data.ProgressStore
 import com.yakiquiz.app.model.KanjiItem
 import com.yakiquiz.app.model.VocabItem
@@ -84,38 +85,54 @@ fun DictionaryScreen(
         kanjiList = repository.getKanji()
     }
 
-    val filteredVocab = remember(vocabList, query, filter, progress.learnedVocabIds, progress.favoriteVocabIds) {
+    val vocabRomajiList = remember(vocabList) {
+        vocabList.map { item ->
+            item to FsrsEngine.kanaToRomaji(item.r).lowercase()
+        }
+    }
+
+    val kanjiRomajiList = remember(kanjiList) {
+        kanjiList.map { item ->
+            item to (item.on + item.kun).map { FsrsEngine.kanaToRomaji(it).lowercase() }
+        }
+    }
+
+    val filteredVocab = remember(vocabRomajiList, query, filter, progress.learnedVocabIds, progress.favoriteVocabIds) {
         val q = query.trim().lowercase()
-        vocabList.filter { item ->
+        vocabRomajiList.mapNotNull { (item, romaji) ->
             val matchFilter = when (filter) {
                 "ALL" -> true
                 "LEARNED" -> item.id in progress.learnedVocabIds
                 "FAV" -> item.id in progress.favoriteVocabIds
                 else -> item.lv.equals(filter, ignoreCase = true)
             }
-            if (!matchFilter) return@filter false
-            if (q.isEmpty()) return@filter true
-            item.w.lowercase().contains(q) ||
+            if (!matchFilter) return@mapNotNull null
+            if (q.isEmpty()) return@mapNotNull item
+            val matches = item.w.lowercase().contains(q) ||
                 item.r.lowercase().contains(q) ||
-                item.m.lowercase().contains(q)
+                item.m.lowercase().contains(q) ||
+                romaji.contains(q)
+            if (matches) item else null
         }
     }
 
-    val filteredKanji = remember(kanjiList, query, filter, progress.learnedKanjiChars, progress.favoriteKanjiChars) {
+    val filteredKanji = remember(kanjiRomajiList, query, filter, progress.learnedKanjiChars, progress.favoriteKanjiChars) {
         val q = query.trim().lowercase()
-        kanjiList.filter { item ->
+        kanjiRomajiList.mapNotNull { (item, romajis) ->
             val matchFilter = when (filter) {
                 "ALL" -> true
                 "LEARNED" -> item.c in progress.learnedKanjiChars
                 "FAV" -> item.c in progress.favoriteKanjiChars
                 else -> item.lv.equals(filter, ignoreCase = true)
             }
-            if (!matchFilter) return@filter false
-            if (q.isEmpty()) return@filter true
-            item.c.contains(q) ||
+            if (!matchFilter) return@mapNotNull null
+            if (q.isEmpty()) return@mapNotNull item
+            val matches = item.c.contains(q) ||
                 item.on.any { it.lowercase().contains(q) } ||
                 item.kun.any { it.lowercase().contains(q) } ||
-                item.ws.any { it.lowercase().contains(q) }
+                item.ws.any { it.lowercase().contains(q) } ||
+                romajis.any { it.contains(q) }
+            if (matches) item else null
         }
     }
 
@@ -143,7 +160,7 @@ fun DictionaryScreen(
             ItemEdit(
                 text = query,
                 onChange = { query = it },
-                hint = if (mode == "vocab") "搜索单词、假名读音或中文释义..." else "搜索汉字、音训读或组词..."
+                hint = if (mode == "vocab") "搜索单词、假名、罗马音或释义" else "搜索汉字、音训读、罗马音或组词..."
             )
         }
 

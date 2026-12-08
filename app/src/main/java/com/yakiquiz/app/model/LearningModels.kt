@@ -25,7 +25,9 @@ data class AppSettings(
     val hapticFeedback: Boolean = true,
     val dailyGoal: Int = 20,
     val targetLevel: String = "N5",
-    val shuffleVocab: Boolean = true
+    val shuffleVocab: Boolean = true,
+    val autoAdvanceOnCorrect: Boolean = false,
+    val sessionSize: Int = 20
 )
 
 @Serializable
@@ -79,6 +81,11 @@ data class UserProgress(
     val streakDays: Int = 0,
     val lastStudyEpochDay: Long = 0L,
     val todayReviewedCount: Int = 0,
+    val wrongVocabIds: Set<String> = emptySet(),
+    val dailyReviewDate: Long = 0L,
+    val dailyReviewCount: Int = 0,
+    val labHistory: List<String> = emptyList(),
+    val labFavorites: List<String> = emptyList(),
     val settings: AppSettings = AppSettings()
 )
 

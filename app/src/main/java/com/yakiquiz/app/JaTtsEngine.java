@@ -738,6 +738,66 @@ public final class JaTtsEngine {
         }
     }
 
+    /**
+     * Pre-synthesizes an utterance into the in-memory and disk caches without playing audio.
+     * Best-effort only: runs on the synthesis executor when ready and never throws or blocks.
+     */
+    public void preSynthesize(String text, float rate, boolean isKana) {
+        if (closed || !ready || text == null || text.trim().isEmpty()) return;
+        final String value = text;
+        try {
+            synthExecutor.execute(() -> preSynthesizeInternal(value, rate, isKana));
+        } catch (RejectedExecutionException ignored) {
+            // Engine is shutting down; pre-synthesis is best-effort only.
+        }
+    }
+
+    private void preSynthesizeInternal(String text, float rate, boolean isKana) {
+        try {
+            if (closed || !ready) return;
+            Synthesizer engine;
+            int style;
+            synchronized (lifecycleLock) {
+                engine = synthesizer;
+                style = styleId;
+            }
+            if (!ready || engine == null) return;
+
+            String cleaned = JaG2p.cleanJapanese(text);
+            List<String> chunks = isKana
+                    ? Collections.singletonList(cleaned)
+                    : JaG2p.splitChunks(cleaned, TEXT_CHUNK_CHARS);
+            if (chunks.isEmpty()) return;
+
+            int rateBucket = Math.round(clampRate(rate) * 20f);
+            for (String chunk : chunks) {
+                if (closed) return;
+                String phrase = chunk.trim();
+                if (phrase.isEmpty() || !JAPANESE.matcher(phrase).find()) continue;
+
+                String persistentKey = diskKey(phrase, rateBucket, isKana, style);
+                String key = persistentKey != null
+                        ? persistentKey
+                        : (isKana ? "K:" : "T:") + rateBucket + ":" + phrase;
+                if (cacheGet(key) != null) continue;
+
+                PcmAudio audio = persistentKey != null ? diskGet(persistentKey) : null;
+                if (audio != null) {
+                    cachePut(key, audio);
+                    continue;
+                }
+
+                audio = synthesizeChunk(engine, style, phrase, rate, isKana);
+                if (audio == null || audio.samples.length == 0) continue;
+                cachePut(key, audio);
+                if (persistentKey != null) diskPut(persistentKey, audio);
+                audio.wav = null;
+            }
+        } catch (Throwable ignored) {
+            // Pre-synthesis is strictly best-effort and must never crash the worker.
+        }
+    }
+
     private void synthesize(String text, float rate, boolean isKana, int id, Callback callback, int myGeneration) {
         try {
             long deadline = SystemClock.elapsedRealtime() + INIT_WAIT_MS;

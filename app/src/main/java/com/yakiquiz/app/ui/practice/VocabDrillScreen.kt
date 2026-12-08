@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Image
+import kotlinx.coroutines.delay
 import com.moriafly.salt.ui.Button
 import com.moriafly.salt.ui.ItemOuterTitle
 import com.moriafly.salt.ui.RoundedColumn
@@ -67,6 +68,13 @@ import java.time.LocalDate
 
 private val VOCAB_LEVEL_OPTIONS = listOf("全部", "N5", "N4", "N3", "N2", "N1").map { it to it }
 private val OPTION_LABELS = listOf("A", "B", "C", "D")
+
+enum class VocabPoolMode(val label: String) {
+    NORMAL("常规"),
+    WRONG("错词本"),
+    FAVORITE("收藏词"),
+    CUSTOM("本课词汇")
+}
 
 private enum class VocabQuizMode(val label: String) {
     WORD_TO_MEANING("看词选义"),
@@ -95,6 +103,9 @@ fun VocabDrillScreen(
     progressStore: ProgressStore,
     tts: TtsController,
     level: String,
+    initialPoolMode: VocabPoolMode = VocabPoolMode.NORMAL,
+    customVocabIds: List<String>? = null,
+    customTitle: String? = null,
     onSelectLevel: (String) -> Unit = {},
     onBack: () -> Unit
 ) {
@@ -105,6 +116,16 @@ fun VocabDrillScreen(
     var activeLevel by remember { mutableStateOf(level.ifBlank { "N5" }) }
     LaunchedEffect(level) {
         activeLevel = level.ifBlank { "N5" }
+    }
+
+    val hasCustomDeck = !customVocabIds.isNullOrEmpty()
+    var poolMode by remember {
+        mutableStateOf(
+            if (hasCustomDeck) VocabPoolMode.CUSTOM else initialPoolMode
+        )
+    }
+    LaunchedEffect(initialPoolMode, customVocabIds) {
+        poolMode = if (!customVocabIds.isNullOrEmpty()) VocabPoolMode.CUSTOM else initialPoolMode
     }
 
     var quizMode by remember {
@@ -118,36 +139,71 @@ fun VocabDrillScreen(
     var queue by remember { mutableStateOf<List<VocabItem>>(emptyList()) }
     var cardIndex by remember { mutableIntStateOf(0) }
     var answered by remember { mutableStateOf(false) }
+    var lastAnswerCorrect by remember { mutableStateOf(false) }
     var selectedOptionIndex by remember { mutableStateOf<Int?>(null) }
     var correctCount by remember { mutableIntStateOf(0) }
     var sessionCompleted by remember { mutableIntStateOf(0) }
     var missedItems by remember { mutableStateOf<List<VocabItem>>(emptyList()) }
 
-    LaunchedEffect(activeLevel, progress.settings.shuffleVocab, sessionKey) {
+    LaunchedEffect(
+        activeLevel,
+        poolMode,
+        customVocabIds,
+        progress.settings.shuffleVocab,
+        progress.settings.sessionSize,
+        sessionKey
+    ) {
         val loaded = repository.getVocab()
         allVocab = loaded
-        val levelList = if (activeLevel == "全部") {
-            loaded
-        } else {
-            loaded.filter { it.lv.equals(activeLevel, ignoreCase = true) }
-        }
-        val pool = levelList.ifEmpty { loaded }
-        val byId = pool.associateBy { it.id }
-
-        val dueIds = FsrsEngine.dueCardIds(progress.fsrsCards, todayEpochDay)
-        val rawDueItems = dueIds.mapNotNull { byId[it] }
-        val dueSet = rawDueItems.map { it.id }.toSet()
-        val rawNewItems = pool.filter { it.id !in dueSet && it.id !in progress.fsrsCards }
-
+        val sessionSize = progress.settings.sessionSize.coerceIn(10, 50)
         val shuffle = progress.settings.shuffleVocab
-        val dueOrdered = if (shuffle) rawDueItems.shuffled() else rawDueItems
-        val newOrdered = (if (shuffle) rawNewItems.shuffled() else rawNewItems)
-            .take((20 - dueOrdered.size).coerceAtLeast(5))
 
-        val combined = (dueOrdered + newOrdered).take(20)
-        queue = if (shuffle) combined.shuffled() else combined
+        val builtQueue = when (poolMode) {
+            VocabPoolMode.NORMAL -> {
+                val levelList = if (activeLevel == "全部") {
+                    loaded
+                } else {
+                    loaded.filter { it.lv.equals(activeLevel, ignoreCase = true) }
+                }
+                val pool = levelList.ifEmpty { loaded }
+                val byId = pool.associateBy { it.id }
+
+                val dueIds = FsrsEngine.dueCardIds(progress.fsrsCards, todayEpochDay)
+                val rawDueItems = dueIds.mapNotNull { byId[it] }
+                val dueSet = rawDueItems.map { it.id }.toSet()
+                val rawNewItems = pool.filter { it.id !in dueSet && it.id !in progress.fsrsCards }
+
+                val dueOrdered = if (shuffle) rawDueItems.shuffled() else rawDueItems
+                val newOrdered = (if (shuffle) rawNewItems.shuffled() else rawNewItems)
+                    .take((sessionSize - dueOrdered.size).coerceAtLeast(5))
+
+                val combined = (dueOrdered + newOrdered).take(sessionSize)
+                if (shuffle) combined.shuffled() else combined
+            }
+
+            VocabPoolMode.WRONG -> {
+                val wrongSet = progress.wrongVocabIds
+                val matched = loaded.filter { it.id in wrongSet }
+                (if (shuffle) matched.shuffled() else matched).take(sessionSize)
+            }
+
+            VocabPoolMode.FAVORITE -> {
+                val favSet = progress.favoriteVocabIds
+                val matched = loaded.filter { it.id in favSet }
+                (if (shuffle) matched.shuffled() else matched).take(sessionSize)
+            }
+
+            VocabPoolMode.CUSTOM -> {
+                val byId = loaded.associateBy { it.id }
+                val matched = customVocabIds.orEmpty().mapNotNull { byId[it] }.distinctBy { it.id }
+                if (shuffle) matched.shuffled() else matched
+            }
+        }
+
+        queue = builtQueue
         cardIndex = 0
         answered = false
+        lastAnswerCorrect = false
         selectedOptionIndex = null
         correctCount = 0
         sessionCompleted = 0
@@ -155,6 +211,13 @@ fun VocabDrillScreen(
     }
 
     val currentItem = queue.getOrNull(cardIndex)
+
+    fun advanceToNextCard() {
+        cardIndex += 1
+        answered = false
+        lastAnswerCorrect = false
+        selectedOptionIndex = null
+    }
 
     // Auto-play TTS for new cards in WORD_TO_MEANING and BLIND_AUDIO modes
     LaunchedEffect(currentItem?.id, quizMode, ttsStatus.isReady) {
@@ -170,10 +233,30 @@ fun VocabDrillScreen(
         }
     }
 
-    fun advanceToNextCard() {
-        cardIndex += 1
-        answered = false
-        selectedOptionIndex = null
+    // VOICEVOX pre-synthesis for the next card (#7)
+    LaunchedEffect(cardIndex, queue, progress.settings.ttsRate, ttsStatus.isReady) {
+        val nextCard = queue.getOrNull(cardIndex + 1)
+        if (nextCard != null && ttsStatus.isReady) {
+            val nextText = nextCard.w.ifBlank { nextCard.r }
+            tts.preSynthesize(nextText, progress.settings.ttsRate, false)
+        }
+    }
+
+    // Auto-advance on correct answer (#1)
+    LaunchedEffect(answered, lastAnswerCorrect, currentItem?.id, progress.settings.autoAdvanceOnCorrect) {
+        if (answered && lastAnswerCorrect && currentItem != null && progress.settings.autoAdvanceOnCorrect) {
+            delay(600L)
+            progressStore.recordFsrsReview(currentItem.id, FsrsRating.GOOD, todayEpochDay)
+            sessionCompleted += 1
+            advanceToNextCard()
+        }
+    }
+
+    val titleText = when (poolMode) {
+        VocabPoolMode.NORMAL -> "单词速记 ($activeLevel)"
+        VocabPoolMode.WRONG -> "错词本复习"
+        VocabPoolMode.FAVORITE -> "收藏词复习"
+        VocabPoolMode.CUSTOM -> customTitle?.takeIf { it.isNotBlank() } ?: "本课词汇"
     }
 
     Column(
@@ -184,17 +267,52 @@ fun VocabDrillScreen(
     ) {
         TitleBar(
             onBack = onBack,
-            text = "单词速记 ($activeLevel)"
+            text = titleText
         )
 
-        FilterChipRow(
-            options = VOCAB_LEVEL_OPTIONS,
-            selectedKey = activeLevel,
-            onSelect = { lv ->
-                activeLevel = lv
-                onSelectLevel(lv)
+        // Pool selector row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = SaltTheme.dimens.padding, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CompactChip(
+                label = VocabPoolMode.NORMAL.label,
+                selected = poolMode == VocabPoolMode.NORMAL,
+                onClick = { poolMode = VocabPoolMode.NORMAL }
+            )
+            CompactChip(
+                label = "${VocabPoolMode.WRONG.label} (${progress.wrongVocabIds.size})",
+                selected = poolMode == VocabPoolMode.WRONG,
+                onClick = { poolMode = VocabPoolMode.WRONG }
+            )
+            CompactChip(
+                label = "${VocabPoolMode.FAVORITE.label} (${progress.favoriteVocabIds.size})",
+                selected = poolMode == VocabPoolMode.FAVORITE,
+                onClick = { poolMode = VocabPoolMode.FAVORITE }
+            )
+            if (hasCustomDeck) {
+                CompactChip(
+                    label = customTitle?.takeIf { it.isNotBlank() } ?: VocabPoolMode.CUSTOM.label,
+                    selected = poolMode == VocabPoolMode.CUSTOM,
+                    onClick = { poolMode = VocabPoolMode.CUSTOM }
+                )
             }
-        )
+        }
+
+        if (poolMode == VocabPoolMode.NORMAL) {
+            FilterChipRow(
+                options = VOCAB_LEVEL_OPTIONS,
+                selectedKey = activeLevel,
+                onSelect = { lv ->
+                    activeLevel = lv
+                    onSelectLevel(lv)
+                }
+            )
+        }
 
         // Mode & Shuffle compact chip row
         Row(
@@ -258,16 +376,30 @@ fun VocabDrillScreen(
                     )
                 }
             }
+
+            CompactChip(
+                label = "自动切题",
+                selected = progress.settings.autoAdvanceOnCorrect,
+                onClick = {
+                    progressStore.setAutoAdvanceOnCorrect(!progress.settings.autoAdvanceOnCorrect)
+                }
+            )
         }
 
         if (queue.isEmpty()) {
+            val emptyMessage = when (poolMode) {
+                VocabPoolMode.WRONG -> "错词本暂无单词，答错的单词会自动加入这里"
+                VocabPoolMode.FAVORITE -> "收藏词暂无单词，点击星标即可收藏"
+                VocabPoolMode.CUSTOM -> "本课暂无可练习的词汇"
+                VocabPoolMode.NORMAL -> "正在加载词库或当前等级暂无可复习词汇"
+            }
             RoundedColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp)
             ) {
                 Text(
-                    text = "正在加载词库或当前等级暂无可复习词汇",
+                    text = emptyMessage,
                     fontSize = 15.sp,
                     color = SaltTheme.colors.subText,
                     modifier = Modifier.padding(16.dp)
@@ -479,11 +611,40 @@ fun VocabDrillScreen(
                         }
                     }
 
-                    if (quizMode != VocabQuizMode.MEANING_TO_WORD || answered) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xFF2E7D32).copy(alpha = 0.12f))
+                                .border(
+                                    width = 0.5.dp,
+                                    color = Color(0xFF2E7D32).copy(alpha = 0.35f),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable {
+                                    progressStore.markVocabMastered(currentItem.id, todayEpochDay)
+                                    if (!answered) {
+                                        correctCount += 1
+                                    }
+                                    sessionCompleted += 1
+                                    advanceToNextCard()
+                                }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
+                            Text(
+                                text = "已熟",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF2E7D32),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+
+                        if (quizMode != VocabQuizMode.MEANING_TO_WORD || answered) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(14.dp))
@@ -627,10 +788,14 @@ fun VocabDrillScreen(
                         if (!answered) {
                             selectedOptionIndex = idx
                             answered = true
+                            lastAnswerCorrect = opt.isCorrect
                             if (opt.isCorrect) {
                                 correctCount += 1
-                            } else if (missedItems.none { it.id == currentItem.id }) {
-                                missedItems = missedItems + currentItem
+                            } else {
+                                progressStore.recordVocabWrong(currentItem.id)
+                                if (missedItems.none { it.id == currentItem.id }) {
+                                    missedItems = missedItems + currentItem
+                                }
                             }
                             tts.speak(
                                 currentItem.w.ifBlank { currentItem.r },

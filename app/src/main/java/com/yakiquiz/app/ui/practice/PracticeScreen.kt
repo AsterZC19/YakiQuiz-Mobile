@@ -18,6 +18,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Quiz
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -70,18 +72,34 @@ fun PracticeScreen(
     progressStore: ProgressStore,
     tts: TtsController,
     initialMode: PracticeMode? = null,
+    initialCustomVocabIds: List<String>? = null,
+    initialCustomTitle: String? = null,
     onConsumeInitialMode: () -> Unit = {}
 ) {
     val progress by progressStore.progress.collectAsState()
     var mode by rememberSaveable { mutableStateOf(PracticeMode.HUB) }
     var selectedLevel by rememberSaveable { mutableStateOf(mapTargetToJlptLevel(progress.settings.targetLevel)) }
+    var vocabPoolMode by rememberSaveable { mutableStateOf(VocabPoolMode.NORMAL) }
+    var activeCustomVocabIds by remember { mutableStateOf<List<String>?>(null) }
+    var activeCustomTitle by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(progress.settings.targetLevel) {
         selectedLevel = mapTargetToJlptLevel(progress.settings.targetLevel)
     }
 
-    LaunchedEffect(initialMode) {
+    LaunchedEffect(initialMode, initialCustomVocabIds, initialCustomTitle) {
         if (initialMode != null) {
+            if (!initialCustomVocabIds.isNullOrEmpty()) {
+                activeCustomVocabIds = initialCustomVocabIds
+                activeCustomTitle = initialCustomTitle
+                vocabPoolMode = VocabPoolMode.CUSTOM
+            } else {
+                activeCustomVocabIds = null
+                activeCustomTitle = null
+                if (initialMode == PracticeMode.FSRS_VOCAB) {
+                    vocabPoolMode = VocabPoolMode.NORMAL
+                }
+            }
             mode = initialMode
             onConsumeInitialMode()
         }
@@ -94,8 +112,15 @@ fun PracticeScreen(
         }
     }
 
-    BackHandler(enabled = mode != PracticeMode.HUB) {
+    val exitToHub: () -> Unit = {
         mode = PracticeMode.HUB
+        vocabPoolMode = VocabPoolMode.NORMAL
+        activeCustomVocabIds = null
+        activeCustomTitle = null
+    }
+
+    BackHandler(enabled = mode != PracticeMode.HUB) {
+        exitToHub()
     }
 
     when (mode) {
@@ -104,7 +129,20 @@ fun PracticeScreen(
             progressStore = progressStore,
             selectedLevel = selectedLevel,
             onSelectLevel = handleSelectLevel,
-            onOpenMode = { mode = it }
+            onOpenMode = { target ->
+                activeCustomVocabIds = null
+                activeCustomTitle = null
+                if (target == PracticeMode.FSRS_VOCAB) {
+                    vocabPoolMode = VocabPoolMode.NORMAL
+                }
+                mode = target
+            },
+            onOpenVocabPool = { pool ->
+                activeCustomVocabIds = null
+                activeCustomTitle = null
+                vocabPoolMode = pool
+                mode = PracticeMode.FSRS_VOCAB
+            }
         )
 
         PracticeMode.FSRS_VOCAB -> VocabDrillScreen(
@@ -112,15 +150,18 @@ fun PracticeScreen(
             progressStore = progressStore,
             tts = tts,
             level = selectedLevel,
+            initialPoolMode = vocabPoolMode,
+            customVocabIds = activeCustomVocabIds,
+            customTitle = activeCustomTitle,
             onSelectLevel = handleSelectLevel,
-            onBack = { mode = PracticeMode.HUB }
+            onBack = exitToHub
         )
 
         PracticeMode.KANA_DRILL -> KanaDrillScreen(
             repository = repository,
             progressStore = progressStore,
             tts = tts,
-            onBack = { mode = PracticeMode.HUB }
+            onBack = exitToHub
         )
 
         PracticeMode.GRAMMAR_QUIZ -> GrammarQuizScreen(
@@ -129,7 +170,7 @@ fun PracticeScreen(
             tts = tts,
             level = selectedLevel,
             onSelectLevel = handleSelectLevel,
-            onBack = { mode = PracticeMode.HUB }
+            onBack = exitToHub
         )
     }
 }
@@ -141,7 +182,8 @@ private fun PracticeHub(
     progressStore: ProgressStore,
     selectedLevel: String,
     onSelectLevel: (String) -> Unit,
-    onOpenMode: (PracticeMode) -> Unit
+    onOpenMode: (PracticeMode) -> Unit,
+    onOpenVocabPool: (VocabPoolMode) -> Unit
 ) {
     val progress by progressStore.progress.collectAsState()
     var levelVocabCount by remember { mutableStateOf(0) }
@@ -225,11 +267,25 @@ private fun PracticeHub(
                 .padding(horizontal = 16.dp)
         ) {
             Item(
-                onClick = { onOpenMode(PracticeMode.FSRS_VOCAB) },
+                onClick = { onOpenVocabPool(VocabPoolMode.NORMAL) },
                 text = "FSRS 单词复习",
                 sub = "待复习 $dueCount 词 · $selectedLevel 词库 $levelVocabCount 词 · ${if (progress.settings.shuffleVocab) "乱序" else "顺序"}",
                 iconPainter = rememberVectorPainter(Icons.Rounded.AutoAwesome),
                 tag = if (dueCount > 0) "$dueCount" else null
+            )
+            Item(
+                onClick = { onOpenVocabPool(VocabPoolMode.WRONG) },
+                text = "错词本复习",
+                sub = "共 ${progress.wrongVocabIds.size} 个待攻克错词 · 答对自动移出",
+                iconPainter = rememberVectorPainter(Icons.Rounded.Replay),
+                tag = if (progress.wrongVocabIds.isNotEmpty()) "${progress.wrongVocabIds.size}" else null
+            )
+            Item(
+                onClick = { onOpenVocabPool(VocabPoolMode.FAVORITE) },
+                text = "收藏词复习",
+                sub = "共 ${progress.favoriteVocabIds.size} 个已收藏单词",
+                iconPainter = rememberVectorPainter(Icons.Rounded.Star),
+                tag = if (progress.favoriteVocabIds.isNotEmpty()) "${progress.favoriteVocabIds.size}" else null
             )
             Item(
                 onClick = { onOpenMode(PracticeMode.KANA_DRILL) },

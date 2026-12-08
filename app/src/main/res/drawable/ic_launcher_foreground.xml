@@ -5,32 +5,23 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Pure black frame interior + crisp architectural white border inside Adaptive Icon safe zone -->
+    <!-- Minimalist SaltUI-style centered white Hiragana や inside 66x66 safe zone -->
     <path
-        android:fillColor="#000000"
+        android:pathData="M53.0,36.5 L54.5,45.5"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="1.15"
-        android:pathData="M24,24 L84,24 L84,84 L24,84 Z" />
-
-    <!-- Top-right Hypergryph electric volt yellow pip (#F3FF00) -->
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.8" />
     <path
-        android:fillColor="#F3FF00"
-        android:pathData="M71.5,29.2 L78.7,29.2 L78.7,36.4 L71.5,36.4 Z" />
-
-    <!-- Geometric Gothic Hiragana や (pure cubic Bezier vector paths) -->
-    <path
+        android:pathData="M37.1,51.3 C46.0,48.2 54.1,45.5 60.1,45.2 C67.8,45.1 71.3,48.9 70.9,54.4 C70.5,60.1 65.9,62.9 58.9,62.9 L55.8,62.9"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="3.45"
-        android:strokeLineCap="butt"
-        android:pathData="M52.3,41.3 L53.4,48.0" />
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.8" />
     <path
+        android:pathData="M43.3,39.6 L53.0,71.5"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="3.45"
-        android:strokeLineCap="butt"
-        android:pathData="M40.5,52.3 C47.1,50.0 53.1,48.0 57.5,47.8 C63.2,47.7 65.8,50.5 65.5,54.6 C65.2,58.8 61.8,60.9 56.6,60.9 L54.3,60.9" />
-    <path
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="3.45"
-        android:strokeLineCap="butt"
-        android:pathData="M45.1,43.6 L52.3,67.3" />
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.8" />
 </vector>
